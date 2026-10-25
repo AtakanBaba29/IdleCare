@@ -1,5 +1,5 @@
 ﻿<#
- IdleCare.ps1 (v3.3) - Bilgisayar boşta kalınca kapsamlı temizlik, Windows ve uygulama güncellemesi, sistem bakımı ve güvenlik taraması yapar.
+ IdleCare.ps1 (v3.4) - Bilgisayar boşta kalınca kapsamlı temizlik, Windows ve uygulama güncellemesi, sistem bakımı ve güvenlik taraması yapar.
 
  Kurulum  (Yönetici PowerShell):  powershell -ExecutionPolicy Bypass -File .\IdleCare.ps1 -Install
  Kaldırma (Yönetici PowerShell):  powershell -ExecutionPolicy Bypass -File .\IdleCare.ps1 -Uninstall
@@ -36,7 +36,7 @@ param(
 )
 
 $TaskName   = "IdleCare"
-$AppVersion = '3.3'
+$AppVersion = '3.4'
 $AppDir     = Join-Path $env:ProgramFiles "IdleCare"      # script'in güvenli kopyası
 $StateDir   = Join-Path $env:ProgramData "IdleCare"       # durum ve iç kayıtlar
 $LogDir     = Join-Path ([Environment]::GetFolderPath('Desktop')) "temizle geçmişi"

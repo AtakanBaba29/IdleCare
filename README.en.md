@@ -6,11 +6,18 @@ A maintenance, cleanup, application update, and monitoring tool for Windows 10 a
 
 ## Installation
 
-1. Download the latest `IdleCare-Setup-*.exe` from [Releases](../../releases).
-2. Run the installer and follow the setup wizard.
-3. Open settings from the **IdleCare** desktop shortcut.
+1. Download `IdleCare.ps1` and `Uninstall.ps1` from [Releases](../../releases) and place them in the same folder.
+2. Open PowerShell as Administrator and install with:
 
-The installer places IdleCare under Program Files, creates the required background task, and adds a desktop shortcut.
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\IdleCare.ps1 -Install
+```
+
+Installation copies IdleCare to Program Files, creates the required background task, and adds a desktop shortcut. To uninstall, open PowerShell as Administrator in the same folder and run:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Uninstall.ps1
+```
 
 ## Run from source
 

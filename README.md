@@ -6,11 +6,18 @@ Windows 10 ve Windows 11 için boşta kalındığında çalışan bakım, temizl
 
 ## Kurulum
 
-1. [Releases](../../releases) sayfasından güncel `IdleCare-Setup-*.exe` dosyasını indir.
-2. Dosyayı çalıştır ve kurulum sihirbazını tamamla.
-3. Masaüstündeki **IdleCare** kısayolundan ayarları aç.
+1. [Releases](../../releases) sayfasından `IdleCare.ps1` ve `Uninstall.ps1` dosyalarını indirip aynı klasöre koy.
+2. PowerShell'i yönetici olarak açıp aşağıdaki komutla kur:
 
-Kurulum, IdleCare'i Program Files altına yükler, gerekli arka plan görevini oluşturur ve masaüstü kısayolunu ekler.
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\IdleCare.ps1 -Install
+```
+
+Kurulum, IdleCare'i Program Files altına kopyalar, gerekli arka plan görevini oluşturur ve masaüstü kısayolunu ekler. Kaldırmak için aynı klasörde yönetici PowerShell açıp çalıştır:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Uninstall.ps1
+```
 
 ## Kaynaktan çalıştırma
 
