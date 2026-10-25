@@ -1,6 +1,6 @@
 # IdleCare
 
-[Türkçe](README.md)
+[Türkçe](README.tr.md) · [English quick start](README.md)
 
 A maintenance, cleanup, application update, and monitoring tool for Windows 10 and Windows 11 that can run while your computer is idle.
 

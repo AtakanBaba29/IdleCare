@@ -1,52 +1,24 @@
 # IdleCare
 
-[English](README.en.md)
+**Beta** · Windows 10 and Windows 11 maintenance tool. The app uses English by default on a fresh install. Change the language in Settings.
 
-Windows 10 ve Windows 11 için boşta kalındığında çalışan bakım, temizlik, uygulama güncelleme ve izleme aracı.
+## Install
 
-## Kurulum
-
-1. [Releases](../../releases) sayfasından `IdleCare.ps1` ve `Uninstall.ps1` dosyalarını indirip aynı klasöre koy.
-2. PowerShell'i yönetici olarak açıp aşağıdaki komutla kur:
+Download `IdleCare.ps1` and `Uninstall.ps1` from [Releases](../../releases) and save them in the same folder. Open PowerShell as Administrator in that folder and run:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\IdleCare.ps1 -Install
 ```
 
-Kurulum, IdleCare'i Program Files altına kopyalar, gerekli arka plan görevini oluşturur ve masaüstü kısayolunu ekler. Kaldırmak için aynı klasörde yönetici PowerShell açıp çalıştır:
+## Uninstall
+
+In the same folder, run PowerShell as Administrator and execute:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Uninstall.ps1
 ```
 
-## Kaynaktan çalıştırma
+The uninstaller removes the scheduled task, program files, and desktop shortcuts. Logs and personal settings are kept.
 
-Yönetici olarak açılmış PowerShell penceresinde:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\IdleCare.ps1 -Install
-```
-
-## Öne çıkanlar
-
-- Boşta kalınca otomatik bakım
-- Geçici dosya, küçük resim ve uygulama önbelleği temizliği
-- Genel keşifle shader önbellekleri (`DXCache`, `GLCache`) ve uygulama günlükleri temizliği
-- Windows Defender taraması ve sistem onarım araçları
-- WinGet üzerinden uygulama güncellemeleri
-- Canlı izleme, bakım raporu ve sağlık geçmişi
-
-## Gereksinimler
-
-- Windows 10 sürüm 1607 veya üstü / Windows 11
-- Windows PowerShell 5.1
-- Yönetici izni (kurulum ve bakım işlemleri için)
-
-## Güvenlik notu
-
-Varsayılan ayarlar ihtiyatlıdır. Tarayıcı geçmişi, oturum verileri ve parola depoları ancak kullanıcı ayarlardan özellikle etkinleştirirse temizlenir.
-
-## Lisans
-
-[MIT](LICENSE)
+See [README.tr.md](README.tr.md) for the Turkish guide. Licensed under the [MIT License](LICENSE).
 
