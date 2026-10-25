@@ -7,7 +7,7 @@ A maintenance, cleanup, application update, and monitoring tool for Windows 10 a
 ## Installation
 
 1. Download `IdleCare.ps1` and `Uninstall.ps1` from [Releases](../../releases) and save them in the same folder.
-2. Open PowerShell as Administrator and run (this example assumes the files are in Downloads):
+2. Open PowerShell as Administrator and run (this example uses Downloads; change the path if you saved the files elsewhere):
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\IdleCare.ps1" -Install

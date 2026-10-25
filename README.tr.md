@@ -6,7 +6,7 @@
 
 ## Kurulum
 
-[Releases](../../releases) sayfasından `IdleCare.ps1` ve `Uninstall.ps1` dosyalarını indirip aynı klasöre koy. PowerShell'i yönetici olarak açıp çalıştır (örnekte dosyaların İndirilenler klasöründe olduğu varsayılmıştır):
+[Releases](../../releases) sayfasından `IdleCare.ps1` ve `Uninstall.ps1` dosyalarını indirip aynı klasöre koy. PowerShell'i yönetici olarak açıp çalıştır (komut İndirilenler klasörünü örnek alır; dosyayı başka yere kaydettiysen yolu değiştir):
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\IdleCare.ps1" -Install
