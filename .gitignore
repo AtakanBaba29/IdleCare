@@ -1,0 +1,12 @@
+# Build artifacts
+Output/
+*.exe
+
+# Local settings and logs
+temizle geçmişi/
+*.log
+
+# Editor files
+.vs/
+.vscode/
+
