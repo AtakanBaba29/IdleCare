@@ -6,18 +6,18 @@
 
 ## Kurulum
 
-[Releases](../../releases) sayfasından `IdleCare.ps1` ve `Uninstall.ps1` dosyalarını indirip aynı klasöre koy. PowerShell'i yönetici olarak aç ve çalıştır:
+[Releases](../../releases) sayfasından `IdleCare.ps1` ve `Uninstall.ps1` dosyalarını indirip aynı klasöre koy. PowerShell'i yönetici olarak açıp çalıştır (örnekte dosyaların İndirilenler klasöründe olduğu varsayılmıştır):
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\IdleCare.ps1 -Install
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\IdleCare.ps1" -Install
 ```
 
 ## Kaldırma
 
-Aynı klasörde yönetici PowerShell açıp çalıştır:
+Yönetici PowerShell'de çalıştır (dosyayı başka yere kaydettiysen yolu değiştir):
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Uninstall.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\Uninstall.ps1"
 ```
 
 Kaldırma işlemi zamanlanmış görevi, program dosyalarını ve masaüstü kısayollarını kaldırır. Günlükler ve kişisel ayarlar korunur.

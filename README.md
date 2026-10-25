@@ -4,18 +4,18 @@
 
 ## Install
 
-Download `IdleCare.ps1` and `Uninstall.ps1` from [Releases](../../releases) and save them in the same folder. Open PowerShell as Administrator in that folder and run:
+Download `IdleCare.ps1` and `Uninstall.ps1` from [Releases](../../releases) and save them in the same folder. Open PowerShell as Administrator and run (this example assumes the files are in Downloads):
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\IdleCare.ps1 -Install
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\IdleCare.ps1" -Install
 ```
 
 ## Uninstall
 
-In the same folder, run PowerShell as Administrator and execute:
+Open PowerShell as Administrator and run (adjust the path if needed):
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Uninstall.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\Uninstall.ps1"
 ```
 
 The uninstaller removes the scheduled task, program files, and desktop shortcuts. Logs and personal settings are kept.
