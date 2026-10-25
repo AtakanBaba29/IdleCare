@@ -1,5 +1,7 @@
 # IdleCare
 
+[English](README.en.md)
+
 Windows 10 ve Windows 11 için boşta kalındığında çalışan bakım, temizlik, uygulama güncelleme ve izleme aracı.
 
 ## Kurulum
