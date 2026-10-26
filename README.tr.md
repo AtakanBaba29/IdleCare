@@ -2,24 +2,36 @@
 
 [English](README.md)
 
-**Beta** · Windows 10 ve Windows 11 için bilgisayar bakım aracı. Yeni kurulumda uygulama İngilizce açılır; dili Ayarlar bölümünden değiştirebilirsin.
+**Beta** · Windows 10 ve Windows 11 için bilgisayar bakım aracı. Yeni kurulumda İngilizce açılır; dili Ayarlar bölümünden değiştirebilirsin.
 
-## Kurulum
+## Hızlı kurulum
 
-[Releases](../../releases) sayfasından `IdleCare.ps1` ve `Uninstall.ps1` dosyalarını indirip aynı klasöre koy. PowerShell'i yönetici olarak açıp çalıştır (komut İndirilenler klasörünü örnek alır; dosyayı başka yere kaydettiysen yolu değiştir):
+PowerShell açıp aşağıdaki bloğu yapıştır. En son sürüm geçici klasöre indirilir; kurulum için Windows yönetici izni ister.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\IdleCare.ps1" -Install
+$kurulumDizini = Join-Path $env:TEMP 'IdleCare'
+$surumAdresi = 'https://github.com/AtakanBaba29/IdleCare/releases/latest/download'
+New-Item -ItemType Directory -Force -Path $kurulumDizini | Out-Null
+Invoke-WebRequest "$surumAdresi/IdleCare.ps1" -OutFile (Join-Path $kurulumDizini 'IdleCare.ps1')
+Invoke-WebRequest "$surumAdresi/Uninstall.ps1" -OutFile (Join-Path $kurulumDizini 'Uninstall.ps1')
+Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$kurulumDizini\IdleCare.ps1`" -Install"
 ```
 
 ## Kaldırma
 
-Yönetici PowerShell'de çalıştır (dosyayı başka yere kaydettiysen yolu değiştir):
+PowerShell'de aşağıdaki bloğu çalıştır:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\Uninstall.ps1"
+$kaldirici = Join-Path $env:TEMP 'IdleCare\Uninstall.ps1'
+if (-not (Test-Path -LiteralPath $kaldirici)) {
+    $surumAdresi = 'https://github.com/AtakanBaba29/IdleCare/releases/latest/download'
+    New-Item -ItemType Directory -Force -Path (Split-Path $kaldirici) | Out-Null
+    Invoke-WebRequest "$surumAdresi/IdleCare.ps1" -OutFile (Join-Path (Split-Path $kaldirici) 'IdleCare.ps1')
+    Invoke-WebRequest "$surumAdresi/Uninstall.ps1" -OutFile $kaldirici
+}
+Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$kaldirici`""
 ```
 
-Kaldırma işlemi zamanlanmış görevi, program dosyalarını ve masaüstü kısayollarını kaldırır. Günlükler ve kişisel ayarlar korunur.
+Kaldırma işlemi zamanlanmış görevi, kurulu program dosyalarını ve masaüstü kısayollarını kaldırır; günlükler ve kişisel ayarlar korunur.
 
-[MIT Lisansı](LICENSE)
+[Tüm sürümler](https://github.com/AtakanBaba29/IdleCare/releases) · [MIT Lisansı](LICENSE)

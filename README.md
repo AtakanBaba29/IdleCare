@@ -1,24 +1,60 @@
 # IdleCare
 
-**Beta** · Windows 10 and Windows 11 maintenance tool. The app uses English by default on a fresh install. Change the language in Settings.
+**Simple maintenance for Windows.** IdleCare helps keep your PC tidy with configurable cleanup, monitoring, and update tools.
 
-## Install
+> **Beta software:** features and instructions may change between releases. The app opens in English on a fresh install; you can change the language in Settings.
 
-Download `IdleCare.ps1` and `Uninstall.ps1` from [Releases](../../releases) and save them in the same folder. Open PowerShell as Administrator and run (this example uses the Downloads folder; change the path if you saved the file elsewhere):
+[![Latest release](https://img.shields.io/github/v/release/AtakanBaba29/IdleCare?label=latest%20release)](https://github.com/AtakanBaba29/IdleCare/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+## Quick install
+
+Open PowerShell and paste this block. It downloads the latest release scripts to a temporary folder and asks Windows for administrator access to install:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\IdleCare.ps1" -Install
+$installDir = Join-Path $env:TEMP 'IdleCare'
+$releaseUrl = 'https://github.com/AtakanBaba29/IdleCare/releases/latest/download'
+New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+Invoke-WebRequest "$releaseUrl/IdleCare.ps1" -OutFile (Join-Path $installDir 'IdleCare.ps1')
+Invoke-WebRequest "$releaseUrl/Uninstall.ps1" -OutFile (Join-Path $installDir 'Uninstall.ps1')
+Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$installDir\IdleCare.ps1`" -Install"
 ```
+
+After installation, launch IdleCare from its desktop shortcut to open Settings and monitoring.
 
 ## Uninstall
 
-Open PowerShell as Administrator and run (change the path if needed):
+Open PowerShell and run:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\Uninstall.ps1"
+$uninstallScript = Join-Path $env:TEMP 'IdleCare\Uninstall.ps1'
+if (-not (Test-Path -LiteralPath $uninstallScript)) {
+    $releaseUrl = 'https://github.com/AtakanBaba29/IdleCare/releases/latest/download'
+    New-Item -ItemType Directory -Force -Path (Split-Path $uninstallScript) | Out-Null
+    Invoke-WebRequest "$releaseUrl/IdleCare.ps1" -OutFile (Join-Path (Split-Path $uninstallScript) 'IdleCare.ps1')
+    Invoke-WebRequest "$releaseUrl/Uninstall.ps1" -OutFile $uninstallScript
+}
+Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$uninstallScript`""
 ```
 
-The uninstaller removes the scheduled task, program files, and desktop shortcuts. Logs and personal settings are kept.
+The uninstaller removes IdleCare's scheduled task, installed program files, and desktop shortcuts. Your logs and personal settings are kept.
 
-See [README.tr.md](README.tr.md) for the Turkish guide. Licensed under the [MIT License](LICENSE).
+## Features
+
+- Automatic maintenance when the computer is idle
+- Configurable cleanup for temporary files, caches, shader caches, and application logs
+- Live system monitoring and maintenance controls
+- Windows Defender scans and system repair tools
+- Application updates through WinGet
+- Detailed reports and system health history
+
+## Requirements
+
+- Windows 10 version 1607 or later, or Windows 11
+- Administrator access for installation and system-level maintenance
+- WinGet features require Windows 10 version 1809 or later
+
+Cleanup options are configurable in Settings. Browser history and session cleanup are optional.
+
+See the [Turkish guide](README.tr.md) or browse [all releases](https://github.com/AtakanBaba29/IdleCare/releases). Licensed under the [MIT License](LICENSE).
 
