@@ -1,67 +1,70 @@
 # IdleCare
 
 <p align="center">
-  <strong>Configurable maintenance and monitoring for Windows.</strong><br>
-  Cleanup, updates and repair tools that fit your schedule.
+  <strong>Windows maintenance, monitoring and repair in one desktop app.</strong><br>
+  Configure when maintenance starts and choose what IdleCare should do.
 </p>
 
 <p align="center">
   <a href="README.tr.md">🇹🇷 Türkçe</a> ·
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/latest">⬇ Latest release</a> ·
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.2.8">Release 4.2.8</a> ·
   <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/latest"><img src="https://img.shields.io/badge/latest-v3.4%20Beta-blue" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/version-4.2.8-1769aa" alt="Version 4.2.8">
   <img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="Windows">
+  <img src="https://img.shields.io/badge/.NET-10-512BD4" alt=".NET 10">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
 </p>
 
-> **Beta software:** IdleCare is still evolving. Review the selected cleanup options before the first maintenance run. Browser history and session cleanup are optional.
+## Quick Install · Windows x64
+
+**Recommended: use the installer.** Download [IdleCare-4.2.8-Setup.exe](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-Setup.exe), open it, then follow the setup prompts. Approve the Windows administrator prompt when it appears.
+
+Or download and start the installer from PowerShell:
+
+~~~powershell
+$release = "https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8"
+$setup = Join-Path $env:TEMP "IdleCare-4.2.8-Setup.exe"
+Invoke-WebRequest "$release/IdleCare-4.2.8-Setup.exe" -OutFile $setup
+Start-Process -FilePath $setup -Verb RunAs -Wait
+~~~
+
+> The installer is not digitally signed yet. Windows SmartScreen may show an unknown-publisher warning.
 
 ## What IdleCare does
 
-IdleCare brings routine Windows maintenance into one configurable desktop app.
-
-| Area | Included |
+| Area | What it includes |
 | --- | --- |
-| **Automatic maintenance** | Starts after the configured idle period and checks the minimum interval, CPU load and network activity. |
-| **Monitoring** | Shows background status and progress. The remaining-time estimate is recalculated every two seconds; start, stop and cancel controls are available. Notifications are deferred while a full-screen app or game is active. |
-| **Cleanup** | Removes aged temporary files and selected browser, thumbnail, shader and app caches. Optional privacy cleanup covers recent items, clipboard history, browser history and restored sessions. |
-| **Downloads & Recycle Bin** | Applies age limits to old downloads and Recycle Bin contents; older downloads can be moved to the Recycle Bin instead of permanently deleted. |
-| **Updates** | Checks Windows and driver updates and updates selected applications with WinGet. |
-| **Repair & reports** | Provides system repair and Defender tools, restore-point handling, event and health checks, and report export. |
+| **Automatic maintenance** | Waits for the configured idle time and checks the minimum interval, CPU load and network activity before starting. |
+| **Live monitoring** | Shows background status, maintenance progress and an ETA that refreshes every two seconds. Start, stop and cancel controls stay in the app. |
+| **Cleanup** | Removes aged temporary files and the caches you select, including browser, thumbnail, shader and app caches. Optional privacy cleanup covers recent items, clipboard history, browser history and restored sessions. |
+| **Downloads & Recycle Bin** | Applies your age limits to old downloads and Recycle Bin contents. Old downloads can be moved to the Recycle Bin instead of permanently deleted. |
+| **Updates** | Checks Windows and driver updates and updates selected desktop apps through WinGet. |
+| **Repair & reports** | Includes system repair, Defender tools, restore-point handling, event and health checks, and report export. |
+| **Languages & gaming** | Turkish, English and Russian interface options. Completion notifications wait while a game or full-screen app is active. |
 
-IdleCare includes Turkish, English and Russian interface options. Maintenance thresholds and cleanup actions can be adjusted in Settings.
+## Settings and data
 
-## Install
+IdleCare keeps its maintenance options configurable: idle threshold, maintenance interval, CPU and network thresholds, cleanup ages, update behavior, protected apps, and more. Review the cleanup choices before the first run; browser history and session cleanup are optional.
 
-1. Open [the latest release](https://github.com/AtakanBaba29/IdleCare/releases/latest).
-2. Download `IdleCare.ps1` and `Uninstall.ps1` from its assets.
-3. Open PowerShell and run:
-
-```powershell
-$installDir = Join-Path $env:TEMP 'IdleCare'
-$releaseUrl = 'https://github.com/AtakanBaba29/IdleCare/releases/latest/download'
-New-Item -ItemType Directory -Force -Path $installDir | Out-Null
-Invoke-WebRequest "$releaseUrl/IdleCare.ps1" -OutFile (Join-Path $installDir 'IdleCare.ps1')
-Invoke-WebRequest "$releaseUrl/Uninstall.ps1" -OutFile (Join-Path $installDir 'Uninstall.ps1')
-Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$installDir\IdleCare.ps1`" -Install"
-```
-
-Windows asks for administrator approval for installation. Depending on Windows and the network checks, a PowerShell window may appear briefly while IdleCare starts.
-
-## Uninstall
-
-Run the uninstaller downloaded during setup. If you no longer have it, download Uninstall.ps1 from the [latest release](https://github.com/AtakanBaba29/IdleCare/releases/latest).
-
-The uninstaller removes IdleCare's scheduled task, installed program files and shortcuts. Personal settings and logs are kept.
+Settings are stored in **Desktop/temizle geçmişi/ayarlar.json**. Monitoring status and logs are stored under **%LOCALAPPDATA%/IdleCare**.
 
 ## Requirements
 
 - Windows 10 version 1607 or later, or Windows 11
-- Administrator approval for installation and system-level maintenance
-- WinGet / App Installer (Windows 10 version 1809 or later) for application updates
+- 64-bit Windows
+- The .NET runtime is bundled with the installer
+- WinGet / App Installer is needed for desktop app updates; Windows 10 version 1809 or later is required for WinGet
+
+## Uninstall
+
+Use **Settings → Apps → Installed apps → IdleCare → Uninstall**, or the **Uninstall IdleCare** shortcut in the Start menu. Personal settings and logs are kept.
+
+## Source code
+
+The [4.2.8 source archive](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-source.zip) contains the C# / .NET 10 / WPF project.
 
 ## Support
 
