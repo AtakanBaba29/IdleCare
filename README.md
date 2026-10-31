@@ -1,15 +1,44 @@
 # IdleCare
 
-**Simple maintenance for Windows.** IdleCare helps keep your PC tidy with configurable cleanup, monitoring, and update tools.
+<p align="center">
+  <strong>Configurable maintenance and monitoring for Windows.</strong><br>
+  Cleanup, updates and repair tools that fit your schedule.
+</p>
 
-> **Beta software:** features and instructions may change between releases. The app opens in English on a fresh install; you can change the language in Settings.
+<p align="center">
+  <a href="README.tr.md">🇹🇷 Türkçe</a> ·
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/latest">⬇ Latest release</a> ·
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
+</p>
 
-[![Latest release](https://img.shields.io/github/v/release/AtakanBaba29/IdleCare?label=latest%20release)](https://github.com/AtakanBaba29/IdleCare/releases/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+<p align="center">
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/latest"><img src="https://img.shields.io/badge/latest-v3.4%20Beta-blue" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="Windows">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
+</p>
 
-## Quick install
+> **Beta software:** IdleCare is still evolving. Review the selected cleanup options before the first maintenance run. Browser history and session cleanup are optional.
 
-Open PowerShell and paste this block. It downloads the latest release scripts to a temporary folder and asks Windows for administrator access to install:
+## What IdleCare does
+
+IdleCare brings routine Windows maintenance into one configurable desktop app.
+
+| Area | Included |
+| --- | --- |
+| **Automatic maintenance** | Starts after the configured idle period and checks the minimum interval, CPU load and network activity. |
+| **Monitoring** | Shows background status and progress. The remaining-time estimate is recalculated every two seconds; start, stop and cancel controls are available. Notifications are deferred while a full-screen app or game is active. |
+| **Cleanup** | Removes aged temporary files and selected browser, thumbnail, shader and app caches. Optional privacy cleanup covers recent items, clipboard history, browser history and restored sessions. |
+| **Downloads & Recycle Bin** | Applies age limits to old downloads and Recycle Bin contents; older downloads can be moved to the Recycle Bin instead of permanently deleted. |
+| **Updates** | Checks Windows and driver updates and updates selected applications with WinGet. |
+| **Repair & reports** | Provides system repair and Defender tools, restore-point handling, event and health checks, and report export. |
+
+IdleCare includes Turkish, English and Russian interface options. Maintenance thresholds and cleanup actions can be adjusted in Settings.
+
+## Install
+
+1. Open [the latest release](https://github.com/AtakanBaba29/IdleCare/releases/latest).
+2. Download `IdleCare.ps1` and `Uninstall.ps1` from its assets.
+3. Open PowerShell and run:
 
 ```powershell
 $installDir = Join-Path $env:TEMP 'IdleCare'
@@ -20,41 +49,22 @@ Invoke-WebRequest "$releaseUrl/Uninstall.ps1" -OutFile (Join-Path $installDir 'U
 Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$installDir\IdleCare.ps1`" -Install"
 ```
 
-After installation, launch IdleCare from its desktop shortcut to open Settings and monitoring.
+Windows asks for administrator approval for installation. Depending on Windows and the network checks, a PowerShell window may appear briefly while IdleCare starts.
 
 ## Uninstall
 
-Open PowerShell and run:
+Run the uninstaller downloaded during setup. If you no longer have it, download Uninstall.ps1 from the [latest release](https://github.com/AtakanBaba29/IdleCare/releases/latest).
 
-```powershell
-$uninstallScript = Join-Path $env:TEMP 'IdleCare\Uninstall.ps1'
-if (-not (Test-Path -LiteralPath $uninstallScript)) {
-    $releaseUrl = 'https://github.com/AtakanBaba29/IdleCare/releases/latest/download'
-    New-Item -ItemType Directory -Force -Path (Split-Path $uninstallScript) | Out-Null
-    Invoke-WebRequest "$releaseUrl/IdleCare.ps1" -OutFile (Join-Path (Split-Path $uninstallScript) 'IdleCare.ps1')
-    Invoke-WebRequest "$releaseUrl/Uninstall.ps1" -OutFile $uninstallScript
-}
-Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$uninstallScript`""
-```
-
-The uninstaller removes IdleCare's scheduled task, installed program files, and desktop shortcuts. Your logs and personal settings are kept.
-
-## Features
-
-- Automatic maintenance when the computer is idle
-- Configurable cleanup for temporary files, caches, shader caches, and application logs
-- Live system monitoring and maintenance controls
-- Windows Defender scans and system repair tools
-- Application updates through WinGet
-- Detailed reports and system health history
+The uninstaller removes IdleCare's scheduled task, installed program files and shortcuts. Personal settings and logs are kept.
 
 ## Requirements
 
 - Windows 10 version 1607 or later, or Windows 11
-- Administrator access for installation and system-level maintenance
-- WinGet features require Windows 10 version 1809 or later
+- Administrator approval for installation and system-level maintenance
+- WinGet / App Installer (Windows 10 version 1809 or later) for application updates
 
-Cleanup options are configurable in Settings. Browser history and session cleanup are optional.
+## Support
 
-See the [Turkish guide](README.tr.md) or browse [all releases](https://github.com/AtakanBaba29/IdleCare/releases). Licensed under the [MIT License](LICENSE).
+For help or issue reports, contact **GitHub: https://github.com/AtakanBaba29/IdleCare**.
 
+Licensed under the [MIT License](LICENSE).
