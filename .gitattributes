@@ -1,4 +1,4 @@
 # Current desktop app language is C#; legacy scripts remain in the repository.
 IdleCare.ps1 linguist-detectable=false
 Uninstall.ps1 linguist-detectable=false
-IdleCare.Desktop/*.cs linguist-detectable=true
+IdleCare.Desktop/*.cs linguist-language=C# linguist-detectable=true
