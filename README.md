@@ -64,7 +64,7 @@ Use **Settings → Apps → Installed apps → IdleCare → Uninstall**, or the 
 
 ## Source code
 
-The [4.2.8 source archive](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-source.zip) contains the C# / .NET 10 / WPF project.
+The [updated 4.2.8 source archive](IdleCare.Desktop/IdleCare-4.2.8-source-updated.zip) contains the latest C# / .NET 10 / WPF project and installer script. The previous archive remains available from the [4.2.8 release](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.2.8).
 
 ## Support
 
