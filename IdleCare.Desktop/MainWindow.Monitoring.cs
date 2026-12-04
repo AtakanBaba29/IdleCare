@@ -1,0 +1,209 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace IdleCare.Desktop;
+
+// Monitoring is intentionally isolated from settings and maintenance workflows.
+public partial class MainWindow
+{
+    private void StatusTimer_Tick(object? sender, EventArgs e)
+    {
+        if (MainTabs.SelectedItem == MonitoringTab) RefreshMonitoring();
+        else if (HasElevatedMaintenanceWorker && MonitorStatusReader.GetManualMaintenanceProgress() is { Length: > 0 } progress)
+        {
+            MaintenanceStatusText.Text = T(progress);
+            FooterText.Text = MaintenanceStatusText.Text;
+        }
+        RefreshMonitoringControls();
+        UpdateStatusPolling();
+    }
+
+    private void UpdateStatusPolling()
+    {
+        var elevatedMaintenanceActive = HasElevatedMaintenanceWorker;
+        if (!IsLoaded || WindowState == WindowState.Minimized || (MainTabs.SelectedItem != MonitoringTab && !elevatedMaintenanceActive))
+        {
+            _statusTimer.Stop();
+            return;
+        }
+
+        var maintenanceActive = _maintenanceRunning || elevatedMaintenanceActive || MonitorStatusReader.IsMaintenanceRunning();
+        _statusTimer.Interval = TimeSpan.FromSeconds(maintenanceActive ? 2 : 15);
+        if (!_statusTimer.IsEnabled) _statusTimer.Start();
+    }
+
+    private void RefreshMonitoring()
+    {
+        var lines = MonitorStatusReader.Build(
+            _settings,
+            _maintenanceRunning,
+            _maintenanceRunning ? _maintenanceStepLabel : null,
+            _maintenanceStepName,
+            _maintenanceStepStartedAt,
+            _applicationUpdateOnly);
+        var keepBottom = MonitorConsoleScroller.ScrollableHeight - MonitorConsoleScroller.VerticalOffset < 36;
+
+        MonitorConsolePanel.Children.Clear();
+        foreach (var line in lines)
+        {
+            if (line.IsBlank)
+            {
+                MonitorConsolePanel.Children.Add(new Border { Height = 9 });
+                continue;
+            }
+
+            var row = new TextBlock
+            {
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 12,
+                LineHeight = 20,
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                TextWrapping = TextWrapping.Wrap
+            };
+
+            foreach (var segment in line.Segments)
+            {
+                row.Inlines.Add(new Run(T(segment.Text))
+                {
+                    Foreground = MonitorBrush(segment.Tone),
+                    FontWeight = segment.Bold ? FontWeights.SemiBold : FontWeights.Normal
+                });
+            }
+
+            MonitorConsolePanel.Children.Add(row);
+        }
+
+        if (keepBottom)
+            Dispatcher.BeginInvoke(new Action(MonitorConsoleScroller.ScrollToEnd), DispatcherPriority.Loaded);
+    }
+
+    private void RefreshMonitoringControls()
+    {
+        var state = MonitorStatusReader.GetCachedScheduledTaskState();
+        var restartPending = MonitorStatusReader.IsRestartPending();
+        var maintenanceActive = _maintenanceRunning || HasElevatedMaintenanceWorker || MonitorStatusReader.IsMaintenanceRunning();
+
+        MonitorToggleButton.Content = T(state == 4 ? "Otomatik İzlemeyi Durdur" : "Otomatik İzlemeyi Başlat");
+        CancelButton.Content = T(restartPending ? "Yeniden Başlatmayı İptal Et" : "Bakımı İptal Et");
+        CancelButton.Width = restartPending ? 160 : 132;
+        CancelButton.IsEnabled = restartPending || maintenanceActive;
+        RunNowButton.IsEnabled = !restartPending && !maintenanceActive;
+    }
+
+    private static Brush MonitorBrush(string tone) => tone switch
+    {
+        "Cyan" => new SolidColorBrush(Color.FromRgb(79, 220, 237)),
+        "Green" => new SolidColorBrush(Color.FromRgb(76, 220, 132)),
+        "Yellow" => new SolidColorBrush(Color.FromRgb(255, 215, 96)),
+        "Red" => new SolidColorBrush(Color.FromRgb(255, 112, 112)),
+        "DarkGray" => new SolidColorBrush(Color.FromRgb(166, 166, 166)),
+        "White" => new SolidColorBrush(Color.FromRgb(239, 244, 250)),
+        _ => new SolidColorBrush(Color.FromRgb(195, 205, 218))
+    };
+
+    private async void ToggleMonitoring_Click(object sender, RoutedEventArgs e)
+    {
+        var state = MonitorStatusReader.GetScheduledTaskState();
+        if (state is null)
+        {
+            var taskPrompt = T("Otomatik izleme, Windows oturumu açıldığında arka planda başlatılacak ve bu bilgisayarda boşta kalma, işlemci ve ağ kullanımını izleyecek. Görevi istediğiniz zaman bu düğmeden durdurabilirsiniz. Kurulsun mu?")
+                + Environment.NewLine + Environment.NewLine
+                + T("Otomatik izleme görevi için Yönetici izni gereklidir. Windows görev kurulumu sırasında UAC onayı ister.");
+            var answer = MessageBox.Show(this, taskPrompt, T("Otomatik İzleme Görevi"), MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+
+            try
+            {
+                MaintenanceStatusText.Text = await CreateScheduledMonitoringTaskAsync()
+                    ? T("Otomatik izleme görevi oluşturuldu ve başlatıldı.")
+                    : T("Otomatik izleme görevi oluşturulamadı. Uygulama klasörünün taşınmadığından emin olun.");
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                MaintenanceStatusText.Text = T("Otomatik izleme görevi için Yönetici izni verilmedi. Görev kurulmadı.");
+            }
+        }
+        else
+        {
+            var running = state == 4;
+            MaintenanceStatusText.Text = SetScheduledTaskRunning(!running)
+                ? T(running ? "Otomatik izleme durduruldu." : "Otomatik izleme başlatıldı.")
+                : T("IdleCare otomatik izleme görevi bulunamadı veya değiştirilemedi.");
+        }
+
+        MonitorStatusReader.InvalidateScheduledTaskStateCache();
+        RefreshMonitoring();
+        RefreshMonitoringControls();
+        UpdateStatusPolling();
+    }
+
+    private static async Task<bool> CreateScheduledMonitoringTaskAsync()
+    {
+        var executable = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(executable)) return false;
+
+        var installer = new ProcessStartInfo(executable, "--install-monitoring-task")
+        {
+            UseShellExecute = true,
+            Verb = "runas",
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden
+        };
+        using var process = Process.Start(installer);
+        if (process is null) return false;
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+            return process.ExitCode == 0;
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(true); }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
+            catch (NotSupportedException) { }
+            return false;
+        }
+    }
+
+    private static bool SetScheduledTaskRunning(bool start)
+    {
+        object? service = null;
+        object? folder = null;
+        object? task = null;
+
+        try
+        {
+            var type = Type.GetTypeFromProgID("Schedule.Service");
+            if (type is null) return false;
+
+            service = Activator.CreateInstance(type);
+            type.InvokeMember("Connect", System.Reflection.BindingFlags.InvokeMethod, null, service, null);
+            folder = type.InvokeMember("GetFolder", System.Reflection.BindingFlags.InvokeMethod, null, service, ["\\"]);
+            if (folder is null) return false;
+
+            task = folder.GetType().InvokeMember("GetTask", System.Reflection.BindingFlags.InvokeMethod, null, folder, ["IdleCare"]);
+            if (task is null) return false;
+
+            task.GetType().InvokeMember(start ? "Run" : "Stop", System.Reflection.BindingFlags.InvokeMethod, null, task, start ? [null] : [0]);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (task is not null && Marshal.IsComObject(task)) Marshal.ReleaseComObject(task);
+            if (folder is not null && Marshal.IsComObject(folder)) Marshal.ReleaseComObject(folder);
+            if (service is not null && Marshal.IsComObject(service)) Marshal.ReleaseComObject(service);
+        }
+    }
+}
