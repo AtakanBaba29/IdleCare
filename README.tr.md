@@ -64,7 +64,7 @@ Ayarlar **Masaüstü/temizle geçmişi/ayarlar.json** dosyasında, izleme durumu
 
 ## Kaynak kodu
 
-[4.2.8 kaynak arşivi](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-source.zip) C# / .NET 10 / WPF projesini içerir.
+[Güncel 4.2.8 kaynak arşivi](IdleCare.Desktop/IdleCare-4.2.8-source-updated.zip) en son C# / .NET 10 / WPF proje kodunu ve kurulum betiğini içerir. Eski arşive [4.2.8 sürüm sayfasından](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.2.8) ulaşabilirsin.
 
 ## Destek
 
