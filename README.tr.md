@@ -31,6 +31,8 @@ Invoke-WebRequest "$release/IdleCare-4.2.8-Setup.exe" -OutFile $setup
 Start-Process -FilePath $setup -Verb RunAs -Wait
 ~~~
 
+> 4.2.8 sürümüne ekli kurulum dosyası `main` dalındaki son kaynak değişikliklerinden önceki derlemedir.
+>
 > Kurulum dosyası henüz dijital olarak imzalı değil. Windows SmartScreen bilinmeyen yayıncı uyarısı gösterebilir.
 
 ## IdleCare neler yapar?
@@ -43,7 +45,7 @@ Start-Process -FilePath $setup -Verb RunAs -Wait
 | **İndirilenler ve Geri Dönüşüm Kutusu** | Eski dosyalar için belirlediğin yaş sınırlarını uygular. İndirilenler klasöründeki eski dosyaları kalıcı olarak silmek yerine Geri Dönüşüm Kutusu'na gönderebilir. |
 | **Güncellemeler** | Windows ve sürücü güncellemelerini denetler; seçtiğin masaüstü uygulamalarını WinGet ile günceller. |
 | **Tamir ve raporlar** | Sistem tamiri, Defender araçları, geri yükleme noktası, olay ve sağlık kontrolleri ile rapor dışa aktarma özelliklerini içerir. |
-| **Dil ve oyunlar** | Türkçe, İngilizce (ABD ve Birleşik Krallık) ve Rusça arayüz seçenekleri vardır. Oyun veya tam ekran uygulama açıkken bakım bildirimi ertelenir. |
+| **Dil ve oyunlar** | Türkçe, İngilizce ve Rusça arayüz seçenekleri vardır. Oyun veya tam ekran uygulama açıkken bakım bildirimi ertelenir. |
 
 ## Ayarlar ve veriler
 
@@ -64,6 +66,6 @@ Ayarlar ve izleme günlüğü, Windows'un Masaüstü konumundaki **temizle geçm
 
 ## Kaynak kodu
 
-[Güncel 4.2.8 kaynak arşivi](IdleCare.Desktop/IdleCare-4.2.8-source-updated.zip) C# / .NET 10 / WPF proje kodunu ve kurulum betiğini içerir. Aynı paketi [4.2.8 sürüm sayfasından](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-source-cleansed.zip) indirebilirsin. Sürüm sayfasındaki GitHub tarafından otomatik oluşturulan **Source code (zip/tar.gz)** arşivleri eski `v4.2.8` etiketinin C# dönüşümünden önceki PowerShell kaynaklarını içerir.
+En güncel C# / .NET 10 / WPF kaynak kodu [main dalındaki IdleCare.Desktop klasöründe](https://github.com/AtakanBaba29/IdleCare/tree/main/IdleCare.Desktop), kurulum betiği ise [IdleCare.Installer klasöründe](https://github.com/AtakanBaba29/IdleCare/tree/main/IdleCare.Installer). 4.2.8 sürümüne ekli `source-cleansed.zip` en son kaynak değişikliklerinden önce oluşturuldu. GitHub'ın otomatik **Source code (zip/tar.gz)** indirmeleri eski `v4.2.8` etiketinden oluşturulur ve C# dönüşümünden önceki PowerShell kaynaklarını içerir.
 
 [Lisans: MIT](LICENSE).
