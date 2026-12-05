@@ -49,7 +49,7 @@ Start-Process -FilePath $setup -Verb RunAs -Wait
 
 Boşta kalma süresi, bakım aralığı, CPU ve ağ eşikleri, temizlik yaşları, güncelleme davranışı, korunacak uygulamalar ve diğer seçenekler ayarlanabilir. İlk bakımdan önce temizlik seçimlerini gözden geçir; tarayıcı geçmişi ve oturum temizliği isteğe bağlıdır.
 
-Ayarlar, Windows'un Masaüstü konumundaki **temizle geçmişi/ayarlar.json** dosyasında saklanır. İzleme durumu ve günlükler **%LOCALAPPDATA%/IdleCare** altında tutulur.
+Ayarlar ve izleme günlüğü, Windows'un Masaüstü konumundaki **temizle geçmişi** klasöründe (`ayarlar.json` ve `idlecare.log`) saklanır. İzleme durumu dosyaları **%LOCALAPPDATA%/IdleCare** ve **%PROGRAMDATA%/IdleCare** klasörlerinde tutulur.
 
 ## Gereksinimler
 
