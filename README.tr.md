@@ -43,20 +43,20 @@ Start-Process -FilePath $setup -Verb RunAs -Wait
 | **İndirilenler ve Geri Dönüşüm Kutusu** | Eski dosyalar için belirlediğin yaş sınırlarını uygular. İndirilenler klasöründeki eski dosyaları kalıcı olarak silmek yerine Geri Dönüşüm Kutusu'na gönderebilir. |
 | **Güncellemeler** | Windows ve sürücü güncellemelerini denetler; seçtiğin masaüstü uygulamalarını WinGet ile günceller. |
 | **Tamir ve raporlar** | Sistem tamiri, Defender araçları, geri yükleme noktası, olay ve sağlık kontrolleri ile rapor dışa aktarma özelliklerini içerir. |
-| **Dil ve oyunlar** | Türkçe, İngilizce ve Rusça arayüz seçenekleri vardır. Oyun veya tam ekran uygulama açıkken bakım bildirimi ertelenir. |
+| **Dil ve oyunlar** | Türkçe, İngilizce (ABD ve Birleşik Krallık) ve Rusça arayüz seçenekleri vardır. Oyun veya tam ekran uygulama açıkken bakım bildirimi ertelenir. |
 
 ## Ayarlar ve veriler
 
 Boşta kalma süresi, bakım aralığı, CPU ve ağ eşikleri, temizlik yaşları, güncelleme davranışı, korunacak uygulamalar ve diğer seçenekler ayarlanabilir. İlk bakımdan önce temizlik seçimlerini gözden geçir; tarayıcı geçmişi ve oturum temizliği isteğe bağlıdır.
 
-Ayarlar **Masaüstü/temizle geçmişi/ayarlar.json** dosyasında, izleme durumu ve günlükler **%LOCALAPPDATA%/IdleCare** altında saklanır.
+Ayarlar, Windows'un Masaüstü konumundaki **temizle geçmişi/ayarlar.json** dosyasında saklanır. İzleme durumu ve günlükler **%LOCALAPPDATA%/IdleCare** altında tutulur.
 
 ## Gereksinimler
 
-- Windows 10 sürüm 1607 veya üzeri ya da Windows 11
+- Windows 11 veya .NET 10 tarafından desteklenen bir Windows 10 Enterprise/LTSC sürümü
 - 64 bit Windows
 - .NET çalışma zamanı kurulum paketine dahildir
-- Masaüstü uygulaması güncellemeleri için WinGet / App Installer gerekir; WinGet için Windows 10 sürüm 1809 veya üzeri gerekir
+- Masaüstü uygulaması güncellemeleri için WinGet / App Installer gerekir. WinGet, Windows 10 sürüm 1809 veya üzeri ya da Windows 11 gerektirir
 
 ## Kaldırma
 
@@ -64,7 +64,7 @@ Ayarlar **Masaüstü/temizle geçmişi/ayarlar.json** dosyasında, izleme durumu
 
 ## Kaynak kodu
 
-[Güncel 4.2.8 kaynak arşivi](IdleCare.Desktop/IdleCare-4.2.8-source-updated.zip) en son C# / .NET 10 / WPF proje kodunu ve kurulum betiğini içerir. Eski arşive [4.2.8 sürüm sayfasından](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.2.8) ulaşabilirsin.
+[Güncel 4.2.8 kaynak arşivi](IdleCare.Desktop/IdleCare-4.2.8-source-updated.zip) C# / .NET 10 / WPF proje kodunu ve kurulum betiğini içerir. Aynı paketi [4.2.8 sürüm sayfasından](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-source-updated.zip) indirebilirsin. Sürüm sayfasındaki GitHub tarafından otomatik oluşturulan **Source code (zip/tar.gz)** arşivleri eski `v4.2.8` etiketinin C# dönüşümünden önceki PowerShell kaynaklarını içerir.
 
 ## Destek
 
