@@ -64,10 +64,6 @@ Ayarlar ve izleme günlüğü, Windows'un Masaüstü konumundaki **temizle geçm
 
 ## Kaynak kodu
 
-[Güncel 4.2.8 kaynak arşivi](IdleCare.Desktop/IdleCare-4.2.8-source-updated.zip) C# / .NET 10 / WPF proje kodunu ve kurulum betiğini içerir. Aynı paketi [4.2.8 sürüm sayfasından](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-source-updated.zip) indirebilirsin. Sürüm sayfasındaki GitHub tarafından otomatik oluşturulan **Source code (zip/tar.gz)** arşivleri eski `v4.2.8` etiketinin C# dönüşümünden önceki PowerShell kaynaklarını içerir.
-
-## Destek
-
-Yardım veya sorun bildirimi için **GitHub: https://github.com/AtakanBaba29/IdleCare**.
+[Güncel 4.2.8 kaynak arşivi](IdleCare.Desktop/IdleCare-4.2.8-source-updated.zip) C# / .NET 10 / WPF proje kodunu ve kurulum betiğini içerir. Aynı paketi [4.2.8 sürüm sayfasından](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-source-cleansed.zip) indirebilirsin. Sürüm sayfasındaki GitHub tarafından otomatik oluşturulan **Source code (zip/tar.gz)** arşivleri eski `v4.2.8` etiketinin C# dönüşümünden önceki PowerShell kaynaklarını içerir.
 
 [Lisans: MIT](LICENSE).

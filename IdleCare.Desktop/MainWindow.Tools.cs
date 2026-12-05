@@ -10,7 +10,7 @@ public partial class MainWindow
 {
     private void AboutLink_Click(object sender, RoutedEventArgs e)
     {
-        MessageBox.Show(this, T("IdleCare 4.2.8\nBilgisayar bakım ve güncelleme uygulaması.\n\nBir sorun olursa GitHub: https://github.com/AtakanBaba29/IdleCare"), T("IdleCare Hakkında"), MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(this, T("IdleCare 4.2.8\nBilgisayar bakım ve güncelleme uygulaması."), T("IdleCare Hakkında"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void Repair_Click(object sender, RoutedEventArgs e)

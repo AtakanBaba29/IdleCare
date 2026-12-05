@@ -64,10 +64,6 @@ Use **Settings → Apps → Installed apps → IdleCare → Uninstall**, or the 
 
 ## Source code
 
-The [updated 4.2.8 source archive](IdleCare.Desktop/IdleCare-4.2.8-source-updated.zip) contains the current C# / .NET 10 / WPF project and installer script. You can also download the [same archive from the 4.2.8 release](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-source-updated.zip). GitHub's generated **Source code (zip/tar.gz)** links on that release are snapshots of the older `v4.2.8` tag and contain the pre-C# PowerShell sources.
-
-## Support
-
-For help or issue reports, contact **GitHub: https://github.com/AtakanBaba29/IdleCare**.
+The [updated 4.2.8 source archive](IdleCare.Desktop/IdleCare-4.2.8-source-updated.zip) contains the current C# / .NET 10 / WPF project and installer script. You can also download the [clean source archive from the 4.2.8 release](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-source-cleansed.zip). GitHub's generated **Source code (zip/tar.gz)** links on that release are snapshots of the older `v4.2.8` tag and contain the pre-C# PowerShell sources.
 
 Licensed under the [MIT License](LICENSE).
