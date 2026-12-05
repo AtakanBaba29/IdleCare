@@ -38,7 +38,7 @@ internal sealed class UpdateResultsWindow : Window
                 Id = outcome.Id,
                 Current = outcome.CurrentVersion,
                 Available = outcome.AvailableVersion,
-                Status = UiTranslations.Translate(outcome.Status, language),
+                Status = TranslateStatus(outcome.Status, language),
                 Detail = UiTranslations.Translate(outcome.Detail, language)
             })
             .ToArray();
@@ -58,7 +58,7 @@ internal sealed class UpdateResultsWindow : Window
         var close = new Button { Content = UiTranslations.Translate("Kapat", language), Width = 100, Height = 34, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
         close.Click += (_, _) => DialogResult = false;
         buttons.Children.Add(close);
-        if (latest.Any(row => row.Status == UiTranslations.Translate("Failed", language)))
+        if (latest.Any(row => row.Status == TranslateStatus("Failed", language)))
         {
             var retry = new Button
             {
@@ -117,7 +117,7 @@ internal sealed class UpdateResultsWindow : Window
         AddColumn(grid, UiTranslations.Translate("Yeni Sürüm", language), nameof(UpdateResultRow.Available), 0.8);
         AddColumn(grid, UiTranslations.Translate("Ayrıntı", language), nameof(UpdateResultRow.Detail), 2.4);
         grid.SelectionChanged += (_, _) => selectedDetails.Text = grid.SelectedItem is UpdateResultRow row ? row.Detail : string.Empty;
-        grid.SelectedItem = latest.FirstOrDefault(row => row.Status == UiTranslations.Translate("Failed", language)) ?? latest.FirstOrDefault();
+        grid.SelectedItem = latest.FirstOrDefault(row => row.Status == TranslateStatus("Failed", language)) ?? latest.FirstOrDefault();
         layout.Children.Add(grid);
         Content = layout;
     }
@@ -135,6 +135,21 @@ internal sealed class UpdateResultsWindow : Window
             column.ElementStyle = style;
         }
         grid.Columns.Add(column);
+    }
+
+    private static string TranslateStatus(string status, string language)
+    {
+        if (language == "tr-TR")
+            return status switch
+            {
+                "Updated" => "Güncellendi",
+                "Failed" => "Başarısız",
+                "Skipped" => "Atlandı",
+                "NotAvailable" => "Artık listede değil",
+                _ => status
+            };
+
+        return UiTranslations.Translate(status, language);
     }
 }
 
