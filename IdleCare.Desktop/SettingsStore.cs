@@ -211,7 +211,8 @@ public sealed class SettingsStore
             settings.AyarSurumu = 10;
         }
         if (!settings.EskiBilesenleriTemizle) settings.ResetBase = false;
-        if (settings.Language is not ("tr-TR" or "en-GB" or "en-US" or "ru-RU")) settings.Language = "tr-TR";
+        if (settings.Language == "en-GB") settings.Language = "en-US";
+        if (settings.Language is not ("tr-TR" or "en-US" or "ru-RU")) settings.Language = "tr-TR";
         settings.YenidenBaslatmaHemen &= settings.GuvenliYenidenBaslat;
         settings.GeriYuklemeNoktasi = true;
         return settings;
