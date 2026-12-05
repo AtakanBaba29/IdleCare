@@ -2047,6 +2047,7 @@
   "Failed": ["Başarısız", "Failed", "Failed", "Ошибка"],
   "Skipped": ["Atlandı", "Skipped", "Skipped", "Пропущено"],
   "NotAvailable": ["Artık listede değil", "No longer listed", "No longer listed", "Больше не найдено"],
+  "WinGet kurulumunu tamamladı; kurulu sürüm Unknown olduğu için sonuç doğrulanamadı. Aynı paket sürümü 7 gün içinde yeniden gösterilmeyecek.": ["WinGet kurulumunu tamamladı; kurulu sürüm Unknown olduğu için sonuç doğrulanamadı. Aynı paket sürümü 7 gün içinde yeniden gösterilmeyecek.", "WinGet completed the installer, but could not verify the installed version because it is Unknown. This package version will be hidden for 7 days.", "WinGet completed the installer, but could not verify the installed version because it is Unknown. This package version will be hidden for 7 days.", "WinGet завершил установщик, но не смог проверить установленную версию, так как она Unknown. Эта версия пакета будет скрыта на 7 дней."],
   "Uygulama Güncellemeleri Tamamlandı": ["Uygulama Güncellemeleri Tamamlandı", "Application Updates Complete", "Application Updates Complete", "Обновление приложений завершено"],
   "Güncelleme kayıtları:": ["Güncelleme kayıtları:", "Update records:", "Update records:", "Записи обновлений:"],
   "Pil düzeyi düşükken otomatik bakımı ertele": ["Pil düzeyi düşükken otomatik bakımı ertele", "Postpone automatic maintenance when battery is low", "Postpone automatic maintenance when battery is low", "Откладывать автоматическое обслуживание при низком заряде"],
