@@ -135,9 +135,31 @@ public partial class MainWindow
             return;
         }
 
-        var candidates = _appRows
-            .Where(row => row.Update && !string.IsNullOrWhiteSpace(row.Available))
-            .Where(row => !settings.UygulamaHaricListesi.Contains(row.Id, StringComparer.OrdinalIgnoreCase))
+        AppListStatusText.Text = T("Güncellemeler denetleniyor...");
+        IReadOnlyList<WingetUpgradeEntry> availableUpdates;
+        try
+        {
+            availableUpdates = await Task.Run(() => SystemMaintenanceSteps.GetAvailableAppUpdates(settings));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
+        {
+            AppListStatusText.Text = T("Güncellemeler denetlenemedi:") + " " + exception.Message;
+            return;
+        }
+
+        var candidates = availableUpdates
+            .Where(update => !settings.UygulamaHaricListesi.Contains(update.Id, StringComparer.OrdinalIgnoreCase))
+            .Where(update => settings.MicrosoftUygulamalari || (!update.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) && !update.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)))
+            .Where(update => settings.BilinmeyenSurumluleriDeGuncelle || !update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
+            .Select(update => new InstalledAppEntry
+            {
+                Name = update.Name,
+                Id = update.Id,
+                Version = update.Current,
+                Available = update.Available,
+                Update = true,
+                Close = !settings.KapatilmayacakUygulamalar.Contains(update.Id, StringComparer.OrdinalIgnoreCase)
+            })
             .ToArray();
         if (candidates.Length == 0)
         {
@@ -299,3 +321,4 @@ public partial class MainWindow
         return batchResult;
     }
 }
+

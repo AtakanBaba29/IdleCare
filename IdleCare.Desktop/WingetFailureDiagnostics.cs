@@ -51,6 +51,8 @@ internal static class WingetFailureDiagnostics
             return "WinGet bir kaynak veya paket sözleşmesi onayı istiyor. Öneri: WinGet'i elle çalıştırıp gösterilen onayı inceleyin.";
         if (ContainsAny(message, "hash mismatch", "hash does not match", "installer hash", "signature verification", "certificate", "imza doğrulama", "karma uyuşmaz"))
             return "İndirilen kurulum dosyasının imzası veya özeti doğrulanamadı. Öneri: Güvenlik denetimini atlamayın; resmi kaynağı kontrol edip daha sonra yeniden deneyin.";
+        if (ContainsAny(message, "version number cannot be determined", "include-unknown", "sürüm numarası belirlenemiyor"))
+            return "WinGet kurulu sürümü belirleyemedi. Bilinmeyen sürümlere izin verildiyse güncelleme komutuna bu seçenek eklenmeli; ayarı kontrol edip yeniden deneyin.";
         if (ContainsAny(message, "no applicable upgrade", "no upgrade available", "package not found", "no package found", "paket bulunamadı"))
             return "WinGet paketi artık güncellenecekler listesinde bulamıyor. Öneri: Uygulama listesini yenileyip paket kimliğini kontrol edin.";
         if (ContainsAny(message, "source", "repository", "kaynak"))
@@ -62,3 +64,4 @@ internal static class WingetFailureDiagnostics
     private static bool ContainsAny(string value, params string[] markers) =>
         markers.Any(marker => value.Contains(marker, StringComparison.OrdinalIgnoreCase));
 }
+

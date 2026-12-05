@@ -408,16 +408,11 @@ internal static class SystemMaintenanceSteps
             progress?.Invoke($"Uyarı: sistem sürücüsünde {free} boş alan var.");
         }
         progress?.Invoke("WinGet güncellenebilir uygulamaları denetliyor...");
-        var baseListArguments = new List<string> { "upgrade", "--accept-source-agreements", "--disable-interactivity" };
-        if (settings.BilinmeyenSurumluleriDeGuncelle) baseListArguments.Add("--include-unknown");
-        var listArguments = new List<string>(baseListArguments) { "--no-progress", "--output-locale", "en-US" };
         ProcessOutput listing;
         var listingAttempts = 0;
         try
         {
-            listing = RunCaptureWithTransientRetries(winget, listArguments, TimeSpan.FromMinutes(2), token, progress, "güncelleme listesi", out listingAttempts);
-            if (listing.ExitCode != 0 && IsUnsupportedWingetOutputOption(listing))
-                listing = RunCaptureWithTransientRetries(winget, baseListArguments, TimeSpan.FromMinutes(2), token, progress, "güncelleme listesi", out listingAttempts);
+            listing = ReadAppUpgradeListing(winget, settings, token, progress, "güncelleme listesi", out listingAttempts);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or TimeoutException)
@@ -550,6 +545,7 @@ internal static class SystemMaintenanceSteps
             }
 
             var args = new List<string> { "upgrade", "--id", update.Id, "--exact", "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity", "--silent" };
+            if (settings.BilinmeyenSurumluleriDeGuncelle) args.Add("--include-unknown");
             var timeout = TimeSpan.FromMinutes(settings.UygulamaZamanAsimiDakika);
             ProcessOutput? updated = null;
             Exception? updateFailure = null;
@@ -571,7 +567,7 @@ internal static class SystemMaintenanceSteps
             if (updateFailure is not null)
             {
                 var diagnosis = WingetFailureDiagnostics.Describe(updateFailure.Message, updateAttempts, updateFailure is TimeoutException);
-                var detail = diagnosis + " WinGet ayrıntısı: " + updateFailure.Message;
+                var detail = diagnosis + Environment.NewLine + "WinGet ayrıntısı:" + Environment.NewLine + FormatWingetFailureOutput(updateFailure.Message);
                 result.Details.Add($"Uygulama güncellenemedi: {update.Name} ({update.Id}). {detail}");
                 RecordAppUpdateOutcome(result, update.Id, update.Name, update.Current, update.Available, "Failed", detail);
                 progress?.Invoke($"{progressPrefix} Güncellenemedi: {update.Name}. {diagnosis}");
@@ -591,9 +587,10 @@ internal static class SystemMaintenanceSteps
             else
             {
                 var failureText = string.Join(Environment.NewLine, new[] { updated.Error, updated.Output }.Where(value => !string.IsNullOrWhiteSpace(value)));
-                var message = Tail(failureText);
+                var message = FormatWingetFailureOutput(failureText);
                 var diagnosis = WingetFailureDiagnostics.Describe(failureText, updateAttempts);
-                var detail = diagnosis + " WinGet ayrıntısı: " + message;
+                var exitCode = unchecked((uint)updated.ExitCode).ToString("X8", CultureInfo.InvariantCulture);
+                var detail = diagnosis + Environment.NewLine + $"WinGet çıkış kodu: 0x{exitCode} ({updated.ExitCode})." + Environment.NewLine + "WinGet ayrıntısı:" + Environment.NewLine + message;
                 result.Details.Add($"Uygulama güncellenemedi: {update.Name} ({update.Id}). {detail}");
                 RecordAppUpdateOutcome(result, update.Id, update.Name, update.Current, update.Available, "Failed", detail);
                 progress?.Invoke($"{progressPrefix} Güncellenemedi: {update.Name}. {diagnosis}");
@@ -608,6 +605,45 @@ internal static class SystemMaintenanceSteps
         var outcome = new AppUpdateOutcome(DateTimeOffset.Now, id, name, current, available, status, detail);
         result.AppUpdateResults.Add(outcome);
         AppUpdateHistoryStore.Append(outcome);
+    }
+
+    public static IReadOnlyList<WingetUpgradeEntry> GetAvailableAppUpdates(MaintenanceSettings settings)
+    {
+        var winget = FindWinget() ?? throw new FileNotFoundException("WinGet bulunamadı. Microsoft Store'dan App Installer yükleyin.");
+        var listing = ReadAppUpgradeListing(winget, settings, CancellationToken.None, null, "güncelleme önizlemesi", out var attempts);
+        if (listing.ExitCode != 0)
+        {
+            var failureText = string.Join(Environment.NewLine, new[] { listing.Error, listing.Output }.Where(value => !string.IsNullOrWhiteSpace(value)));
+            var diagnosis = WingetFailureDiagnostics.Describe(failureText, attempts);
+            throw new InvalidOperationException(diagnosis + (string.IsNullOrWhiteSpace(failureText) ? string.Empty : Environment.NewLine + "WinGet ayrıntısı:" + Environment.NewLine + FormatWingetFailureOutput(failureText)));
+        }
+
+        var updates = WingetTableParser.ParseUpgrades(listing.Output, out var tableFound, out var rejectedRows);
+        if (!tableFound)
+        {
+            if (IsNoWingetUpdatesMessage(listing.Output)) return [];
+            throw new InvalidOperationException("WinGet güncelleme listesi güvenle okunamadı. Güncelleme önizlemesi açılmadı.");
+        }
+        if (updates.Count == 0 && rejectedRows > 0)
+            throw new InvalidOperationException($"WinGet güncelleme satırları okunamadı ({rejectedRows} hatalı satır). Önizleme güvenlik için açılmadı.");
+        return updates;
+    }
+
+    private static ProcessOutput ReadAppUpgradeListing(
+        string winget,
+        MaintenanceSettings settings,
+        CancellationToken token,
+        Action<string>? progress,
+        string operationLabel,
+        out int attempts)
+    {
+        var baseArguments = new List<string> { "upgrade", "--accept-source-agreements", "--disable-interactivity" };
+        if (settings.BilinmeyenSurumluleriDeGuncelle) baseArguments.Add("--include-unknown");
+        var arguments = new List<string>(baseArguments) { "--no-progress", "--output-locale", "en-US" };
+        var listing = RunCaptureWithTransientRetries(winget, arguments, TimeSpan.FromMinutes(2), token, progress, operationLabel, out attempts);
+        if (listing.ExitCode != 0 && IsUnsupportedWingetOutputOption(listing))
+            listing = RunCaptureWithTransientRetries(winget, baseArguments, TimeSpan.FromMinutes(2), token, progress, operationLabel, out attempts);
+        return listing;
     }
 
     private static ProcessOutput RunCaptureWithTransientRetries(
@@ -1208,6 +1244,18 @@ internal static class SystemMaintenanceSteps
     }
 
     private static string Tail(string text) => string.Join(" ", text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).TakeLast(2)).Trim();
+
+    private static string FormatWingetFailureOutput(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "WinGet hata ayrıntısı döndürmedi.";
+        var lines = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0)
+            .TakeLast(8);
+        var formatted = string.Join(Environment.NewLine, lines);
+        return formatted.Length <= 1800 ? formatted : "…" + formatted[^1800..];
+    }
     private static bool IsAdministrator() => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
     private static double ElapsedDays(this DateTime date) => (DateTime.Now - date).TotalDays;
 }
+

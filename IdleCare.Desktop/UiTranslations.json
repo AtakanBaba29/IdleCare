@@ -2031,6 +2031,8 @@
   "Uygulama Güncelleme Sonuçları": ["Uygulama Güncelleme Sonuçları", "Application Update Results", "Application Update Results", "Результаты обновления приложений"],
   "Yüklenecek güncellemeleri gözden geçir; istemediklerinin işaretini kaldır.": ["Yüklenecek güncellemeleri gözden geçir; istemediklerinin işaretini kaldır.", "Review the updates to install and untick anything you do not want.", "Review the updates to install and untick anything you do not want.", "Проверьте список обновлений и снимите отметку с ненужных."],
   "Seçilenleri Güncelle": ["Seçilenleri Güncelle", "Update Selected", "Update Selected", "Обновить выбранные"],
+  "Güncellemeler denetleniyor...": ["Güncellemeler denetleniyor...", "Checking for available updates...", "Checking for available updates...", "Проверка доступных обновлений..."],
+  "Güncellemeler denetlenemedi:": ["Güncellemeler denetlenemedi:", "Could not check for updates:", "Could not check for updates:", "Не удалось проверить обновления:"],
   "Güncelleme bulunamadı veya hiçbir uygulama seçilmedi.": ["Güncelleme bulunamadı veya hiçbir uygulama seçilmedi.", "No updates were found or no applications were selected.", "No updates were found or no applications were selected.", "Обновления не найдены или приложения не выбраны."],
   "Güncelleme seçilmedi.": ["Güncelleme seçilmedi.", "No updates selected.", "No updates selected.", "Обновления не выбраны."],
   "Pil düşük; elle başlatılan güncelleme devam edebilir.": ["Pil düşük; elle başlatılan güncelleme devam edebilir.", "Battery is low; a manually started update can continue.", "Battery is low; a manually started update can continue.", "Низкий заряд; обновление, запущенное вручную, можно продолжить."],
@@ -2096,3 +2098,4 @@
   "Ayarlar dosyası bozuk ve yedeklenemedi; dosyanın üzerine yazılmasını önlemek için kaydetme engellendi.": ["Ayarlar dosyası bozuk ve yedeklenemedi; dosyanın üzerine yazılmasını önlemek için kaydetme engellendi.", "The settings file is damaged and could not be backed up; saving is blocked to prevent overwriting it.", "The settings file is damaged and could not be backed up; saving is blocked to prevent overwriting it.", "Файл настроек повреждён и не сохранён в резервную копию; запись заблокирована, чтобы не перезаписать его."],
   "Ayarlar dosyası okunamadı. Dosya kurtarılana kadar ayarların üzerine yazılması engellendi.": ["Ayarlar dosyası okunamadı. Dosya kurtarılana kadar ayarların üzerine yazılması engellendi.", "The settings file could not be read. Saving is blocked until the file is accessible.", "The settings file could not be read. Saving is blocked until the file is accessible.", "Не удалось прочитать файл настроек. Запись заблокирована до восстановления доступа к файлу."]
 }
+

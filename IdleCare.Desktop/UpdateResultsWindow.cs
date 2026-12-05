@@ -23,10 +23,10 @@ internal sealed class UpdateResultsWindow : Window
         Owner = owner;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Title = UiTranslations.Translate("Uygulama Güncelleme Sonuçları", language);
-        Width = 900;
-        Height = 560;
-        MinWidth = 700;
-        MinHeight = 440;
+        Width = 1080;
+        Height = 650;
+        MinWidth = 850;
+        MinHeight = 520;
         var latest = outcomes
             .GroupBy(outcome => outcome.Id, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.OrderBy(outcome => outcome.At).Last())
@@ -75,6 +75,28 @@ internal sealed class UpdateResultsWindow : Window
         DockPanel.SetDock(buttons, Dock.Bottom);
         layout.Children.Add(buttons);
 
+        var detailsPanel = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        detailsPanel.Children.Add(new TextBlock
+        {
+            Text = UiTranslations.Translate("Ayrıntı", language),
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 4)
+        });
+        var selectedDetails = new TextBox
+        {
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            AcceptsReturn = true,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Height = 104,
+            Padding = new Thickness(8),
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(247, 249, 252))
+        };
+        detailsPanel.Children.Add(selectedDetails);
+        DockPanel.SetDock(detailsPanel, Dock.Bottom);
+        layout.Children.Add(detailsPanel);
+
         var grid = new DataGrid
         {
             ItemsSource = latest,
@@ -86,11 +108,16 @@ internal sealed class UpdateResultsWindow : Window
             GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
             AlternatingRowBackground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(247, 249, 252))
         };
+        var rowStyle = new Style(typeof(DataGridRow));
+        rowStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 42d));
+        grid.RowStyle = rowStyle;
         AddColumn(grid, UiTranslations.Translate("Uygulama Adı", language), nameof(UpdateResultRow.Name), 1.4);
         AddColumn(grid, UiTranslations.Translate("Durum", language), nameof(UpdateResultRow.Status), 0.8);
         AddColumn(grid, UiTranslations.Translate("Mevcut Sürüm", language), nameof(UpdateResultRow.Current), 0.8);
         AddColumn(grid, UiTranslations.Translate("Yeni Sürüm", language), nameof(UpdateResultRow.Available), 0.8);
         AddColumn(grid, UiTranslations.Translate("Ayrıntı", language), nameof(UpdateResultRow.Detail), 2.4);
+        grid.SelectionChanged += (_, _) => selectedDetails.Text = grid.SelectedItem is UpdateResultRow row ? row.Detail : string.Empty;
+        grid.SelectedItem = latest.FirstOrDefault(row => row.Status == UiTranslations.Translate("Failed", language)) ?? latest.FirstOrDefault();
         layout.Children.Add(grid);
         Content = layout;
     }
@@ -102,9 +129,12 @@ internal sealed class UpdateResultsWindow : Window
         {
             var style = new Style(typeof(TextBlock));
             style.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap));
+            style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+            style.Setters.Add(new Setter(FrameworkElement.MaxHeightProperty, 44d));
             style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(property)));
             column.ElementStyle = style;
         }
         grid.Columns.Add(column);
     }
 }
+
