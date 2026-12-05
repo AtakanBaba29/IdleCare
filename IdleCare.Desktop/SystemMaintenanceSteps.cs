@@ -585,9 +585,11 @@ internal static class SystemMaintenanceSteps
             if (completedOutput.ExitCode == 0 && !reportedFailure && verificationFailure is null)
             {
                 success++;
-                var successDetail = updateAttempts > 1
-                    ? $"Geçici hata sonrası {updateAttempts - 1} otomatik tekrar denemesi yapıldı; güncelleme başarıyla tamamlandı."
-                    : "Güncelleme başarıyla tamamlandı.";
+                var successDetail = update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+                    ? UiTranslations.Translate("WinGet kurulumunu tamamladı; kurulu sürüm Unknown olduğu için sonuç doğrulanamadı. Aynı paket sürümü 7 gün içinde yeniden gösterilmeyecek.", settings.Language)
+                    : updateAttempts > 1
+                        ? $"Geçici hata sonrası {updateAttempts - 1} otomatik tekrar denemesi yapıldı; güncelleme başarıyla tamamlandı."
+                        : "Güncelleme başarıyla tamamlandı.";
                 result.Details.Add($"Uygulama güncellendi: {update.Name} ({update.Current} → {update.Available}). {successDetail}");
                 RecordAppUpdateOutcome(result, update.Id, update.Name, update.Current, update.Available, "Updated", successDetail);
                 progress?.Invoke($"{progressPrefix} Güncellendi: {update.Name}" + (updateAttempts > 1 ? $" ({updateAttempts - 1} tekrar sonrası)" : string.Empty));
