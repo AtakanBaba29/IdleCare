@@ -17,6 +17,9 @@ internal static class WingetFailureDiagnostics
     public static bool IsReportedInstallationFailure(string message) =>
         ContainsAny(message, "0x80073d02", "apps need to be closed", "unable to install because the following apps need to be closed", "deployment operation #1: error");
 
+    public static bool IsRestartRequired(string message) =>
+        ContainsAny(message, "restart the application to complete the upgrade", "restart required", "requires a restart", "uygulamayı yeniden başlatıp tamamlayın");
+
     public static bool IsTransient(string message)
     {
         foreach (var marker in TransientText)
@@ -28,6 +31,9 @@ internal static class WingetFailureDiagnostics
     {
         if (timedOut)
             return "WinGet zaman sınırını aştı; işlem güvenlik için otomatik tekrarlanmadı. Öneri: Uygulamanın güncellenip güncellenmediğini kontrol edin; gerekirse zaman aşımı ayarını artırıp yeniden deneyin.";
+
+        if (IsRestartRequired(message))
+            return "Güncelleme yüklendi; etkinleşmesi için uygulamayı tamamen kapatıp yeniden açın. Yeniden başlatılana kadar önizlemede görünmesi normaldir.";
 
         if (ContainsAny(message, "0x80073d02", "apps need to be closed", "unable to install because the following apps need to be closed"))
             return "Windows, açık bir uygulama nedeniyle güncellemeyi kuramadı. Öneri: WinGet ayrıntısında adı geçen uygulamayı kapatıp yeniden deneyin.";
@@ -58,7 +64,7 @@ internal static class WingetFailureDiagnostics
             return "Kurulum için Windows'un yeniden başlatılması gerekiyor. Öneri: Bilgisayarı yeniden başlatıp güncellemeyi tekrar denetleyin.";
         if (ContainsAny(message, "source agreement", "package agreement", "terms of", "accept the agreement", "lisans koşulları", "sözleşme"))
             return "WinGet bir kaynak veya paket sözleşmesi onayı istiyor. Öneri: WinGet'i elle çalıştırıp gösterilen onayı inceleyin.";
-        if (ContainsAny(message, "hash mismatch", "hash does not match", "installer hash", "signature verification", "certificate", "imza doğrulama", "karma uyuşmaz"))
+        if (ContainsAny(message, "hash mismatch", "hash does not match", "failed to verify installer hash", "signature verification failed", "certificate validation failed", "certificate is invalid", "imza doğrulama başarısız", "karma uyuşmaz"))
             return "İndirilen kurulum dosyasının imzası veya özeti doğrulanamadı. Öneri: Güvenlik denetimini atlamayın; resmi kaynağı kontrol edip daha sonra yeniden deneyin.";
         if (ContainsAny(message, "version number cannot be determined", "include-unknown", "sürüm numarası belirlenemiyor"))
             return "WinGet kurulu sürümü belirleyemedi. Bilinmeyen sürümlere izin verildiyse güncelleme komutuna bu seçenek eklenmeli; ayarı kontrol edip yeniden deneyin.";
