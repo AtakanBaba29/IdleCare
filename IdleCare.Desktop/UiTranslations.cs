@@ -21,7 +21,7 @@ public static class UiTranslations
                 "NotAvailable" => "Artık listede değil",
                 _ => text
             };
-        var column = language switch { "en-GB" => 1, "en-US" => 2, "ru-RU" => 3, _ => 1 };
+        var column = language switch { "en-GB" or "en-US" => 2, "ru-RU" => 3, _ => 2 };
         foreach (var source in KeysByLength)
         {
             if (Entries.TryGetValue(source, out var translations) && translations.Length > column && text.Contains(source, StringComparison.Ordinal))
