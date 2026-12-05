@@ -43,20 +43,20 @@ Start-Process -FilePath $setup -Verb RunAs -Wait
 | **Downloads & Recycle Bin** | Applies your age limits to old downloads and Recycle Bin contents. Old downloads can be moved to the Recycle Bin instead of permanently deleted. |
 | **Updates** | Checks Windows and driver updates and updates selected desktop apps through WinGet. |
 | **Repair & reports** | Includes system repair, Defender tools, restore-point handling, event and health checks, and report export. |
-| **Languages & gaming** | Turkish, English and Russian interface options. Completion notifications wait while a game or full-screen app is active. |
+| **Languages & gaming** | Turkish, English (US and UK), and Russian interface options. Completion notifications wait while a game or full-screen app is active. |
 
 ## Settings and data
 
 IdleCare keeps its maintenance options configurable: idle threshold, maintenance interval, CPU and network thresholds, cleanup ages, update behavior, protected apps, and more. Review the cleanup choices before the first run; browser history and session cleanup are optional.
 
-Settings are stored in **Desktop/temizle geçmişi/ayarlar.json**. Monitoring status and logs are stored under **%LOCALAPPDATA%/IdleCare**.
+Settings are stored in **ayarlar.json** under the Windows Desktop folder's **temizle geçmişi** directory. Monitoring status and logs are stored under **%LOCALAPPDATA%/IdleCare**.
 
 ## Requirements
 
-- Windows 10 version 1607 or later, or Windows 11
+- Windows 11, or a Windows 10 Enterprise/LTSC release supported by .NET 10
 - 64-bit Windows
 - The .NET runtime is bundled with the installer
-- WinGet / App Installer is needed for desktop app updates; Windows 10 version 1809 or later is required for WinGet
+- WinGet / App Installer is required for desktop app updates; WinGet requires Windows 10 version 1809 or later, or Windows 11
 
 ## Uninstall
 
@@ -64,7 +64,7 @@ Use **Settings → Apps → Installed apps → IdleCare → Uninstall**, or the 
 
 ## Source code
 
-The [updated 4.2.8 source archive](IdleCare.Desktop/IdleCare-4.2.8-source-updated.zip) contains the latest C# / .NET 10 / WPF project and installer script. The previous archive remains available from the [4.2.8 release](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.2.8).
+The [updated 4.2.8 source archive](IdleCare.Desktop/IdleCare-4.2.8-source-updated.zip) contains the current C# / .NET 10 / WPF project and installer script. You can also download the [same archive from the 4.2.8 release](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-source-updated.zip). GitHub's generated **Source code (zip/tar.gz)** links on that release are snapshots of the older `v4.2.8` tag and contain the pre-C# PowerShell sources.
 
 ## Support
 
