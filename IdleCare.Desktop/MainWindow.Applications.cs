@@ -230,7 +230,7 @@ public partial class MainWindow
 
         if (allOutcomes.Count > 0)
         {
-            var updated = allOutcomes.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase).Select(group => group.OrderBy(item => item.At).Last()).Count(item => item.Status == "Updated");
+            var updated = allOutcomes.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase).Select(group => group.OrderBy(item => item.At).Last()).Count(item => item.Status is "Updated" or "RestartRequired");
             var failed = allOutcomes.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase).Select(group => group.OrderBy(item => item.At).Last()).Count(item => item.Status == "Failed");
             var skipped = allOutcomes.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase).Select(group => group.OrderBy(item => item.At).Last()).Count(item => item.Status is "Skipped" or "NotAvailable");
             WindowsNotificationService.ShowAppUpdateComplete(_settings, updated, failed, skipped);
