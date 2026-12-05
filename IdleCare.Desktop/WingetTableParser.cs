@@ -141,7 +141,7 @@ internal static class WingetTableParser
         id.StartsWith("ARP\\", StringComparison.OrdinalIgnoreCase) ||
         id.StartsWith("MSIX\\", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsPackageId(string id)
+    internal static bool IsPackageId(string id)
     {
         if (id.Contains("...", StringComparison.Ordinal) || id.Contains('…') || IsUnmanagedEntry(id) || NumericVersionOnly.IsMatch(id)) return false;
         return DottedPackageId.IsMatch(id) || StorePackageId.IsMatch(id);
