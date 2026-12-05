@@ -49,7 +49,7 @@ Start-Process -FilePath $setup -Verb RunAs -Wait
 
 IdleCare keeps its maintenance options configurable: idle threshold, maintenance interval, CPU and network thresholds, cleanup ages, update behavior, protected apps, and more. Review the cleanup choices before the first run; browser history and session cleanup are optional.
 
-Settings are stored in **ayarlar.json** under the Windows Desktop folder's **temizle geçmişi** directory. Monitoring status and logs are stored under **%LOCALAPPDATA%/IdleCare**.
+Settings and the monitoring log are stored in the **temizle geçmişi** directory under the Windows Desktop folder (`ayarlar.json` and `idlecare.log`). Monitoring status files are stored under **%LOCALAPPDATA%/IdleCare** and **%PROGRAMDATA%/IdleCare**.
 
 ## Requirements
 
