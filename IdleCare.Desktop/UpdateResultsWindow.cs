@@ -30,7 +30,7 @@ internal sealed class UpdateResultsWindow : Window
         var latest = outcomes
             .GroupBy(outcome => outcome.Id, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.OrderBy(outcome => outcome.At).Last())
-            .OrderBy(outcome => outcome.Status == "Failed" ? 0 : 1)
+            .OrderBy(outcome => outcome.Status switch { "Failed" => 0, "RestartRequired" => 1, _ => 2 })
             .ThenBy(outcome => outcome.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(outcome => new UpdateResultRow
             {
@@ -117,7 +117,9 @@ internal sealed class UpdateResultsWindow : Window
         AddColumn(grid, UiTranslations.Translate("Yeni Sürüm", language), nameof(UpdateResultRow.Available), 0.8);
         AddColumn(grid, UiTranslations.Translate("Ayrıntı", language), nameof(UpdateResultRow.Detail), 2.4);
         grid.SelectionChanged += (_, _) => selectedDetails.Text = grid.SelectedItem is UpdateResultRow row ? row.Detail : string.Empty;
-        grid.SelectedItem = latest.FirstOrDefault(row => row.Status == TranslateStatus("Failed", language)) ?? latest.FirstOrDefault();
+        grid.SelectedItem = latest.FirstOrDefault(row => row.Status == TranslateStatus("Failed", language))
+            ?? latest.FirstOrDefault(row => row.Status == TranslateStatus("RestartRequired", language))
+            ?? latest.FirstOrDefault();
         layout.Children.Add(grid);
         Content = layout;
     }
@@ -144,6 +146,7 @@ internal sealed class UpdateResultsWindow : Window
             {
                 "Updated" => "Güncellendi",
                 "Failed" => "Başarısız",
+                "RestartRequired" => "Yeniden başlatma gerekli",
                 "Skipped" => "Atlandı",
                 "NotAvailable" => "Artık listede değil",
                 _ => status
