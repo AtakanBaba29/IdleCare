@@ -31,6 +31,8 @@ Invoke-WebRequest "$release/IdleCare-4.2.8-Setup.exe" -OutFile $setup
 Start-Process -FilePath $setup -Verb RunAs -Wait
 ~~~
 
+> The installer currently attached to release 4.2.8 predates the latest source changes on `main`.
+>
 > The installer is not digitally signed yet. Windows SmartScreen may show an unknown-publisher warning.
 
 ## What IdleCare does
@@ -43,7 +45,7 @@ Start-Process -FilePath $setup -Verb RunAs -Wait
 | **Downloads & Recycle Bin** | Applies your age limits to old downloads and Recycle Bin contents. Old downloads can be moved to the Recycle Bin instead of permanently deleted. |
 | **Updates** | Checks Windows and driver updates and updates selected desktop apps through WinGet. |
 | **Repair & reports** | Includes system repair, Defender tools, restore-point handling, event and health checks, and report export. |
-| **Languages & gaming** | Turkish, English (US and UK), and Russian interface options. Completion notifications wait while a game or full-screen app is active. |
+| **Languages & gaming** | Turkish, English, and Russian interface options. Completion notifications wait while a game or full-screen app is active. |
 
 ## Settings and data
 
@@ -64,6 +66,6 @@ Use **Settings → Apps → Installed apps → IdleCare → Uninstall**, or the 
 
 ## Source code
 
-The [updated 4.2.8 source archive](IdleCare.Desktop/IdleCare-4.2.8-source-updated.zip) contains the current C# / .NET 10 / WPF project and installer script. You can also download the [clean source archive from the 4.2.8 release](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-source-cleansed.zip). GitHub's generated **Source code (zip/tar.gz)** links on that release are snapshots of the older `v4.2.8` tag and contain the pre-C# PowerShell sources.
+The latest C# / .NET 10 / WPF source is in the [main branch](https://github.com/AtakanBaba29/IdleCare/tree/main/IdleCare.Desktop), with the installer script in [IdleCare.Installer](https://github.com/AtakanBaba29/IdleCare/tree/main/IdleCare.Installer). The `source-cleansed.zip` attached to release 4.2.8 predates the latest source updates. GitHub's automatic **Source code (zip/tar.gz)** downloads are generated from the older `v4.2.8` tag and contain the pre-C# PowerShell sources.
 
 Licensed under the [MIT License](LICENSE).
