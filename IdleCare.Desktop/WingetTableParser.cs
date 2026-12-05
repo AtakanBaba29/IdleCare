@@ -10,6 +10,7 @@ internal static class WingetTableParser
     private static readonly Regex AnsiEscape = new(@"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1B\\))", RegexOptions.Compiled);
     private static readonly Regex DottedPackageId = new(@"^[A-Za-z0-9][A-Za-z0-9_+-]*(?:\.[A-Za-z0-9][A-Za-z0-9_+-]*)+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex StorePackageId = new(@"^[A-Za-z0-9]{10,20}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex NumericVersionOnly = new(@"^\d+(?:\.\d+)+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex VersionToken = new(@"^[A-Za-z0-9][A-Za-z0-9._+-]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     public static List<InstalledAppEntry> Parse(string output, MaintenanceSettings settings)
@@ -142,7 +143,7 @@ internal static class WingetTableParser
 
     private static bool IsPackageId(string id)
     {
-        if (id.Contains("...", StringComparison.Ordinal) || id.Contains('…') || IsUnmanagedEntry(id)) return false;
+        if (id.Contains("...", StringComparison.Ordinal) || id.Contains('…') || IsUnmanagedEntry(id) || NumericVersionOnly.IsMatch(id)) return false;
         return DottedPackageId.IsMatch(id) || StorePackageId.IsMatch(id);
     }
 
