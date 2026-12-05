@@ -14,6 +14,9 @@ internal static class WingetFailureDiagnostics
         "0x80070652"
     ];
 
+    public static bool IsReportedInstallationFailure(string message) =>
+        ContainsAny(message, "0x80073d02", "apps need to be closed", "unable to install because the following apps need to be closed", "deployment operation #1: error");
+
     public static bool IsTransient(string message)
     {
         foreach (var marker in TransientText)
@@ -25,6 +28,12 @@ internal static class WingetFailureDiagnostics
     {
         if (timedOut)
             return "WinGet zaman sınırını aştı; işlem güvenlik için otomatik tekrarlanmadı. Öneri: Uygulamanın güncellenip güncellenmediğini kontrol edin; gerekirse zaman aşımı ayarını artırıp yeniden deneyin.";
+
+        if (ContainsAny(message, "0x80073d02", "apps need to be closed", "unable to install because the following apps need to be closed"))
+            return "Windows, açık bir uygulama nedeniyle güncellemeyi kuramadı. Öneri: WinGet ayrıntısında adı geçen uygulamayı kapatıp yeniden deneyin.";
+
+        if (ContainsAny(message, "kurulu sürüm değişmedi", "installed version did not change"))
+            return "WinGet başarılı kod döndürdü ancak kurulu sürüm değişmedi. Güncelleme tamamlanmış sayılmadı; ayrıntıdaki engeli giderip yeniden deneyin.";
 
         if (ContainsAny(message, "another installation is in progress", "another install is in progress", "0x80070652"))
         {
