@@ -10,7 +10,17 @@ public static class UiTranslations
 
     public static string Translate(string? text, string language)
     {
-        if (string.IsNullOrEmpty(text) || language == "tr-TR") return text ?? string.Empty;
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        if (language == "tr-TR")
+            return text switch
+            {
+                "Updated" => "Güncellendi",
+                "Failed" => "Başarısız",
+                "RestartRequired" => "Yeniden başlatma gerekli",
+                "Skipped" => "Atlandı",
+                "NotAvailable" => "Artık listede değil",
+                _ => text
+            };
         var column = language switch { "en-GB" => 1, "en-US" => 2, "ru-RU" => 3, _ => 1 };
         foreach (var source in KeysByLength)
         {
