@@ -46,7 +46,7 @@ Diğer servisler, izleme ve bakım işlerini arayüzden bağımsız tutar. Aray�
 - Bakım ve uygulama güncelleme tamamlanma bildirimleri bilinen oyunlardan biri öndeyse veya bir uygulama tam ekranı kaplıyorsa ertelenir; oyun/uygulama kapandıktan sonra gösterilir.
 - Tamir aracı DISM sağlık kontrolü ve onarımı, SFC sistem dosyası taraması, C: çevrimiçi disk denetimi, eski bileşen temizliği ve DNS önbelleği yenilemesini sıralı çalıştırır. Pencere kapanmadan dil değişikliği uygulanır; bir hata olursa dil seçimi geri alınır.
 - Otomatik izleme Windows oturum açılışında yönetici yetkili bir görev olarak çalışır. Görevi eklerken Windows UAC onayı gerekir; tek dosyalı uygulama `Program Files\IdleCare` altına kopyalanır ve görev bu kopyadan başlar. El ile bakım yönetici izni gerektirirse UAC onayı alınır ve bakım görünmeyen yardımcı işlemde sürerken IdleCare ana penceresi açık kalır; ilerleme ve iptal ana pencereden izlenir.
-- İzleme durumu ve günlükler diğer IdleCare parçalarıyla ortak durum klasörüne yazılır. Arka plan izleyicisi CPU, bellek ve ağ kullanımını ölçer; GPU ölçümü yapmaz.
+- İzleme günlüğü, Windows'un Masaüstü konumundaki `temizle geçmişi\\idlecare.log` dosyasına eklenir. İzleme durumu sinyalleri `%LOCALAPPDATA%\\IdleCare` ve `%PROGRAMDATA%\\IdleCare` altındaki kullanıcı ve ortak durum klasörlerine yazılır. Arka plan izleyicisi CPU, bellek ve ağ kullanımını ölçer; GPU ölçümü yapmaz.
 
 Mevcut sürüm, kurulu arka plan görevinin exe dosyasını uygulama güncellendiğinde kendi kendine değiştirmez. Görevin güvenli kopyasını değiştiren otomatik akış bu sürümde yoktur.
 
