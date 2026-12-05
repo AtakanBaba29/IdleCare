@@ -35,15 +35,14 @@ Diğer servisler, izleme ve bakım işlerini arayüzden bağımsız tutar. Aray�
 
 ## Arayüz ve ayarlar
 
-- Ayarlar `%USERPROFILE%\Desktop\temizle geçmişi\ayarlar.json` konumunda saklanır. Son bakım zamanları `%LOCALAPPDATA%\IdleCare` altındaki küçük durum dosyalarında tutulur.
+- Ayarlar, Windows'un Masaüstü konumundaki `temizle geçmişi\ayarlar.json` dosyasında saklanır; Masaüstü OneDrive'a veya başka bir klasöre taşındıysa Windows'un belirlediği konum kullanılır. Son bakım zamanları `%LOCALAPPDATA%\IdleCare` altındaki küçük durum dosyalarında tutulur.
 - Ayarlar JSON biçimi bozuksa dosya `.corrupt-...bak` adıyla korunur ve kullanıcı bilgilendirilir; dosya okunamıyorsa üzerine yazma engellenir.
 - Dil seçenekleri Türkçe, İngiliz İngilizcesi, Amerikan İngilizcesi ve Rusçadır.
 - Düşük pil koruması otomatik bakımı ayarlanabilir pil düzeyine kadar erteler. Tam bakım elle başlatılırsa pil uyarısı gösterilir.
 - İzleme paneli eski siyah konsol görünümüne döndürüldü; bakım kontrolleri, tamir araçları, kısayol ve rapor düğmeleri panelin altında korunur.
 - İzleme çubukları konsol yazı tipiyle uyumlu ASCII karakterleri kullanır; satır yüksekliği taşmayı önleyecek şekilde sabitlenmiştir.
-- Bakım sırasında İzleme sekmesinde ETA 2 saniyede bir yenilenir. Sekme görünmüyorken pencere yenilemesi durur.
 - Pencere ve Windows `.exe` dosyası yalnızca bilgisayar çiziminden oluşan IdleCare simgesini kullanır.
-- Bakım sürerken İzleme sekmesindeki ETA 2 saniyede bir yeniden hesaplanır. Sekme kapalıyken pencere yenilemesi durur; arka plan izleyicisi bakım eşiği uzakken dakikada bir, eşik yaklaşınca 15 saniyede bir örnek alır.
+- Bakım sürerken İzleme sekmesindeki ETA iki saniyede bir yeniden hesaplanır. Sekme görünmüyorken pencere yenilemesi durur; arka plan izleyicisi bakım eşiği uzakken dakikada bir, eşik yaklaşınca 15 saniyede bir örnek alır.
 - Bakım ve uygulama güncelleme tamamlanma bildirimleri bilinen oyunlardan biri öndeyse veya bir uygulama tam ekranı kaplıyorsa ertelenir; oyun/uygulama kapandıktan sonra gösterilir.
 - Tamir aracı DISM sağlık kontrolü ve onarımı, SFC sistem dosyası taraması, C: çevrimiçi disk denetimi, eski bileşen temizliği ve DNS önbelleği yenilemesini sıralı çalıştırır. Pencere kapanmadan dil değişikliği uygulanır; bir hata olursa dil seçimi geri alınır.
 - Otomatik izleme Windows oturum açılışında yönetici yetkili bir görev olarak çalışır. Görevi eklerken Windows UAC onayı gerekir; tek dosyalı uygulama `Program Files\IdleCare` altına kopyalanır ve görev bu kopyadan başlar. El ile bakım yönetici izni gerektirirse UAC onayı alınır ve bakım görünmeyen yardımcı işlemde sürerken IdleCare ana penceresi açık kalır; ilerleme ve iptal ana pencereden izlenir.
