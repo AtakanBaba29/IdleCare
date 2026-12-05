@@ -498,6 +498,7 @@ internal static class SystemMaintenanceSteps
         }
 
         var success = 0;
+        var restartRequiredCount = 0;
         var skipped = 0;
         for (var updateIndex = 0; updateIndex < updates.Length; updateIndex++)
         {
@@ -578,11 +579,20 @@ internal static class SystemMaintenanceSteps
             var completedOutput = updated!;
             var failureText = string.Join(Environment.NewLine, new[] { completedOutput.Error, completedOutput.Output }.Where(value => !string.IsNullOrWhiteSpace(value)));
             var reportedFailure = WingetFailureDiagnostics.IsReportedInstallationFailure(failureText);
-            var verificationFailure = completedOutput.ExitCode == 0 && !reportedFailure && !update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+            var restartRequired = completedOutput.ExitCode == 0 && !reportedFailure && WingetFailureDiagnostics.IsRestartRequired(failureText);
+            var verificationFailure = completedOutput.ExitCode == 0 && !reportedFailure && !restartRequired && !update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
                 ? VerifyKnownVersionUpdate(winget, settings, update, token, progress)
                 : null;
 
-            if (completedOutput.ExitCode == 0 && !reportedFailure && verificationFailure is null)
+            if (restartRequired)
+            {
+                restartRequiredCount++;
+                var detail = WingetFailureDiagnostics.Describe(failureText, updateAttempts) + Environment.NewLine + "WinGet ayrıntısı:" + Environment.NewLine + FormatWingetFailureOutput(failureText);
+                result.Details.Add($"Yeniden başlatma gerekli: {update.Name}. {detail}");
+                RecordAppUpdateOutcome(result, update.Id, update.Name, update.Current, update.Available, "RestartRequired", detail);
+                progress?.Invoke($"{progressPrefix} Yeniden başlatma gerekli: {update.Name}");
+            }
+            else if (completedOutput.ExitCode == 0 && !reportedFailure && verificationFailure is null)
             {
                 success++;
                 var successDetail = update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
@@ -609,8 +619,8 @@ internal static class SystemMaintenanceSteps
                 progress?.Invoke($"{progressPrefix} Güncellenemedi: {update.Name}. {diagnosis}");
             }
         }
-        result.SummaryLines.Add($"Uygulamalar|{(success + skipped == updates.Length ? "S" : "W")}|WinGet uygulamaları: {success}/{updates.Length} güncellendi, {skipped} atlandı; {settings.UygulamaHaricListesi.Count} paket dışlandı.");
-        progress?.Invoke($"Tamamlandı: {success} güncellendi, {skipped} atlandı, {updates.Length - success - skipped} başarısız.");
+        result.SummaryLines.Add($"Uygulamalar|{(success + skipped == updates.Length ? "S" : "W")}|WinGet uygulamaları: {success} güncellendi, {restartRequiredCount} yeniden başlatma gerekli, {skipped} atlandı; {settings.UygulamaHaricListesi.Count} paket dışlandı.");
+        progress?.Invoke($"Tamamlandı: {success} güncellendi, {restartRequiredCount} yeniden başlatma gerekli, {skipped} atlandı, {updates.Length - success - restartRequiredCount - skipped} başarısız.");
     }
 
     private static void RecordAppUpdateOutcome(MaintenanceResult result, string id, string name, string current, string available, string status, string detail)
