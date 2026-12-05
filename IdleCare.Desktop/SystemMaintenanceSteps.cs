@@ -455,7 +455,7 @@ internal static class SystemMaintenanceSteps
             return;
         }
 
-        var requestedIds = onlyPackageIds is null ? null : new HashSet<string>(onlyPackageIds, StringComparer.OrdinalIgnoreCase);
+        var requestedIds = onlyPackageIds is null ? null : onlyPackageIds.Where(WingetTableParser.IsPackageId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var listedIds = parsedUpdates.Select(item => item.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (requestedIds is not null)
             foreach (var missingId in requestedIds.Where(id => !listedIds.Contains(id)))
