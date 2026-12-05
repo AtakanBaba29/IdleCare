@@ -435,6 +435,7 @@ internal static class SystemMaintenanceSteps
         }
 
         var parsedUpdates = WingetTableParser.ParseUpgrades(listing.Output, out var tableFound, out var rejectedRows);
+        parsedUpdates = SuppressRecentlyCompletedUnknownUpdates(parsedUpdates);
         if (rejectedRows > 0)
         {
             result.Details.Add($"WinGet tablosundaki {rejectedRows} satır geçerli paket kimliği ve sürüm alanları taşımadığı için atlandı.");
@@ -574,7 +575,14 @@ internal static class SystemMaintenanceSteps
                 continue;
             }
 
-            if (updated!.ExitCode == 0)
+            var completedOutput = updated!;
+            var failureText = string.Join(Environment.NewLine, new[] { completedOutput.Error, completedOutput.Output }.Where(value => !string.IsNullOrWhiteSpace(value)));
+            var reportedFailure = WingetFailureDiagnostics.IsReportedInstallationFailure(failureText);
+            var verificationFailure = completedOutput.ExitCode == 0 && !reportedFailure && !update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+                ? VerifyKnownVersionUpdate(winget, settings, update, token, progress)
+                : null;
+
+            if (completedOutput.ExitCode == 0 && !reportedFailure && verificationFailure is null)
             {
                 success++;
                 var successDetail = updateAttempts > 1
@@ -586,11 +594,14 @@ internal static class SystemMaintenanceSteps
             }
             else
             {
-                var failureText = string.Join(Environment.NewLine, new[] { updated.Error, updated.Output }.Where(value => !string.IsNullOrWhiteSpace(value)));
-                var message = FormatWingetFailureOutput(failureText);
-                var diagnosis = WingetFailureDiagnostics.Describe(failureText, updateAttempts);
-                var exitCode = unchecked((uint)updated.ExitCode).ToString("X8", CultureInfo.InvariantCulture);
-                var detail = diagnosis + Environment.NewLine + $"WinGet çıkış kodu: 0x{exitCode} ({updated.ExitCode})." + Environment.NewLine + "WinGet ayrıntısı:" + Environment.NewLine + message;
+                var combinedFailure = string.Join(Environment.NewLine, new[] { failureText, verificationFailure }.Where(value => !string.IsNullOrWhiteSpace(value)));
+                var message = FormatWingetFailureOutput(combinedFailure);
+                var diagnosis = WingetFailureDiagnostics.Describe(combinedFailure, updateAttempts);
+                var exitCode = unchecked((uint)completedOutput.ExitCode).ToString("X8", CultureInfo.InvariantCulture);
+                var exitInfo = completedOutput.ExitCode == 0
+                    ? "WinGet 0 çıkış kodu döndürdü ancak kurulum hatası bildirdi veya güncel sürüm doğrulanamadı."
+                    : $"WinGet çıkış kodu: 0x{exitCode} ({completedOutput.ExitCode}).";
+                var detail = diagnosis + Environment.NewLine + exitInfo + Environment.NewLine + "WinGet ayrıntısı:" + Environment.NewLine + message;
                 result.Details.Add($"Uygulama güncellenemedi: {update.Name} ({update.Id}). {detail}");
                 RecordAppUpdateOutcome(result, update.Id, update.Name, update.Current, update.Available, "Failed", detail);
                 progress?.Invoke($"{progressPrefix} Güncellenemedi: {update.Name}. {diagnosis}");
@@ -605,6 +616,57 @@ internal static class SystemMaintenanceSteps
         var outcome = new AppUpdateOutcome(DateTimeOffset.Now, id, name, current, available, status, detail);
         result.AppUpdateResults.Add(outcome);
         AppUpdateHistoryStore.Append(outcome);
+    }
+
+    private static List<WingetUpgradeEntry> SuppressRecentlyCompletedUnknownUpdates(IEnumerable<WingetUpgradeEntry> updates)
+    {
+        // WinGet keeps reporting Unknown-version packages even after their installer ran successfully.
+        // Avoid presenting the same package/version again for a short cooldown period.
+        var cutoff = DateTimeOffset.Now.AddDays(-7);
+        var completed = AppUpdateHistoryStore.ReadLatest(300)
+            .Where(outcome => outcome.Status == "Updated" &&
+                outcome.CurrentVersion.Equals("Unknown", StringComparison.OrdinalIgnoreCase) &&
+                outcome.At >= cutoff)
+            .Select(outcome => (outcome.Id, outcome.AvailableVersion))
+            .ToHashSet();
+
+        return updates
+            .Where(update => !update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase) ||
+                !completed.Contains((update.Id, update.Available)))
+            .ToList();
+    }
+
+    private static string? VerifyKnownVersionUpdate(
+        string winget,
+        MaintenanceSettings settings,
+        WingetUpgradeEntry completedUpdate,
+        CancellationToken token,
+        Action<string>? progress)
+    {
+        ProcessOutput refreshed;
+        try
+        {
+            refreshed = ReadAppUpgradeListing(winget, settings, token, progress, $"{completedUpdate.Name} doğrulaması", out _);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or TimeoutException)
+        {
+            return $"Güncelleme sonrası WinGet doğrulaması yapılamadı: {exception.Message}";
+        }
+
+        if (refreshed.ExitCode != 0) return "Güncelleme sonrası WinGet listesi doğrulanamadı: " + Tail(refreshed.Error + Environment.NewLine + refreshed.Output);
+        var refreshedUpdates = WingetTableParser.ParseUpgrades(refreshed.Output, out var tableFound, out var rejectedRows);
+        if (!tableFound)
+        {
+            if (IsNoWingetUpdatesMessage(refreshed.Output)) return null;
+            return "Güncelleme sonrası WinGet listesi tanınamadı; sonuç doğrulanamadı.";
+        }
+        if (refreshedUpdates.Count == 0 && rejectedRows > 0)
+            return "Güncelleme sonrası WinGet listesi güvenle okunamadı; sonuç doğrulanamadı.";
+
+        var remaining = refreshedUpdates.FirstOrDefault(item => item.Id.Equals(completedUpdate.Id, StringComparison.OrdinalIgnoreCase));
+        if (remaining is null || !remaining.Current.Equals(completedUpdate.Current, StringComparison.OrdinalIgnoreCase)) return null;
+
+        return $"WinGet {completedUpdate.Id} için {completedUpdate.Current} kurulu sürümünü hâlâ gösteriyor; güncelleme tamamlanmış sayılmadı.";
     }
 
     public static IReadOnlyList<WingetUpgradeEntry> GetAvailableAppUpdates(MaintenanceSettings settings)
@@ -626,7 +688,7 @@ internal static class SystemMaintenanceSteps
         }
         if (updates.Count == 0 && rejectedRows > 0)
             throw new InvalidOperationException($"WinGet güncelleme satırları okunamadı ({rejectedRows} hatalı satır). Önizleme güvenlik için açılmadı.");
-        return updates;
+        return SuppressRecentlyCompletedUnknownUpdates(updates);
     }
 
     private static ProcessOutput ReadAppUpgradeListing(
