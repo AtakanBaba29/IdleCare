@@ -22,7 +22,7 @@
 
 **[Windows x64 için IdleCare 4.5.10’u indir](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe)**
 
-Varsayılan tarayıcında depoya erişimi olan GitHub hesabınla oturum aç. Kurulumu başlatmak için indirdiğin `IdleCare-4.5.10-Setup.exe` dosyasını aç.
+İndirmek için GitHub hesabı gerekmez. Kurulumu başlatmak için indirdiğin `IdleCare-4.5.10-Setup.exe` dosyasını aç.
 
 ### PowerShell ile indirme
 

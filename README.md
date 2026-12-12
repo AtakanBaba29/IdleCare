@@ -22,7 +22,7 @@
 
 **[Download IdleCare 4.5.10 for Windows x64](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe)**
 
-Sign in to GitHub in your default browser with an account that has access to this repository. Open the downloaded `IdleCare-4.5.10-Setup.exe` to start setup.
+You can download the installer without a GitHub account. Open `IdleCare-4.5.10-Setup.exe` to start setup.
 
 ### Download with PowerShell
 
