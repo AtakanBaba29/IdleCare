@@ -1,0 +1,351 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+
+namespace IdleCare.Desktop;
+
+public partial class MainWindow
+{
+    private readonly ObservableCollection<MaintenanceHistoryEntry> _cleanupHistory = [];
+    private readonly ObservableCollection<StartupEntry> _startupEntries = [];
+    private DataGrid? _historyGrid;
+    private TextBox? _historyDetails;
+    private DataGrid? _startupGrid;
+    private DataGrid? _diskGrid;
+    private TextBlock? _diskStatus;
+    private TextBlock? _startupStatus;
+    private WrapPanel? _diskButtons;
+    private Button? _openBatteryReport;
+    private Border? _batterySection;
+    private TextBlock? _batteryStatus;
+    private TextBox? _networkStatus;
+    private TextBlock? _repairStatus;
+    private string? _batteryReportPath;
+    private IReadOnlyList<DiskHealthEntry>? _diskRows;
+    private readonly Dictionary<FrameworkElement, Func<string>> _statusMessages = [];
+
+    private void SetStatus(FrameworkElement element, string source, string suffix = "") =>
+        SetStatus(element, () => T(source) + suffix);
+
+    private void SetStatus(FrameworkElement element, Func<string> render)
+    {
+        _statusMessages[element] = render;
+        if (element is TextBlock block) block.Text = render();
+        else if (element is TextBox box) box.Text = render();
+    }
+
+    private void RenderDiskHealth()
+    {
+        if (_diskRows is not null && _diskGrid is not null)
+            _diskGrid.ItemsSource = _diskRows.Select(row => row with { Media = LocalizeDiskValue(row.Media), Health = LocalizeDiskValue(row.Health), Temperature = T(row.Temperature), Wear = T(row.Wear), Errors = T(row.Errors) }).ToArray();
+    }
+
+
+    private void BuildFeaturePanels()
+    {
+        BuildDiagnosticsPanel();
+        BuildStartupPanel();
+        BuildCleanupHistoryPanel();
+    }
+
+    private void BuildDiagnosticsPanel()
+    {
+        DiagnosticsPanel.Children.Clear();
+        DiagnosticsPanel.Children.Add(new TextBlock { Text = "Sistem Tanılama", FontSize = 21, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(27, 53, 84)), Margin = new Thickness(2, 0, 0, 8) });
+        var diskButtons = _diskButtons = new WrapPanel();
+        diskButtons.Children.Add(CreateButton("Sürücü Sağlığını Tara", DiskHealth_Click, 190));
+        diskButtons.Children.Add(CreateButton("Yönetici izniyle ölç", (_, _) => ScanDisk(true), 185));
+        _diskGrid = CreateGrid(("Sürücü", nameof(DiskHealthEntry.Name), 1.5), ("Tür", nameof(DiskHealthEntry.Media), 85), ("Durum", nameof(DiskHealthEntry.Health), 90), ("Sıcaklık", nameof(DiskHealthEntry.Temperature), 85), ("Yıpranma", nameof(DiskHealthEntry.Wear), 85), ("Hatalar", nameof(DiskHealthEntry.Errors), 1.4), ("Kapasite", nameof(DiskHealthEntry.Size), 105));
+        _diskStatus = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        _diskGrid.MaxHeight = 210;
+        _diskGrid.MinHeight = 76;
+        var diskPanel = new StackPanel();
+        diskPanel.Children.Add(_diskGrid);
+        diskPanel.Children.Add(_diskStatus);
+        DiagnosticsPanel.Children.Add(CreateSection("SSD / HDD Sağlığı", diskButtons, diskPanel));
+
+        var batteryButtons = new WrapPanel();
+        batteryButtons.Children.Add(CreateButton("Pil Sağlığını Ölç", BatteryHealth_Click, 170));
+        _openBatteryReport = CreateButton("Windows Pil Raporunu Aç", OpenBatteryReport_Click, 205);
+        _openBatteryReport.IsEnabled = false;
+        batteryButtons.Children.Add(_openBatteryReport);
+        _batteryStatus = new TextBlock { Text = "Yalnızca pili bulunan ve Windows ölçüm verisi sağlayan cihazlarda görünür.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 8, 4, 2), Foreground = new SolidColorBrush(Color.FromRgb(59, 77, 101)) };
+        _batterySection = CreateSection("Pil Sağlığı", batteryButtons, _batteryStatus);
+        DiagnosticsPanel.Children.Add(_batterySection);
+
+        var networkButtons = new WrapPanel();
+        networkButtons.Children.Add(CreateButton("İnternet ve WinGet Kaynaklarını Sına", NetworkCheck_Click, 250));
+        _networkStatus = new TextBox { Height = 110, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(2, 8, 2, 2), BorderBrush = new SolidColorBrush(Color.FromRgb(220, 229, 240)), Background = new SolidColorBrush(Color.FromRgb(248, 250, 253)) };
+        DiagnosticsPanel.Children.Add(CreateSection("Güncelleme Bağlantısı", networkButtons, _networkStatus));
+
+        var tools = new WrapPanel();
+        tools.Children.Add(CreateButton("Windows Bellek Tanılama", RamRepair_Click, 170));
+        tools.Children.Add(CreateButton("Sistem onarımı", Repair_Click, 150));
+        tools.Children.Add(CreateButton("Defender Tam Tarama", DefenderScan_Click, 165));
+        _repairStatus = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        DiagnosticsPanel.Children.Add(CreateSection("Tanılama ve onarım araçları", tools, _repairStatus));
+    }
+
+    private void BuildStartupPanel()
+    {
+        StartupPanel.Children.Clear();
+        var startupButtons = new WrapPanel();
+        startupButtons.Children.Add(CreateButton("Listeyi Yenile", StartupRefresh_Click, 130));
+        var toggleStartup = CreateButton("Seçileni Aç / Kapat", StartupToggle_Click, 185);
+        toggleStartup.IsEnabled = false;
+        startupButtons.Children.Add(toggleStartup);
+        startupButtons.Children.Add(CreateButton("Windows Başlangıç Ayarları", OpenStartupSettings_Click, 220));
+        _startupGrid = CreateGrid(("Uygulama", nameof(StartupEntry.Name), 1.1), ("Kaynak", nameof(StartupEntry.Source), 180), ("Etkin", nameof(StartupEntry.DisplayState), 70), ("Komut / Konum", nameof(StartupEntry.Command), 2));
+        _startupGrid.SelectionMode = DataGridSelectionMode.Single;
+        _startupGrid.SelectionChanged += (_, _) => toggleStartup.IsEnabled = _startupGrid.SelectedItem is StartupEntry { CanChange: true };
+        _startupStatus = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var startupPanel = new StackPanel();
+        _startupGrid.MaxHeight = 210;
+        startupPanel.Children.Add(_startupGrid);
+        startupPanel.Children.Add(_startupStatus);
+        StartupPanel.Children.Add(CreateSection("Başlangıç Uygulamaları · yalnızca geçerli kullanıcı girdileri değiştirilebilir", startupButtons, startupPanel));
+    }
+
+    private void BuildCleanupHistoryPanel()
+    {
+        CleanupHistoryPanel.Children.Clear();
+        var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        toolbar.Children.Add(new TextBlock { Text = "Temizlik Geçmişi", FontWeight = FontWeights.SemiBold, FontSize = 21, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("InkBrush"), Margin = new Thickness(0, 2, 14, 4) });
+        toolbar.Children.Add(CreateButton("Yenile", (_, _) => RefreshCleanupHistory(), 84));
+        toolbar.Children.Add(CreateButton("Kayıt Klasörünü Aç", OpenCleanupHistoryFolder_Click, 145));
+        DockPanel.SetDock(toolbar, Dock.Top);
+        CleanupHistoryPanel.Children.Add(toolbar);
+
+        var records = new Grid();
+        records.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star) });
+        records.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MaxHeight = 150 });
+        _historyDetails = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 10, 0, 0), BorderBrush = new SolidColorBrush(Color.FromRgb(220, 229, 240)), Background = new SolidColorBrush(Color.FromRgb(248, 250, 253)) };
+        Grid.SetRow(_historyDetails, 1);
+        records.Children.Add(_historyDetails);
+        _historyGrid = CreateGrid(("Tarih / Saat", nameof(MaintenanceHistoryEntry.DateDisplay), 1.25),
+            ("Sonuç", nameof(MaintenanceHistoryEntry.Status), 1.65), ("Silinen dosya", nameof(MaintenanceHistoryEntry.DeletedFilesDisplay), 1),
+            ("Açılan alan", nameof(MaintenanceHistoryEntry.ReclaimedSpaceDisplay), 1), ("Atlanan dosya", nameof(MaintenanceHistoryEntry.SkippedFilesDisplay), 1));
+        _historyGrid.Columns[1].MinWidth = 184;
+        _historyGrid.Columns[4].MinWidth = 114;
+        _historyDetails.Padding = new Thickness(10, 8, 10, 8);
+        _historyGrid.SelectionChanged += (_, _) => ShowSelectedHistoryDetails();
+        records.Children.Add(_historyGrid);
+        CleanupHistoryPanel.Children.Add(records);
+    }
+
+    private static Border CreateSection(string title, UIElement actions, UIElement content, double height = double.NaN)
+    {
+        var body = new StackPanel();
+        body.Children.Add(actions);
+        if (content is DataGrid grid && !double.IsNaN(height)) grid.Height = height;
+        body.Children.Add(content);
+        return new Border
+        {
+            Background = Brushes.White,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(228, 234, 242)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(16),
+            Margin = new Thickness(0, 0, 0, 10),
+            Child = new StackPanel
+            {
+                Children = { new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(34, 76, 129)), Margin = new Thickness(2, 0, 2, 7) }, body }
+            }
+        };
+    }
+
+    private Button CreateButton(string label, RoutedEventHandler click, double width)
+    {
+        var button = new Button { Content = label, MinWidth = width, MinHeight = 34, Margin = new Thickness(2, 2, 6, 4), Padding = new Thickness(8, 0, 8, 0) };
+        button.Click += click;
+        return button;
+    }
+
+    private DataGrid CreateGrid(params (string Header, string Property, double Width)[] columns)
+    {
+        var grid = new DataGrid
+        {
+            AutoGenerateColumns = false,
+            IsReadOnly = true,
+            CanUserAddRows = false,
+            CanUserDeleteRows = false,
+            HeadersVisibility = DataGridHeadersVisibility.Column,
+            SelectionMode = DataGridSelectionMode.Single,
+            GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
+            AlternatingRowBackground = new SolidColorBrush(Color.FromRgb(247, 249, 252)),
+            Background = Brushes.White,
+            BorderThickness = new Thickness(0),
+            Margin = new Thickness(2, 4, 2, 2)
+        };
+        foreach (var column in columns)
+        {
+            var width = column.Width <= 4 ? new DataGridLength(column.Width, DataGridLengthUnitType.Star) : new DataGridLength(column.Width);
+            var binding = new Binding(column.Property);
+            if (column.Property == nameof(MaintenanceHistoryEntry.At)) binding.StringFormat = "g";
+            var cell = new Style(typeof(TextBlock));
+            cell.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center));
+            cell.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(6, 0, 3, 0)));
+            cell.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+            cell.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, binding));
+            grid.Columns.Add(new DataGridTextColumn { Header = column.Header, Binding = binding, Width = width, MinWidth = column.Width <= 4 ? 128 : 40, ElementStyle = cell });
+        }
+        return grid;
+    }
+
+    private void DiskHealth_Click(object sender, RoutedEventArgs e) => ScanDisk(false);
+
+    private async void ScanDisk(bool elevated)
+    {
+        if (_diskButtons?.IsEnabled != true) return;
+        _diskButtons.IsEnabled = false;
+        SetStatus(_diskStatus!, "Sürücü güvenilirlik bilgileri okunuyor…");
+        try
+        {
+            var rows = await DiagnosticsService.ReadDiskHealthAsync(CancellationToken.None, elevated);
+            _diskRows = rows;
+            RenderDiskHealth();
+            SetStatus(_diskStatus!, rows.Count == 0 ? "Windows uyumlu fiziksel sürücü sağlık verisi sunmadı. Destek bilgisi olmayan diskin sağlıklı olduğu varsayılmaz." : "Windows’un sunduğu ölçümler gösteriliyor.");
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
+        {
+            SetStatus(_diskStatus!, "Sürücü sağlığı okunamadı:" + " " + exception.Message);
+        }
+        finally { _diskButtons.IsEnabled = true; }
+    }
+
+    private async void BatteryHealth_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        _openBatteryReport!.IsEnabled = false;
+        _batteryReportPath = null;
+        SetStatus(_batteryStatus!, "Windows pil raporu hazırlanıyor…");
+        try
+        {
+            var result = await DiagnosticsService.ReadBatteryHealthAsync(CancellationToken.None);
+            _batteryReportPath = result.ReportPath;
+            SetStatus(_batteryStatus!, result.Summary);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
+        {
+            SetStatus(_batteryStatus!, "Pil raporu alınamadı:" + " " + exception.Message);
+        }
+        finally { button.IsEnabled = true; _openBatteryReport.IsEnabled = File.Exists(_batteryReportPath); }
+    }
+
+    private void OpenBatteryReport_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_batteryReportPath) || !File.Exists(_batteryReportPath))
+        {
+            SetStatus(_batteryStatus!, "Önce ‘Pil Sağlığını Ölç’ düğmesiyle rapor oluştur.");
+            return;
+        }
+        try { Process.Start(new ProcessStartInfo(_batteryReportPath) { UseShellExecute = true }); }
+        catch (Exception exception) when (exception is IOException or System.ComponentModel.Win32Exception) { SetStatus(_batteryStatus!, exception.Message); }
+    }
+
+    private void StartupRefresh_Click(object sender, RoutedEventArgs e) => RefreshStartupEntries();
+
+    private void RefreshStartupEntries()
+    {
+        _startupEntries.Clear();
+        foreach (var entry in DiagnosticsService.ReadStartupEntries()) _startupEntries.Add(CloneStartupEntry(entry, T(entry.Source)));
+        _startupGrid!.ItemsSource = _startupEntries;
+        SetStatus(_startupStatus!, "Geçerli kullanıcı girdileri IdleCare içinden açılıp kapatılabilir. Tüm kullanıcı girdileri salt okunur gösterilir.");
+    }
+
+    private void StartupToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_startupGrid?.SelectedItem is not StartupEntry entry)
+        {
+            SetStatus(_startupStatus!, "Önce bir başlangıç girdisi seç.");
+            return;
+        }
+        try
+        {
+            DiagnosticsService.SetStartupEnabled(entry, !entry.Enabled);
+            RefreshStartupEntries();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            SetStatus(_startupStatus!, "Başlangıç ayarı değiştirilemedi:" + " " + exception.Message);
+        }
+    }
+
+    private void OpenStartupSettings_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true }); }
+        catch (System.ComponentModel.Win32Exception exception) { SetStatus(_startupStatus!, "Windows Başlangıç Ayarları açılamadı:" + " " + exception.Message); }
+    }
+
+    private async void NetworkCheck_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        SetStatus(_networkStatus!, "WinGet kataloglarına bağlantı sınanıyor…");
+        try { SetStatus(_networkStatus!, await DiagnosticsService.CheckUpdateNetworkAsync(CancellationToken.None, "tr-TR")); }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or IOException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
+        {
+            SetStatus(_networkStatus!, "Ağ tanılaması tamamlanamadı:" + " " + exception.Message);
+        }
+        finally { button.IsEnabled = true; }
+    }
+
+    private void RefreshCleanupHistory()
+    {
+        _cleanupHistory.Clear();
+        foreach (var entry in MaintenanceHistoryStore.ReadLatest())
+            _cleanupHistory.Add(entry with
+            {
+                Status = T(entry.Status), Summary = T(entry.Summary), Details = entry.Details.ToArray()
+            });
+        if (_historyGrid is not null)
+        {
+            _historyGrid.ItemsSource = _cleanupHistory;
+            if (_cleanupHistory.Count > 0) _historyGrid.SelectedIndex = 0;
+            else if (_historyDetails is not null) _historyDetails.Text = T("Henüz tamamlanmış bir bakım kaydı yok.");
+        }
+    }
+
+    private void ShowSelectedHistoryDetails()
+    {
+        if (_historyGrid?.SelectedItem is not MaintenanceHistoryEntry entry || _historyDetails is null) return;
+        _historyDetails.Text = entry.Summary + (entry.Details.Count == 0 ? "" :
+            Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine, entry.Details.Where(text => !string.IsNullOrWhiteSpace(text)).Select(text =>
+                text.StartsWith("Güncellenen ", StringComparison.Ordinal)
+                    ? T("Uygulama güncellemeleri") + "  ·  " + T(text)
+                    : T(MonitorStatusReader.ResultDescription(text))).Distinct()));
+        _historyDetails.ScrollToHome();
+    }
+
+    private void OpenCleanupHistoryFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(IdleCarePaths.LogDirectory);
+            Process.Start(new ProcessStartInfo(IdleCarePaths.LogDirectory) { UseShellExecute = true });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            if (_historyDetails is not null) _historyDetails.Text = T("Kayıt klasörü açılamadı:") + " " + exception.Message;
+        }
+    }
+
+    private string LocalizeDiskValue(string value) => value switch
+    {
+        "Healthy" => T("Sağlıklı"), "Warning" => T("Uyarı"), "Unhealthy" => T("Sağlıksız"),
+        "Unknown" or "Unspecified" => T("Bilinmiyor"), "SSD" => "SSD", "HDD" => "HDD", "SCM" => "SCM",
+        _ => T(value)
+    };
+
+    private StartupEntry CloneStartupEntry(StartupEntry entry, string source) => new()
+    {
+        DisplayState = T(!entry.StateKnown ? "Durum belirlenemedi" : entry.Enabled ? "Etkin" : "Devre dışı"), StateKnown = entry.StateKnown,
+        Name = entry.Name, Source = source, Command = entry.Command, Enabled = entry.Enabled,
+        CanChange = entry.CanChange, RegistrySubKey = entry.RegistrySubKey, ValueName = entry.ValueName,
+        FilePath = entry.FilePath, IsRegistry = entry.IsRegistry
+    };
+}

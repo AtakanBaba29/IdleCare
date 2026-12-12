@@ -2,7 +2,12 @@ using System.Text.RegularExpressions;
 
 namespace IdleCare.Desktop;
 
-internal sealed record WingetUpgradeEntry(string Id, string Name, string Current, string Available, string Source);
+internal sealed record WingetUpgradeEntry(string Id, string Name, string Current, string Available, string Source, bool RequiresExplicitUpgrade = false, string? StoreProductId = null)
+{
+    public bool Matches(IEnumerable<string> ids) => ids.Any(id => id.Equals(Id, StringComparison.OrdinalIgnoreCase)
+        || (Source == StoreAppUpdates.Source && Id.StartsWith(id + "_", StringComparison.OrdinalIgnoreCase))
+        || (StoreProductId is not null && id.Equals(StoreProductId, StringComparison.OrdinalIgnoreCase)));
+}
 
 /// <summary>Reads WinGet's human-readable tables without relying on fixed console column widths.</summary>
 internal static class WingetTableParser
@@ -15,27 +20,30 @@ internal static class WingetTableParser
 
     public static List<InstalledAppEntry> Parse(string output, MaintenanceSettings settings)
     {
-        if (!TryFindTable(output, requireAvailable: false, requireSource: false, out var table)) return [];
+        var tables = ReadTables(output);
 
         var excluded = settings.UygulamaHaricListesi.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var protectedApps = settings.KapatilmayacakUygulamalar.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var rows = new List<InstalledAppEntry>();
 
-        foreach (var line in table.Lines.Skip(table.SeparatorIndex + 1))
+        foreach (var table in tables)
         {
-            if (!TryReadRow(line, table.HasAvailable, table.HasSource, out var row)) continue;
-            if (!IsPackageId(row.Id) && !IsUnmanagedEntry(row.Id)) continue;
-            if (IsUnmanagedEntry(row.Id) || !seen.Add(row.Id)) continue;
-            rows.Add(new InstalledAppEntry
+            foreach (var line in table.Rows)
             {
-                Name = row.Name,
-                Id = row.Id,
-                Version = row.Current,
-                Available = row.Available,
-                Update = !excluded.Contains(row.Id),
-                Close = !protectedApps.Contains(row.Id)
-            });
+                if (!TryReadRow(line, table.HasAvailable, table.HasSource, out var row) || !IsPackageId(row.Id) || !IsInstalledVersion(row.Current))
+                {
+                    // WinGet leaves Available blank for installed packages that are already current.
+                    if (!table.HasAvailable || !TryReadRow(line, false, table.HasSource, out row) || !IsPackageId(row.Id) || !IsInstalledVersion(row.Current))
+                        continue;
+                }
+                if (!seen.Add(row.Source + "/" + row.Id)) continue;
+                rows.Add(new InstalledAppEntry
+                {
+                    Name = row.Name, Id = row.Id, Version = row.Current, Available = row.Available, Source = row.Source,
+                    Update = !excluded.Contains(row.Id), Close = !protectedApps.Contains(row.Id)
+                });
+            }
         }
 
         return rows
@@ -44,71 +52,79 @@ internal static class WingetTableParser
             .ToList();
     }
 
+    internal static bool HasUpgradeTable(string output) => ReadTables(output).Any(table => table.HasAvailable && table.HasSource);
+
     public static List<WingetUpgradeEntry> ParseUpgrades(string output, out bool tableFound, out int rejectedRows)
     {
-        tableFound = TryFindTable(output, requireAvailable: true, requireSource: true, out var table);
+        tableFound = false;
         rejectedRows = 0;
-        if (!tableFound) return [];
-
         var entries = new List<WingetUpgradeEntry>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in table.Lines.Skip(table.SeparatorIndex + 1))
+        var seen = new HashSet<PackageKey>();
+        foreach (var table in ReadTables(output))
         {
-            if (string.IsNullOrWhiteSpace(line) || IsSeparator(line) || IsHeader(line)) continue;
-            if (TryReadRow(line, hasAvailable: true, hasSource: true, out var row) &&
-                IsPackageId(row.Id) && IsVersion(row.Current) && IsVersion(row.Available) && IsSource(row.Source))
+            if (!table.HasAvailable || !table.HasSource) continue;
+            tableFound = true;
+            if (table.Section == UpgradeSection.Blocked) continue;
+            foreach (var line in table.Rows)
             {
-                if (seen.Add(row.Id)) entries.Add(new(row.Id, row.Name, row.Current, row.Available, row.Source));
-                continue;
+                if (!TryReadRow(line, true, true, out var row)) continue;
+                if (!IsPackageId(row.Id) || !IsInstalledVersion(row.Current) || !IsVersion(row.Available) || !IsSource(row.Source))
+                {
+                    if (IsPackageId(row.Id) || IsVersion(row.Current) || IsVersion(row.Available)) rejectedRows++;
+                    continue;
+                }
+                if (seen.Add(new PackageKey(row.Id, row.Source)))
+                    entries.Add(new(row.Id, row.Name, row.Current, row.Available, row.Source, table.Section == UpgradeSection.Explicit));
             }
-
-            // Only count lines with enough fields to resemble a table row. This helps distinguish
-            // malformed/truncated package rows from normal WinGet explanatory text.
-            if (SplitFields(line).Length >= 5) rejectedRows++;
         }
-
         return entries;
     }
 
-    private sealed record Table(string[] Lines, int HeaderIndex, int SeparatorIndex, bool HasAvailable, bool HasSource);
+    private enum UpgradeSection { Regular, Explicit, Blocked }
+    private sealed record Table(string[] Rows, bool HasAvailable, bool HasSource, UpgradeSection Section);
     private sealed record Row(string Name, string Id, string Current, string Available, string Source);
 
-    private static bool TryFindTable(string output, bool requireAvailable, bool requireSource, out Table table)
+    private static IEnumerable<Table> ReadTables(string output)
     {
-        var normalized = AnsiEscape.Replace(output ?? string.Empty, string.Empty).Replace('\r', '\n');
-        var lines = normalized.Split('\n');
-        Table? lastMatch = null;
-
-        for (var headerIndex = 0; headerIndex < lines.Length; headerIndex++)
+        var lines = AnsiEscape.Replace(output, string.Empty).ReplaceLineEndings("\n").Split('\n');
+        bool foundTable = false;
+        for (int i = 0; i < lines.Length; i++)
         {
-            if (!TryReadHeader(lines[headerIndex], out var hasAvailable, out var hasSource) ||
-                (requireAvailable && !hasAvailable) || (requireSource && !hasSource)) continue;
+            if (!TryReadHeader(lines[i], out var available, out var source)) continue;
+            int separator = i + 1;
+            while (separator < lines.Length && string.IsNullOrWhiteSpace(lines[separator])) separator++;
+            if (separator == lines.Length || !IsSeparator(lines[separator])) continue;
 
-            var separatorIndex = headerIndex + 1;
-            while (separatorIndex < lines.Length && string.IsNullOrWhiteSpace(lines[separatorIndex])) separatorIndex++;
-            if (separatorIndex < lines.Length && IsSeparator(lines[separatorIndex]))
-                lastMatch = new Table(lines, headerIndex, separatorIndex, hasAvailable, hasSource);
+            int caption = i - 1;
+            while (caption >= 0 && string.IsNullOrWhiteSpace(lines[caption])) caption--;
+            string preceding = caption >= 0 ? lines[caption] : "";
+            var section = ClassifySection(preceding, foundTable);
+            int start = separator + 1, end = start;
+            while (end < lines.Length && !string.IsNullOrWhiteSpace(lines[end]) && !IsHeader(lines[end])) end++;
+            yield return new Table(lines[start..end], available, source, section);
+            foundTable = true;
+            i = end - 1;
         }
+    }
 
-        if (lastMatch is null)
-        {
-            table = null!;
-            return false;
-        }
-
-        table = lastMatch;
-        return true;
+    private static UpgradeSection ClassifySection(string caption, bool followingTable)
+    {
+        if (Regex.IsMatch(caption, @"require explicit targeting|требуется явный выбор|açıkça hedef|açık hedefleme", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            return UpgradeSection.Explicit;
+        if (followingTable || Regex.IsMatch(caption, @"pin that needs to be removed|закрепление, которое необходимо удалить|sabit(lemenin|lemeyi|leme).*kaldır", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            return UpgradeSection.Blocked;
+        return UpgradeSection.Regular;
     }
 
     private static bool TryReadHeader(string line, out bool hasAvailable, out bool hasSource)
     {
         var fields = SplitFields(line);
-        hasAvailable = fields.Any(field => IsOneOf(field, "Available", "Kullanılabilir"));
-        hasSource = fields.Any(field => IsOneOf(field, "Source", "Kaynak"));
+        hasAvailable = fields.Any(field => IsOneOf(field, "Available", "Kullanılabilir", "Доступно"));
+        hasSource = fields.Any(field => IsOneOf(field, "Source", "Kaynak", "Источник"));
         return fields.Length >= 3 &&
-               IsOneOf(fields[0], "Name", "Ad") &&
-               fields[1].Equals("Id", StringComparison.OrdinalIgnoreCase) &&
-               IsOneOf(fields[2], "Version", "Sürüm");
+               IsOneOf(fields[0], "Name", "Ad", "Имя") &&
+               IsOneOf(fields[1], "Id", "Kimlik", "ИД") &&
+               IsOneOf(fields[2], "Version", "Sürüm", "Версия");
     }
 
     private static bool TryReadRow(string line, bool hasAvailable, bool hasSource, out Row row)
@@ -121,9 +137,13 @@ internal static class WingetTableParser
         if (fields.Length <= tailCount) return false;
 
         var tail = fields.Length - tailCount;
-        var name = string.Join(' ', fields.Take(tail)).Trim();
-        var id = fields[tail];
-        var current = fields[tail + 1];
+        // WinGet can print an approximate installed version as two fields, e.g. "< 1.1".
+        var separateQualifier = fields[tail] is "<" or ">";
+        var idIndex = separateQualifier ? tail - 1 : tail;
+        if (idIndex < 1) return false;
+        var name = string.Join(' ', fields.Take(idIndex)).Trim();
+        var id = fields[idIndex];
+        var current = separateQualifier ? fields[tail] + " " + fields[tail + 1] : fields[tail + 1];
         var available = hasAvailable ? fields[tail + 2] : string.Empty;
         var source = hasSource ? fields[^1] : "winget";
         if (name.Length == 0 || id.Length == 0) return false;
@@ -145,6 +165,16 @@ internal static class WingetTableParser
     {
         if (id.Contains("...", StringComparison.Ordinal) || id.Contains('…') || IsUnmanagedEntry(id) || NumericVersionOnly.IsMatch(id)) return false;
         return DottedPackageId.IsMatch(id) || StorePackageId.IsMatch(id);
+    }
+
+    private static bool IsInstalledVersion(string value)
+    {
+        if (value.StartsWith('<') || value.StartsWith('>'))
+        {
+            var boundary = value[1..].TrimStart();
+            return VersionToken.IsMatch(boundary) && boundary.Any(char.IsDigit);
+        }
+        return IsVersion(value);
     }
 
     private static bool IsVersion(string value) =>

@@ -38,11 +38,7 @@ internal static class AppUpdateHistoryStore
                 return File.ReadLines(HistoryPath)
                     .TakeLast(Math.Clamp(count, 1, RetainedEntries))
                     .Reverse()
-                    .Select(line =>
-                    {
-                        try { return JsonSerializer.Deserialize<AppUpdateOutcome>(line); }
-                        catch (JsonException) { return null; }
-                    })
+                    .Select(ParseOutcome)
                     .Where(outcome => outcome is not null)
                     .Cast<AppUpdateOutcome>()
                     .ToArray();
@@ -50,5 +46,15 @@ internal static class AppUpdateHistoryStore
             catch (IOException) { return []; }
             catch (UnauthorizedAccessException) { return []; }
         }
+    }
+
+    private static AppUpdateOutcome? ParseOutcome(string line)
+    {
+        try
+        {
+            var item = JsonSerializer.Deserialize<AppUpdateOutcome>(line);
+            return item is { Id.Length: > 0, Status.Length: > 0, CurrentVersion: not null, AvailableVersion: not null } ? item : null;
+        }
+        catch (JsonException) { return null; }
     }
 }

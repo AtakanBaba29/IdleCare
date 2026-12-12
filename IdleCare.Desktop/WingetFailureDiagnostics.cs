@@ -14,12 +14,6 @@ internal static class WingetFailureDiagnostics
         "0x80070652"
     ];
 
-    public static bool IsReportedInstallationFailure(string message) =>
-        ContainsAny(message, "0x80073d02", "apps need to be closed", "unable to install because the following apps need to be closed", "deployment operation #1: error");
-
-    public static bool IsRestartRequired(string message) =>
-        ContainsAny(message, "restart the application to complete the upgrade", "restart required", "requires a restart", "uygulamayı yeniden başlatıp tamamlayın");
-
     public static bool IsTransient(string message)
     {
         foreach (var marker in TransientText)
@@ -27,13 +21,31 @@ internal static class WingetFailureDiagnostics
         return false;
     }
 
+    public static bool IsReportedInstallationFailure(string message) =>
+        ContainsAny(message, "0x80073d02", "apps need to be closed", "unable to install because the following apps need to be closed", "deployment operation #1: error");
+
+    public static bool IsApplicationRestartRequired(string message) =>
+        ContainsAny(message,
+            "restart the application to complete the upgrade", "restart the application", "restart the app",
+            "close and reopen the application", "close and relaunch the application",
+            "uygulamayı yeniden başlatıp tamamlayın", "uygulamayı kapatıp yeniden açın");
+
+    public static bool IsWindowsRestartRequired(string message) =>
+        ContainsAny(message,
+            "reboot required", "requires a reboot", "restart your computer", "restart windows",
+            "windows restart is required", "restart the system", "reboot the system",
+            "bilgisayarı yeniden başlat", "windows'u yeniden başlat");
+
     public static string Describe(string message, int attempts, bool timedOut = false)
     {
         if (timedOut)
             return "WinGet zaman sınırını aştı; işlem güvenlik için otomatik tekrarlanmadı. Öneri: Uygulamanın güncellenip güncellenmediğini kontrol edin; gerekirse zaman aşımı ayarını artırıp yeniden deneyin.";
 
-        if (IsRestartRequired(message))
-            return "Güncelleme yüklendi; etkinleşmesi için uygulamayı tamamen kapatıp yeniden açın. Yeniden başlatılana kadar önizlemede görünmesi normaldir.";
+        if (IsWindowsRestartRequired(message))
+            return "Kurulumun tamamlanması için Windows'un yeniden başlatılması gerekiyor. IdleCare bilgisayarı otomatik olarak yeniden başlatmaz.";
+
+        if (IsApplicationRestartRequired(message))
+            return "Güncelleme yüklendi; etkinleşmesi için yalnızca uygulamanın yeniden açılması gerekiyor. Bilgisayarı yeniden başlatmanız gerekmiyor.";
 
         if (ContainsAny(message, "0x80073d02", "apps need to be closed", "unable to install because the following apps need to be closed"))
             return "Windows, açık bir uygulama nedeniyle güncellemeyi kuramadı. Öneri: WinGet ayrıntısında adı geçen uygulamayı kapatıp yeniden deneyin.";
@@ -56,12 +68,14 @@ internal static class WingetFailureDiagnostics
                 + " Öneri: İnternet/proxy bağlantısını kontrol edin; sonra WinGet kaynaklarını 'winget source update' komutuyla yenileyin.";
         }
 
+        if (ContainsAny(message, "0x8a15007d", "not permitted from an administrator context"))
+            return "Bu paket kullanıcı hesabına kurulu. Güncellemeyi IdleCare’i yönetici olarak açmadan yeniden deneyin.";
+        if (ContainsAny(message, "0x8a150010", "no applicable installer"))
+            return "WinGet bu kurulumla uyumlu paket bulamadı. Uygulamanın kendi güncelleyicisini kontrol edin.";
         if (ContainsAny(message, "0x80070005", "access is denied", "administrator", "elevation", "run as admin", "yönetici izni"))
             return "Yönetici izni gerekli olabilir. Öneri: IdleCare'i Yönetici olarak açıp yeniden deneyin.";
         if (ContainsAny(message, "in use", "being used", "file is open", "application is running", "uygulama açık", "dosya kullanımda"))
             return "Uygulama veya dosyaları kullanımda olduğu için kurulum tamamlanamadı. Öneri: Uygulamayı kapatıp yeniden deneyin.";
-        if (ContainsAny(message, "reboot required", "restart required", "requires a reboot", "restart your computer", "yeniden başlatma gerekli"))
-            return "Kurulum için Windows'un yeniden başlatılması gerekiyor. Öneri: Bilgisayarı yeniden başlatıp güncellemeyi tekrar denetleyin.";
         if (ContainsAny(message, "source agreement", "package agreement", "terms of", "accept the agreement", "lisans koşulları", "sözleşme"))
             return "WinGet bir kaynak veya paket sözleşmesi onayı istiyor. Öneri: WinGet'i elle çalıştırıp gösterilen onayı inceleyin.";
         if (ContainsAny(message, "hash mismatch", "hash does not match", "failed to verify installer hash", "signature verification failed", "certificate validation failed", "certificate is invalid", "imza doğrulama başarısız", "karma uyuşmaz"))
@@ -79,4 +93,3 @@ internal static class WingetFailureDiagnostics
     private static bool ContainsAny(string value, params string[] markers) =>
         markers.Any(marker => value.Contains(marker, StringComparison.OrdinalIgnoreCase));
 }
-

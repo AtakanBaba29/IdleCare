@@ -11,23 +11,37 @@ public static class UiTranslations
     public static string Translate(string? text, string language)
     {
         if (string.IsNullOrEmpty(text)) return string.Empty;
+        var statusTranslation = TranslateStatus(text, language);
+        if (statusTranslation is not null) return statusTranslation;
         if (language == "tr-TR")
-            return text switch
-            {
-                "Updated" => "Güncellendi",
-                "Failed" => "Başarısız",
-                "RestartRequired" => "Yeniden başlatma gerekli",
-                "Skipped" => "Atlandı",
-                "NotAvailable" => "Artık listede değil",
-                _ => text
-            };
-        var column = language switch { "en-GB" or "en-US" => 2, "ru-RU" => 3, _ => 2 };
+            return text;
+        // UiTranslations.json keeps one English column: Turkish, English, Russian.
+        var column = language == "ru-RU" ? 2 : 1;
+        if (Entries.TryGetValue(text, out var exact) && exact.Length > column) return exact[column];
         foreach (var source in KeysByLength)
         {
             if (Entries.TryGetValue(source, out var translations) && translations.Length > column && text.Contains(source, StringComparison.Ordinal))
                 text = text.Replace(source, translations[column], StringComparison.Ordinal);
         }
         return text;
+    }
+
+    private static string? TranslateStatus(string text, string language)
+    {
+        var isTurkish = language == "tr-TR";
+        var isRussian = language == "ru-RU";
+        return text switch
+        {
+            "Unverified" => isTurkish ? "Sürüm doğrulanamadı" : isRussian ? "Версия не подтверждена" : "Version unverified",
+            "Updated" => isTurkish ? "Güncellendi" : isRussian ? "Обновлено" : "Updated",
+            "Failed" => isTurkish ? "Başarısız" : isRussian ? "Ошибка" : "Failed",
+            "RestartRequired" => isTurkish ? "Yeniden başlatma gerekli" : isRussian ? "Требуется перезагрузка" : "Restart required",
+            "ApplicationOpenRequired" => isTurkish ? "Uygulamayı açın" : isRussian ? "Откройте приложение" : "Open the app",
+            "WindowsRestartRequired" => isTurkish ? "Windows yeniden başlatılmalı" : isRussian ? "Перезагрузите Windows" : "Restart Windows",
+            "Skipped" => isTurkish ? "Atlandı" : isRussian ? "Пропущено" : "Skipped",
+            "NotAvailable" => isTurkish ? "Artık listede değil" : isRussian ? "Больше не доступно" : "No longer listed",
+            _ => null
+        };
     }
 
     private static Dictionary<string, string[]> Load()

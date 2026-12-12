@@ -11,19 +11,18 @@ internal static class WindowsNotificationService
     {
         var app = Application.Current;
         if (app is null || app.Dispatcher.HasShutdownStarted) return;
-        var warning = result.SummaryLines.FirstOrDefault(line => line.Split('|', 3) is { Length: 3 } parts && parts[1] == "W");
-        var message = warning?.Split('|', 3).LastOrDefault()
-            ?? $"{result.DeletedFiles:N0} dosya işlendi; {MaintenanceResult.FormatBytes(result.ReclaimedBytes)} alan açıldı.";
-        _ = ShowWhenNotGamingAsync(app, settings, "IdleCare Bakımı Tamamlandı", message);
+        var message = result.SummaryForLanguage(settings.Language);
+        if (result.SummaryLines.Any(line => line.Split('|', 3) is [_, "W" or "E", _]))
+            message += "\n" + UiTranslations.Translate("Bakım notlarını İzleme sekmesinde görebilirsiniz.", settings.Language);
+        _ = ShowWhenNotGamingAsync(app, settings, "IdleCare Bakımı Tamamlandı", message, messageIsLocalized: true);
     }
 
-    public static void ShowAppUpdateComplete(MaintenanceSettings settings, int updated, int failed, int skipped)
+    public static void ShowAppUpdateComplete(MaintenanceSettings settings, AppUpdateSummary summary)
     {
         if (!settings.Bildirim) return;
         var app = Application.Current;
         if (app is null || app.Dispatcher.HasShutdownStarted) return;
-        var language = settings.Language;
-        var message = $"{UiTranslations.Translate("Başarılı", language)}: {updated}, {UiTranslations.Translate("Başarısız", language)}: {failed}, {UiTranslations.Translate("Atlandı", language)}: {skipped}";
+        var message = summary.Format(settings.Language);
         _ = ShowWhenNotGamingAsync(app, settings, "Uygulama Güncellemeleri Tamamlandı", message, messageIsLocalized: true);
     }
 
@@ -46,7 +45,8 @@ internal static class WindowsNotificationService
             {
                 Title = "IdleCare",
                 Width = 360,
-                Height = 118,
+                MinHeight = 118,
+                SizeToContent = SizeToContent.Height,
                 WindowStyle = WindowStyle.None,
                 AllowsTransparency = true,
                 Background = Brushes.Transparent,
@@ -57,7 +57,8 @@ internal static class WindowsNotificationService
                 WindowStartupLocation = WindowStartupLocation.Manual
             };
             toast.Left = SystemParameters.WorkArea.Right - toast.Width - 18;
-            toast.Top = SystemParameters.WorkArea.Bottom - toast.Height - 18;
+            toast.SizeChanged += (_, _) => toast.Top = Math.Max(SystemParameters.WorkArea.Top,
+                SystemParameters.WorkArea.Bottom - toast.ActualHeight - 18);
             var border = new Border
             {
                 Background = new SolidColorBrush(Color.FromRgb(24, 42, 70)),
@@ -68,7 +69,7 @@ internal static class WindowsNotificationService
             };
             var content = new StackPanel();
             content.Children.Add(new TextBlock { Text = UiTranslations.Translate(title, settings.Language), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 14 });
-            content.Children.Add(new TextBlock { Text = messageIsLocalized ? message : UiTranslations.Translate(message, settings.Language), Foreground = new SolidColorBrush(Color.FromRgb(218, 228, 240)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0), MaxHeight = 52 });
+            content.Children.Add(new TextBlock { Text = messageIsLocalized ? message : UiTranslations.Translate(message, settings.Language), Foreground = new SolidColorBrush(Color.FromRgb(218, 228, 240)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0) });
             border.Child = content;
             toast.Content = border;
             toast.Show();

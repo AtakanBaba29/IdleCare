@@ -27,12 +27,18 @@ public static class SystemStatus
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetSystemPowerStatus(out NativePowerStatus status);
 
+    internal static bool? BatteryPresent(byte flags, byte percentage) =>
+        flags == byte.MaxValue ? (percentage <= 100 ? true : null) : (flags & 128) == 0;
+
+    internal static bool? GetBatteryPresence() =>
+        GetSystemPowerStatus(out var status) ? BatteryPresent(status.BatteryFlag, status.BatteryLifePercent) : null;
+
     public static (bool OnBattery, int? BatteryPercent)? GetPowerStatus()
     {
         if (!GetSystemPowerStatus(out var status)) return null;
-        var onBattery = status.AcLineStatus == 0 && (status.BatteryFlag & 128) == 0;
-        int? percent = status.BatteryLifePercent == 255 ? null : status.BatteryLifePercent;
-        return (onBattery, percent);
+        var present = BatteryPresent(status.BatteryFlag, status.BatteryLifePercent) == true;
+        return (present && status.AcLineStatus == 0,
+            present && status.BatteryLifePercent <= 100 ? status.BatteryLifePercent : null);
     }
 
     public static (string Root, long FreeBytes)? GetSystemDriveSpace()

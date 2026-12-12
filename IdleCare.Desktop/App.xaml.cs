@@ -12,6 +12,11 @@ public partial class App : Application
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             try
             {
+                if (e.Args.Length > 1 && !WindowsContext.SameAccount(e.Args[1]))
+                {
+                    Shutdown(WindowsContext.AccountMismatch);
+                    return;
+                }
                 var executable = Environment.ProcessPath;
                 var installed = !string.IsNullOrWhiteSpace(executable) && await MonitoringTaskInstaller.InstallAsync(executable);
                 Shutdown(installed ? 0 : 1);
@@ -32,7 +37,15 @@ public partial class App : Application
         if (e.Args.Any(argument => string.Equals(argument, "--manual-maintenance-worker", StringComparison.OrdinalIgnoreCase)))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            try { Shutdown(await ManualMaintenanceWorker.RunAsync()); }
+            try
+            {
+                if (e.Args.Length != 2 || !WindowsContext.SameAccount(e.Args[1]))
+                {
+                    Shutdown(WindowsContext.AccountMismatch);
+                    return;
+                }
+                Shutdown(await ManualMaintenanceWorker.RunAsync());
+            }
             catch { Shutdown(1); }
             return;
         }

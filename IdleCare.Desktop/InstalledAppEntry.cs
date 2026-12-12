@@ -14,6 +14,7 @@ public sealed class InstalledAppEntry : INotifyPropertyChanged
     public string Id { get; init; } = string.Empty;
     public string Version { get; init; } = string.Empty;
     public string Available { get; init; } = string.Empty;
+    public string Source { get; init; } = string.Empty;
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));

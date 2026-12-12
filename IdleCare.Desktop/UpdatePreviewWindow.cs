@@ -1,27 +1,18 @@
-using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 
 namespace IdleCare.Desktop;
 
-internal sealed class UpdatePreviewRow
-{
-    public bool Selected { get; set; } = true;
-    public string Name { get; init; } = string.Empty;
-    public string Id { get; init; } = string.Empty;
-    public string Current { get; init; } = string.Empty;
-    public string Available { get; init; } = string.Empty;
-}
-
 internal sealed class UpdatePreviewWindow : Window
 {
-    private readonly ObservableCollection<UpdatePreviewRow> _rows;
+    private readonly InstalledAppEntry[] _rows;
     private DataGrid? _grid;
 
-    public IReadOnlyList<string> SelectedPackageIds => _rows.Where(row => row.Selected).Select(row => row.Id).ToArray();
+    public IReadOnlyList<PackageKey> SelectedPackageIds => _rows.Where(row => row.Update).Select(row => new PackageKey(row.Id, row.Source)).ToArray();
 
-    public UpdatePreviewWindow(Window owner, IEnumerable<InstalledAppEntry> apps, string notice, string language)
+    public UpdatePreviewWindow(Window owner, IEnumerable<InstalledAppEntry> apps, string notice, string language,
+        Func<string, string, string, CancellationToken, Task<string>> packageDetailsProvider)
     {
         Owner = owner;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -30,15 +21,16 @@ internal sealed class UpdatePreviewWindow : Window
         Height = 540;
         MinWidth = 650;
         MinHeight = 420;
-        Background = System.Windows.Media.Brushes.White;
-        _rows = new ObservableCollection<UpdatePreviewRow>(apps.Select(app => new UpdatePreviewRow
+        Background = (System.Windows.Media.Brush)FindResource("PageBrush");
+        _rows = apps.Select(app => new InstalledAppEntry
         {
-            Selected = app.Update,
+            Update = app.Update,
             Name = app.Name,
             Id = app.Id,
-            Current = app.Version,
-            Available = app.Available
-        }));
+            Version = app.Version,
+            Available = app.Available,
+            Source = app.Source
+        }).ToArray();
 
         var layout = new DockPanel { Margin = new Thickness(18) };
         var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
@@ -60,20 +52,64 @@ internal sealed class UpdatePreviewWindow : Window
         DockPanel.SetDock(header, Dock.Top);
         layout.Children.Add(header);
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-        var cancel = new Button { Content = UiTranslations.Translate("İptal", language), Width = 100, Height = 34, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
+        var details = new TextBox
+        {
+            Height = 82,
+            Margin = new Thickness(0, 8, 0, 0),
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Text = UiTranslations.Translate("Paket bilgisi için satır seçip ‘Paket Bilgisini Gör’ düğmesine bas.", language)
+        };
+        DockPanel.SetDock(details, Dock.Bottom);
+
+        var buttons = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var cancel = new Button { Content = UiTranslations.Translate("İptal", language), MinWidth = 78, MinHeight = 34, Margin = new Thickness(0, 2, 8, 2), IsCancel = true };
         cancel.Click += (_, _) => DialogResult = false;
-        var update = new Button { Content = UiTranslations.Translate("Seçilenleri Güncelle", language), Width = 190, Height = 34, IsDefault = true, Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(233, 245, 238)), Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(35, 105, 60)) };
+        var packageInfo = new Button { Content = UiTranslations.Translate("Paket Bilgisini Gör", language), MinHeight = 34, Margin = new Thickness(0, 2, 8, 2) };
+        CancellationTokenSource? detailsRequest = null;
+        Closed += (_, _) => detailsRequest?.Cancel();
+        packageInfo.Click += async (_, _) =>
+        {
+            _grid?.CommitEdit(DataGridEditingUnit.Cell, true);
+            if (_grid?.SelectedItem is not InstalledAppEntry selected)
+            {
+                details.Text = UiTranslations.Translate("Önce bir paket satırı seç.", language);
+                return;
+            }
+            using var request = new CancellationTokenSource();
+            detailsRequest = request;
+            packageInfo.IsEnabled = false;
+            details.Text = UiTranslations.Translate("Paket bilgisi alınıyor…", language);
+            try
+            {
+                var report = await packageDetailsProvider(selected.Id, selected.Available, selected.Source, request.Token);
+                if (!request.IsCancellationRequested) details.Text = report;
+            }
+            catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+            catch (Exception exception) when (SystemMaintenanceSteps.IsUpdateSourceError(exception))
+            {
+                if (!request.IsCancellationRequested) details.Text = UiTranslations.Translate("Paket bilgisi alınamadı:", language) + " " + exception.Message;
+            }
+            finally { detailsRequest = null; packageInfo.IsEnabled = true; }
+        };
+        var update = new Button { Content = UiTranslations.Translate("Seçilenleri Güncelle", language), MinHeight = 34, Margin = new Thickness(0, 2, 0, 2), IsDefault = true, Style = (Style)FindResource("PrimaryButton") };
+        void RefreshSelection() => update.IsEnabled = _rows.Any(row => row.Update);
+        foreach (var row in _rows)
+            row.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(InstalledAppEntry.Update)) RefreshSelection(); };
+        RefreshSelection();
         update.Click += (_, _) =>
         {
             _grid?.CommitEdit(DataGridEditingUnit.Cell, true);
             _grid?.CommitEdit(DataGridEditingUnit.Row, true);
-            DialogResult = true;
+            if (_rows.Any(row => row.Update)) DialogResult = true;
         };
         buttons.Children.Add(cancel);
+        buttons.Children.Add(packageInfo);
         buttons.Children.Add(update);
         DockPanel.SetDock(buttons, Dock.Bottom);
         layout.Children.Add(buttons);
+        layout.Children.Add(details);
 
         _grid = new DataGrid
         {
@@ -86,12 +122,24 @@ internal sealed class UpdatePreviewWindow : Window
             GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
             AlternatingRowBackground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(247, 249, 252))
         };
-        _grid.Columns.Add(new DataGridCheckBoxColumn { Header = UiTranslations.Translate("Güncelle", language), Binding = new Binding(nameof(UpdatePreviewRow.Selected)) { Mode = BindingMode.TwoWay }, Width = 75 });
-        _grid.Columns.Add(new DataGridTextColumn { Header = UiTranslations.Translate("Uygulama Adı", language), Binding = new Binding(nameof(UpdatePreviewRow.Name)), IsReadOnly = true, Width = new DataGridLength(2, DataGridLengthUnitType.Star) });
-        _grid.Columns.Add(new DataGridTextColumn { Header = UiTranslations.Translate("Mevcut Sürüm", language), Binding = new Binding(nameof(UpdatePreviewRow.Current)), IsReadOnly = true, Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-        _grid.Columns.Add(new DataGridTextColumn { Header = UiTranslations.Translate("Yeni Sürüm", language), Binding = new Binding(nameof(UpdatePreviewRow.Available)), IsReadOnly = true, Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-        _grid.Columns.Add(new DataGridTextColumn { Header = UiTranslations.Translate("Paket Kimliği", language), Binding = new Binding(nameof(UpdatePreviewRow.Id)), IsReadOnly = true, Width = new DataGridLength(2, DataGridLengthUnitType.Star) });
+        _grid.Columns.Add(new DataGridCheckBoxColumn { Header = UiTranslations.Translate("Güncelle", language), Binding = new Binding(nameof(InstalledAppEntry.Update)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged }, Width = DataGridLength.SizeToHeader });
+        _grid.Columns.Add(UpdateTable.Column(UiTranslations.Translate("Uygulama Adı", language), nameof(InstalledAppEntry.Name), new DataGridLength(2, DataGridLengthUnitType.Star), 154));
+        _grid.Columns.Add(UpdateTable.Column(UiTranslations.Translate("Mevcut Sürüm", language), nameof(InstalledAppEntry.Version), new DataGridLength(1, DataGridLengthUnitType.Star), 120));
+        _grid.Columns.Add(UpdateTable.Column(UiTranslations.Translate("Yeni Sürüm", language), nameof(InstalledAppEntry.Available), new DataGridLength(1, DataGridLengthUnitType.Star), 118));
+        _grid.Columns.Add(UpdateTable.Column(UiTranslations.Translate("Paket Kimliği", language), nameof(InstalledAppEntry.Id), new DataGridLength(2, DataGridLengthUnitType.Star), 168));
+        _grid.Columns.Add(UpdateTable.Column(UiTranslations.Translate("Kaynak", language), nameof(InstalledAppEntry.Source), DataGridLength.Auto, 80));
+        _grid.SelectionChanged += (_, _) =>
+        {
+            detailsRequest?.Cancel();
+            details.Text = UiTranslations.Translate("Paket bilgisi için satır seçip ‘Paket Bilgisini Gör’ düğmesine bas.", language);
+        };
         layout.Children.Add(_grid);
+        SizeChanged += (_, e) =>
+        {
+            layout.Margin = e.NewSize.Height < 450 ? new Thickness(12, 8, 12, 8) : new Thickness(18);
+            details.Height = Math.Clamp(44 + (e.NewSize.Height - 340) * 0.3, 44, 82);
+        };
         Content = layout;
+        MainWindow.FitWindow(this);
     }
 }

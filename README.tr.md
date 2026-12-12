@@ -7,12 +7,12 @@
 
 <p align="center">
   <a href="README.md">🇬🇧 English</a> ·
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.2.8">IdleCare 4.2.8’i indir</a> ·
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10">IdleCare 4.5.10’u indir</a> ·
   <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-4.2.8-1769aa" alt="Sürüm 4.2.8">
+  <img src="https://img.shields.io/badge/sürüm-4.5.10-1769aa" alt="Sürüm 4.5.10">
   <img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="Windows">
   <img src="https://img.shields.io/badge/.NET-10-512BD4" alt=".NET 10">
   <a href="LICENSE"><img src="https://img.shields.io/badge/lisans-MIT-blue.svg" alt="MIT Lisansı"></a>
@@ -20,45 +20,49 @@
 
 ## Hızlı Kurulum · Windows x64
 
-**Önerilen yöntem: kurulum dosyasını kullan.** [IdleCare-4.2.8-Setup.exe dosyasını indir](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8/IdleCare-4.2.8-Setup.exe), aç ve kurulum adımlarını tamamla. Windows yönetici izni istediğinde onay ver.
+[IdleCare-4.5.10-Setup.exe dosyasını indir](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe) ve kurulum adımlarını izle. Kurulum yönetici izni ister. İndirme için depoya erişimi olan bir GitHub hesabıyla oturum aç.
 
-Kurulum dosyasını PowerShell ile indirip başlatmak için:
+> Kurulum dosyası henüz dijital imzalı değil. Windows bilinmeyen yayıncı uyarısı gösterebilir. SHA-256 doğrulama değeri sürüm notlarında yer alır.
+
+### PowerShell ile indirme
+
+Bu yöntem için GitHub CLI (`gh`) ile oturum açmış olman gerekir. Komutlar dosyanın SHA-256 değerini doğrulayıp konumunu gösterir. Kurulumu başlatmak için bu dosyayı aç.
 
 ~~~powershell
-$release = "https://github.com/AtakanBaba29/IdleCare/releases/download/v4.2.8"
-$setup = Join-Path $env:TEMP "IdleCare-4.2.8-Setup.exe"
-Invoke-WebRequest "$release/IdleCare-4.2.8-Setup.exe" -OutFile $setup
-Start-Process -FilePath $setup -Verb RunAs -Wait
+$dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
+New-Item -Path $dir -ItemType Directory | Out-Null
+gh release download v4.5.10 --repo AtakanBaba29/IdleCare --pattern "IdleCare-4.5.10-Setup.exe" --dir $dir
+if ($LASTEXITCODE -ne 0) { throw "GitHub indirmesi başarısız." }
+$setup = Join-Path $dir "IdleCare-4.5.10-Setup.exe"
+if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne "756EE15D9BA33891198D21B17CF6A2A90C3087ECFCF54F1F75E6E4CFD53FE11B") {
+    throw "SHA-256 değeri eşleşmiyor."
+}
+Write-Output $setup
 ~~~
-
-> 4.2.8 sürümüne ekli kurulum dosyası `main` dalındaki son kaynak değişikliklerinden önceki derlemedir.
->
-> Kurulum dosyası henüz dijital olarak imzalı değil. Windows SmartScreen bilinmeyen yayıncı uyarısı gösterebilir.
 
 ## IdleCare neler yapar?
 
 | Alan | İçerik |
 | --- | --- |
 | **Otomatik bakım** | Belirlediğin boşta kalma süresini bekler; bakım aralığı, CPU yükü ve ağ trafiği koşullarını denetler. |
-| **Canlı izleme** | Arka plan durumunu ve bakım ilerlemesini gösterir. Kalan süre tahmini iki saniyede bir yenilenir; başlatma, durdurma ve iptal kontrolleri uygulamada kalır. |
+| **Canlı izleme** | Etkin adımı, tahmini kalan süreyi ve güncellendiği doğrulanan uygulamaların yüzdesini gösterir. |
 | **Temizlik** | Eski geçici dosyaları ve seçtiğin tarayıcı, küçük resim, shader ve uygulama önbelleklerini temizler. Son Kullanılanlar, pano, tarayıcı geçmişi ve oturum verilerini temizleme seçenekleri isteğe bağlıdır. |
 | **İndirilenler ve Geri Dönüşüm Kutusu** | Eski dosyalar için belirlediğin yaş sınırlarını uygular. İndirilenler klasöründeki eski dosyaları kalıcı olarak silmek yerine Geri Dönüşüm Kutusu'na gönderebilir. |
-| **Güncellemeler** | Windows ve sürücü güncellemelerini denetler; seçtiğin masaüstü uygulamalarını WinGet ile günceller. |
+| **Güncellemeler** | Windows ve sürücü güncellemelerini denetler. WinGet, Microsoft Store ve desteklenen üretici araçlarıyla uygulamaları günceller. İstediğin paketleri kimlikleriyle hariç tutabilirsin. |
 | **Tamir ve raporlar** | Sistem tamiri, Defender araçları, geri yükleme noktası, olay ve sağlık kontrolleri ile rapor dışa aktarma özelliklerini içerir. |
 | **Dil ve oyunlar** | Türkçe, İngilizce ve Rusça arayüz seçenekleri vardır. Oyun veya tam ekran uygulama açıkken bakım bildirimi ertelenir. |
 
 ## Ayarlar ve veriler
 
-Boşta kalma süresi, bakım aralığı, CPU ve ağ eşikleri, temizlik yaşları, güncelleme davranışı, korunacak uygulamalar ve diğer seçenekler ayarlanabilir. İlk bakımdan önce temizlik seçimlerini gözden geçir; tarayıcı geçmişi ve oturum temizliği isteğe bağlıdır.
+İlk bakım öncesinde temizlik seçeneklerini gözden geçir. Yeni profillerde İndirilenler ve Geri Dönüşüm Kutusu içerikleri, tarayıcı geçmişi ve oturumları varsayılan olarak korunur.
 
-Ayarlar ve izleme günlüğü, Windows'un Masaüstü konumundaki **temizle geçmişi** klasöründe (`ayarlar.json` ve `idlecare.log`) saklanır. İzleme durumu dosyaları **%LOCALAPPDATA%/IdleCare** ve **%PROGRAMDATA%/IdleCare** klasörlerinde tutulur.
+Ayarlar `%LOCALAPPDATA%\IdleCare\settings.json` dosyasında saklanır. Bakım kayıtlarını uygulamadaki **Temizlik Geçmişi** sekmesinden inceleyebilirsin. Geçmiş ve günlükler `%LOCALAPPDATA%\IdleCare\temizle geçmişi` klasöründe tutulur.
 
 ## Gereksinimler
 
-- Windows 11 veya .NET 10 tarafından desteklenen bir Windows 10 Enterprise/LTSC sürümü
-- 64 bit Windows
-- .NET çalışma zamanı kurulum paketine dahildir
-- Masaüstü uygulaması güncellemeleri için WinGet / App Installer gerekir. WinGet, Windows 10 sürüm 1809 veya üzeri ya da Windows 11 gerektirir
+- Windows x64. .NET 10 çalışma ortamı kurulum paketine dahildir.
+- Bu sürüm Windows 11 üzerinde denendi. Windows 10 üzerinde kurulum ve açılış henüz doğrulanmadı.
+- Her uygulama güncelleme kaynağı kendi aracını kullanır. WinGet ve Microsoft Store ayrı ayrı denetlenir.
 
 ## Kaldırma
 
@@ -66,6 +70,8 @@ Ayarlar ve izleme günlüğü, Windows'un Masaüstü konumundaki **temizle geçm
 
 ## Kaynak kodu
 
-En güncel C# / .NET 10 / WPF kaynak kodu [main dalındaki IdleCare.Desktop klasöründe](https://github.com/AtakanBaba29/IdleCare/tree/main/IdleCare.Desktop), kurulum betiği ise [IdleCare.Installer klasöründe](https://github.com/AtakanBaba29/IdleCare/tree/main/IdleCare.Installer). 4.2.8 sürümüne ekli `source-cleansed.zip` en son kaynak değişikliklerinden önce oluşturuldu. GitHub'ın otomatik **Source code (zip/tar.gz)** indirmeleri eski `v4.2.8` etiketinden oluşturulur ve C# dönüşümünden önceki PowerShell kaynaklarını içerir.
+[v4.5.10 kaynak ağacı](https://github.com/AtakanBaba29/IdleCare/tree/v4.5.10) içinde [WPF uygulaması](IdleCare.Desktop), [uyumluluk testleri](IdleCare.CompatibilityTests) ve [kurulum betiği](IdleCare.Installer) bulunur. GitHub, sürüm sayfasındaki iki kaynak arşivini de bu etiketten oluşturur. [Derleme adımlarını](IdleCare.Desktop/README.md) ve [sürüm geçmişini](History.txt) inceleyebilirsin.
 
-[Lisans: MIT](LICENSE).
+IdleCare, yapay zekâ tarafından üretilen kodlarla geliştirildi.
+
+[MIT Lisansı](LICENSE)

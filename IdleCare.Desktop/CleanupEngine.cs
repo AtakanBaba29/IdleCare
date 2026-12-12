@@ -8,7 +8,10 @@ namespace IdleCare.Desktop;
 
 internal static class CleanupEngine
 {
-    private sealed record Target(string Label, string Path, DateTime Before, string[]? Patterns = null);
+    internal sealed record Target(string Label, string Path, DateTime Before, string[]? Patterns = null)
+    {
+        internal MaintenanceSettings? AppCachePolicy { get; init; }
+    }
     private sealed record Browser(string Process, string Label, string ProfileRoot, string Mode);
 
     private static readonly string[] BrowserCacheNames = ["Cache", "Code Cache", "GPUCache", "Media Cache", "ShaderCache", "GrShaderCache", "DawnCache"];
@@ -32,21 +35,21 @@ internal static class CleanupEngine
     [DllImport("user32.dll", SetLastError = true)] private static extern bool EmptyClipboard();
     [DllImport("user32.dll", SetLastError = true)] private static extern bool CloseClipboard();
 
-    public static MaintenanceResult Run(MaintenanceSettings settings, CancellationToken cancellationToken, Action<MaintenanceProgress>? progress, bool manual)
+    public static MaintenanceResult Run(MaintenanceSettings settings, CancellationToken cancellationToken, Action<MaintenanceProgress>? progress, bool manual, MaintenanceResult result)
     {
-        var result = new MaintenanceResult();
-        var gameMode = SystemMaintenanceSteps.EnsureGameMode(settings);
-        if (gameMode is not null)
-        {
-            result.Details.Add(gameMode);
-            result.SummaryLines.Add("Sistem|" + (gameMode.Contains("açılamadı", StringComparison.OrdinalIgnoreCase) ? "W" : "S") + "|" + gameMode);
-        }
         result.LastHeavyMaintenanceAt = settings.LastHeavyMaintenanceAt;
-        var heavyDue = settings.HaftalikAgirIsler &&
-            (settings.LastHeavyMaintenanceAt is null || DateTimeOffset.Now - settings.LastHeavyMaintenanceAt.Value >= TimeSpan.FromDays(7));
-        heavyDue |= manual && settings.EskiBilesenleriTemizle && settings.ResetBase;
+        var heavyDue = MaintenancePlan.HeavyDue(settings, manual, DateTimeOffset.Now, settings.LastHeavyMaintenanceAt);
 
-        ReportProgress(progress, result, "GeriYukleme", "Geri yükleme noktası", "Bakım öncesi sistem geri yükleme noktası oluşturuluyor.");
+        void Stage(string name, string label, string info, Action action)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!MaintenancePlan.Includes(name, settings, heavyDue)) return;
+            RunStage(progress, result, name, label, info, action);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        ReportProgress(progress, result, "GeriYukleme", "Geri yükleme noktası",
+            settings.GeriYuklemeNoktasi ? "Bakım öncesi sistem geri yükleme noktası oluşturuluyor." : "Geri yükleme noktası ayarlardan kapalı; adım atlanıyor.");
         if (settings.GeriYuklemeNoktasi && !SystemMaintenanceSteps.CreateRestorePoint(result, cancellationToken))
         {
             result.SafetyStopped = true;
@@ -56,9 +59,22 @@ internal static class CleanupEngine
         }
         result.CompletedSteps.Add("GeriYukleme");
         if (!result.SummaryLines.Any(line => line.StartsWith("GeriYukleme|", StringComparison.Ordinal)))
-            result.SummaryLines.Add("GeriYukleme|S|Bakım öncesi sistem geri yükleme noktası oluşturuldu.");
+        {
+            var restorePointSummary = settings.GeriYuklemeNoktasi
+                ? "Bakım öncesi sistem geri yükleme noktası oluşturuldu."
+                : "Geri yükleme noktası ayarlardan kapalıydı; adım atlandı.";
+            result.Details.Add(settings.GeriYuklemeNoktasi ? restorePointSummary : "Geri yükleme noktası oluşturma ayarlardan kapalı.");
+            result.SummaryLines.Add("GeriYukleme|S|" + restorePointSummary);
+        }
 
-        RunStage(progress, result, "Temp", "Geçici dosyalar", "Geçici dosyalar, tarayıcı önbellekleri ve kullanım izleri temizleniyor.", () =>
+        var gameMode = SystemMaintenanceSteps.EnsureGameMode(settings);
+        if (gameMode is not null)
+        {
+            result.Details.Add(gameMode);
+            result.SummaryLines.Add("Sistem|" + (gameMode.Contains("açılamadı", StringComparison.OrdinalIgnoreCase) ? "W" : "S") + "|" + gameMode);
+        }
+
+        Stage("Temp", "Geçici dosyalar", "Geçici dosyalar, tarayıcı önbellekleri ve kullanım izleri temizleniyor.", () =>
         {
             var tempLimit = DateTime.Now.AddDays(-settings.TempEskiGun);
             foreach (var target in BuildTargets(settings, tempLimit))
@@ -69,7 +85,7 @@ internal static class CleanupEngine
             if (settings.TarayiciOnbellegiTemizle) CleanBrowserCaches(result, cancellationToken);
             if (settings.TarayiciGecmisiniTemizle) CleanBrowserHistory(result, cancellationToken);
             if (settings.TarayiciOturumlariniTemizle) CleanBrowserSessions(result, cancellationToken);
-            if (settings.EkUygulamaOnbellegiTemizle) CleanDiscoveredAppCaches(result, cancellationToken);
+            if (settings.EkUygulamaOnbellegiTemizle) CleanDiscoveredAppCaches(settings, result, cancellationToken);
             if (settings.SonKullanilanlariTemizle)
                 CleanTarget(new("Windows Son Kullanılanlar", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Recent"), DateTime.MinValue), result, cancellationToken);
             if (settings.GeriDonusumGun > 0) CleanRecycleBin(settings.GeriDonusumGun, result, cancellationToken);
@@ -77,57 +93,93 @@ internal static class CleanupEngine
             result.SummaryLines.Add($"Temp|S|Dosya ve önbellek temizliği: {result.DeletedFiles:N0} dosya işlendi ({MaintenanceResult.FormatBytes(result.ReclaimedBytes)}).");
         });
 
-        RunStage(progress, result, "Indirilenler", "İndirilenler temizliği", "İndirilenler klasöründeki eski dosyalar temizleniyor.", () =>
+        Stage("Indirilenler", "İndirilenler temizliği", "İndirilenler klasöründeki eski dosyalar temizleniyor.", () =>
         {
-            if (settings.IndirilenlerGun > 0) CleanDownloads(settings, result, cancellationToken);
-            else result.Details.Add("İndirilenler temizliği ayarlardan kapalı.");
-            result.SummaryLines.Add("Indirilenler|S|İndirilenler temizliği ayarlara göre tamamlandı.");
+            var downloads = IdleCarePaths.DownloadsDirectory;
+            if (!Directory.Exists(downloads) || !CleanupScope.CanScan(downloads))
+            {
+                const string message = "İndirilenler klasörü açılamadı veya güvenli bir temizleme konumu değil. İşlem atlandı.";
+                result.Details.Add(message);
+                result.SummaryLines.Add("Indirilenler|W|" + message);
+                return;
+            }
+            var previousSkips = result.SkippedFiles;
+            CleanDownloads(settings, downloads, result, cancellationToken);
+            result.SummaryLines.Add(result.SkippedFiles > previousSkips
+                ? "Indirilenler|W|Bazı indirmeler temizlenemedi. Ayrıntılar raporda."
+                : "Indirilenler|S|İndirilenler temizliği ayarlara göre tamamlandı.");
         });
 
-        RunStage(progress, result, "Onbellek", "Önbellekler (DNS/Store)", "DNS, Microsoft Store ve Teslim İyileştirme önbellekleri temizleniyor.", () =>
+        Stage("Onbellek", "Önbellekler (DNS/Store)", "DNS, Microsoft Store ve Teslim İyileştirme önbellekleri temizleniyor.", () =>
         {
-            if (settings.DnsOnbellegiTemizle) FlushDns(result, cancellationToken);
+            var operationCount = 0;
+            var succeeded = true;
+            if (settings.DnsOnbellegiTemizle)
+            {
+                operationCount++;
+                succeeded &= FlushDns(result, cancellationToken);
+            }
             if (settings.StoreOnbellegiTemizle)
             {
+                operationCount++;
                 var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                CleanTarget(new("Microsoft Store LocalCache", Path.Combine(local, "Packages", "Microsoft.WindowsStore_8wekyb3d8bbwe", "LocalCache"), DateTime.MinValue), result, cancellationToken);
-                ResetStore(result, cancellationToken);
+                succeeded &= CleanTarget(new("Microsoft Store LocalCache", Path.Combine(local, "Packages", "Microsoft.WindowsStore_8wekyb3d8bbwe", "LocalCache"), DateTime.MinValue), result, cancellationToken);
             }
-            if (settings.TeslimOptimizasyonuTemizle) ClearDeliveryOptimization(result, cancellationToken);
-            result.SummaryLines.Add("Onbellek|S|DNS, Store ve Teslim İyileştirme adımları ayarlara göre tamamlandı.");
+            if (settings.TeslimOptimizasyonuTemizle)
+            {
+                operationCount++;
+                succeeded &= ClearDeliveryOptimization(result, cancellationToken);
+            }
+            var cacheSummary = operationCount == 0
+                ? "DNS, Store ve Teslim İyileştirme temizliği ayarlardan kapalı."
+                : succeeded
+                    ? "Önbellek işlemleri tamamlandı veya başlatıldı."
+                    : "Bir veya daha fazla önbellek işlemi tamamlanamadı; ayrıntılara bakın.";
+            result.SummaryLines.Add($"Onbellek|{(succeeded ? "S" : "W")}|{cacheSummary}");
         });
 
-        RunStage(progress, result, "Disk", "Disk ve sistem sağlığı", "Disk alanı, çalışma süresi ve yeniden başlatma durumu kontrol ediliyor.",
+        Stage("Disk", "Disk ve sistem sağlığı", "Disk alanı, çalışma süresi ve yeniden başlatma durumu kontrol ediliyor.",
             () => SystemMaintenanceSteps.CheckDiskAndSystem(result));
-        RunStage(progress, result, "Olaylar", "Olay günlüğü taraması", "Windows Sistem olay günlüğü son 24 saat için taranıyor.",
+        Stage("Olaylar", "Olay günlüğü taraması", "Windows Sistem olay günlüğü son 24 saat için taranıyor.",
             () => SystemMaintenanceSteps.ScanSystemEvents(settings, result, cancellationToken));
-        RunStage(progress, result, "WinUpdate", "Windows güncellemeleri", "Windows Update güncellemeleri denetleniyor.",
-            () => SystemMaintenanceSteps.UpdateWindows(settings, result, cancellationToken));
-        RunStage(progress, result, "Suruculer", "Sürücü güncellemeleri", "Windows Update sürücü kataloğu denetleniyor.",
-            () => SystemMaintenanceSteps.UpdateDrivers(settings, result, cancellationToken));
-        RunStage(progress, result, "Uygulamalar", "Uygulamalar (winget)", "Seçili uygulamaların güncellemeleri denetleniyor.",
-            () => SystemMaintenanceSteps.UpdateApplications(settings, result, cancellationToken));
-        RunStage(progress, result, "Kullanilmayanlar", "Kullanılmayan uygulamalar", "Uzun süredir kullanılmayan uygulamalar için Windows kullanım kayıtları denetleniyor.",
-            () => SystemMaintenanceSteps.CheckUnusedApplications(settings, result));
-        RunStage(progress, result, "DefenderGuncelle", "Defender tanımları", "Microsoft Defender güvenlik tanımları güncelleniyor.",
+        Stage("WinUpdate", "Windows güncellemeleri", "Windows Update güncellemeleri denetleniyor.",
+            () => SystemMaintenanceSteps.UpdateWindows(settings, result, cancellationToken, message => ReportProgress(progress, result, "WinUpdate", "Windows güncellemeleri", message)));
+        Stage("Suruculer", "Sürücü güncellemeleri", "Windows Update sürücü kataloğu denetleniyor.",
+            () => SystemMaintenanceSteps.UpdateDrivers(settings, result, cancellationToken, message => ReportProgress(progress, result, "Suruculer", "Sürücü güncellemeleri", message)));
+        Stage("Uygulamalar", "Uygulama güncellemeleri", "Seçili uygulamaların güncellemeleri denetleniyor.",
+            () => SystemMaintenanceSteps.UpdateApplications(settings, result, cancellationToken, message => ReportProgress(progress, result, "Uygulamalar", "Uygulama güncellemeleri", message)));
+        Stage("Kullanilmayanlar", "Kullanılmayan uygulamalar", "Uzun süredir kullanılmayan uygulamalar için Windows kullanım kayıtları denetleniyor.",
+            () => SystemMaintenanceSteps.CheckUnusedApplications(settings, result, cancellationToken));
+        Stage("DefenderGuncelle", "Defender tanımları", "Microsoft Defender güvenlik tanımları güncelleniyor.",
             () => SystemMaintenanceSteps.UpdateDefender(settings, result, cancellationToken));
-        RunStage(progress, result, "DefenderTarama", "Defender hızlı tarama", "Microsoft Defender hızlı taraması başlatılıyor.",
+        Stage("DefenderTarama", "Defender hızlı tarama", "Microsoft Defender hızlı taraması başlatılıyor.",
             () => SystemMaintenanceSteps.RunDefenderQuickScan(result, cancellationToken));
 
         if (heavyDue)
         {
-            RunStage(progress, result, "AgirIsler", "Bileşen temizliği (DISM)", "DISM bileşen deposu taranıyor ve ayarlara göre temizleniyor.",
-                () => SystemMaintenanceSteps.RunHeavyCleanup(settings, result, cancellationToken));
-            result.LastHeavyMaintenanceAt = DateTimeOffset.Now;
+            var cleanupSucceeded = false;
+            Stage("AgirIsler", "Bileşen temizliği (DISM)", "DISM bileşen deposu taranıyor ve ayarlara göre temizleniyor.",
+                () => cleanupSucceeded = SystemMaintenanceSteps.RunHeavyCleanup(settings, result, cancellationToken));
+            if (cleanupSucceeded) result.LastHeavyMaintenanceAt = DateTimeOffset.Now;
         }
 
-        if (result.Details.Count == 0) result.Details.Add("Seçili ayarlara göre temizlenecek uygun dosya bulunamadı.");
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var message in result.SkipDetails)
+            result.SummaryLines.Add("AtlananDosyalar|I|" + message);
+        if (result.Details.Count == 0 && result.SkippedFiles == 0) result.Details.Add("Seçili ayarlara göre temizlenecek uygun dosya bulunamadı.");
         if (settings.Bildirim && !result.SafetyStopped) WindowsNotificationService.ShowMaintenanceComplete(settings, result);
         return result;
     }
 
     private static void ReportProgress(Action<MaintenanceProgress>? progress, MaintenanceResult result, string stepName, string stepLabel, string info)
-        => progress?.Invoke(new(stepName, stepLabel, info, result.CompletedSteps.ToArray()));
+        => progress?.Invoke(new(stepName, stepLabel, info, result.CompletedSteps.ToArray())
+        {
+            Apps = stepName == "Uygulamalar" ? result.AppBatch?.Snapshot : null,
+            WindowsUpdate = stepName is "WinUpdate" or "Suruculer" ? result.WindowsUpdate : null,
+            UpdateSummary = result.SummaryLines.Where(line =>
+                line.StartsWith("WinUpdate|", StringComparison.Ordinal) || line.StartsWith("Suruculer|", StringComparison.Ordinal)
+                || line.StartsWith("Uygulamalar|", StringComparison.Ordinal)).ToArray()
+        });
 
     private static void RunStage(Action<MaintenanceProgress>? progress, MaintenanceResult result, string stepName, string label, string info, Action action)
     {
@@ -147,14 +199,18 @@ internal static class CleanupEngine
         if (completed) result.CompletedSteps.Add(stepName);
     }
 
-    private static IEnumerable<Target> BuildTargets(MaintenanceSettings settings, DateTime tempLimit)
+    internal static IEnumerable<Target> BuildTargets(MaintenanceSettings settings, DateTime tempLimit)
     {
         if (settings.ClearTemporaryFiles)
         {
-            yield return new("Kullanıcı geçici dosyaları", Path.GetTempPath(), tempLimit);
-            yield return new("Windows geçici dosyaları", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"), tempLimit);
             var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            yield return new("Uygulama geçici dosyaları", Path.Combine(local, "Temp"), tempLimit);
+            Target[] tempFolders = [
+                new("Kullanıcı geçici dosyaları", Path.GetTempPath(), tempLimit),
+                new("Windows geçici dosyaları", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"), tempLimit),
+                new("Uygulama geçici dosyaları", Path.Combine(local, "Temp"), tempLimit)
+            ];
+            foreach (var target in tempFolders.DistinctBy(target => Path.TrimEndingDirectorySeparator(Path.GetFullPath(target.Path)), StringComparer.OrdinalIgnoreCase))
+                yield return target;
             yield return new("Çökme dökümleri", Path.Combine(local, "CrashDumps"), tempLimit);
             var common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
             yield return new("Windows hata raporları (arşiv)", Path.Combine(common, "Microsoft", "Windows", "WER", "ReportArchive"), tempLimit);
@@ -181,33 +237,57 @@ internal static class CleanupEngine
         }
     }
 
-    private static void CleanTarget(Target target, MaintenanceResult result, CancellationToken cancellationToken)
+    private static bool CleanTarget(Target target, MaintenanceResult result, CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(target.Path)) return;
+        if (!Directory.Exists(target.Path)) return true;
+        if (!CleanupScope.CanScan(target.Path))
+        {
+            result.Details.Add($"{target.Label}: bağlantılı veya korunan klasör atlandı.");
+            return false;
+        }
         var count = 0;
         long bytes = 0;
-        var files = target.Patterns is null ? SafeFiles(target.Path) : SafeTopLevelFiles(target.Path).Where(file => target.Patterns.Any(pattern => Matches(file, pattern)));
-        foreach (var path in files)
+        var skippedBefore = result.SkippedFiles;
+        var files = target.Patterns is null ? SafeFiles(target.Path, target.AppCachePolicy) : SafeTopLevelFiles(target.Path).Where(file => target.Patterns.Any(pattern => Matches(file, pattern)));
+        var locked = new List<(string Path, long Size, DateTime Modified)>();
+        void TryClean(string path, long? expectedSize = null, DateTime? expectedTime = null)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 var info = new FileInfo(path);
-                if (target.Before != DateTime.MinValue && info.LastWriteTime > target.Before) continue;
+                if (!CleanupScope.IsCandidate(info, target.Before)) return;
+                if (expectedSize.HasValue && !CleanupScope.CanScan(info.DirectoryName!)) return;
                 var size = info.Length;
-                info.Delete();
+                var modified = info.LastWriteTimeUtc;
+                // Never retry a file replaced or modified by its owner in the meantime.
+                if (expectedSize.HasValue && (expectedSize != size || expectedTime != modified)) return;
+                try { info.Delete(); }
+                catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 && !expectedSize.HasValue
+                    && locked.Count < 256 && result.SharingRetryBatches < 8)
+                {
+                    locked.Add((path, size, modified));
+                    return;
+                }
+                result.DeletedFiles++;
+                result.ReclaimedBytes += size;
                 bytes += size;
                 count++;
             }
-            catch (IOException) { result.SkippedFiles++; }
-            catch (UnauthorizedAccessException) { result.SkippedFiles++; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { result.SkipFile(target.Label, ex); }
+        }
+        foreach (var path in files) TryClean(path);
+        if (locked.Count > 0)
+        {
+            result.SharingRetryBatches++;
+            if (cancellationToken.WaitHandle.WaitOne(150)) cancellationToken.ThrowIfCancellationRequested();
+            foreach (var file in locked) TryClean(file.Path, file.Size, file.Modified);
         }
         if (count > 0)
         {
-            result.DeletedFiles += count;
-            result.ReclaimedBytes += bytes;
             result.Details.Add($"{target.Label}: {count:N0} dosya, {MaintenanceResult.FormatBytes(bytes)}");
         }
+        return result.SkippedFiles == skippedBefore;
     }
 
     private static void CleanBrowserCaches(MaintenanceResult result, CancellationToken token)
@@ -263,7 +343,7 @@ internal static class CleanupEngine
         }
     }
 
-    private static void CleanDiscoveredAppCaches(MaintenanceResult result, CancellationToken token)
+    private static void CleanDiscoveredAppCaches(MaintenanceSettings settings, MaintenanceResult result, CancellationToken token)
     {
         var roots = new[]
         {
@@ -282,7 +362,7 @@ internal static class CleanupEngine
             {
                 token.ThrowIfCancellationRequested();
                 var (path, depth) = queue.Dequeue();
-                if (IsBrowserDataPath(path)) continue;
+                if (IsBrowserDataPath(path) || CleanupScope.SkipAppFolder(path, settings)) continue;
                 var name = Path.GetFileName(path).ToLowerInvariant();
                 var isCache = AppCacheNames.Contains(name, StringComparer.Ordinal);
                 var isLog = AppLogNames.Contains(name, StringComparer.Ordinal);
@@ -291,7 +371,7 @@ internal static class CleanupEngine
                     if (!seen.Add(path)) continue;
                     var appPath = Directory.GetParent(path)?.FullName ?? path;
                     if (IsAppInUse(appPath, processes)) { result.Details.Add($"{(isCache ? "Uygulama önbelleği" : "Uygulama günlüğü")} ({Path.GetFileName(appPath)}): uygulama açık olduğu için atlandı."); continue; }
-                    CleanTarget(new($"{(isCache ? "Uygulama önbelleği" : "Uygulama günlüğü")} ({Path.GetFileName(appPath)})", path, DateTime.MinValue), result, token);
+                    CleanTarget(new($"{(isCache ? "Uygulama önbelleği" : "Uygulama günlüğü")} ({Path.GetFileName(appPath)})", path, DateTime.MinValue) { AppCachePolicy = settings }, result, token);
                     continue;
                 }
                 if (depth >= 5) continue;
@@ -301,37 +381,55 @@ internal static class CleanupEngine
         }
     }
 
-    private static void CleanDownloads(MaintenanceSettings settings, MaintenanceResult result, CancellationToken token)
+    private static void CleanDownloads(MaintenanceSettings settings, string downloads, MaintenanceResult result, CancellationToken token)
     {
-        var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-        if (!Directory.Exists(downloads)) return;
+        var skippedBefore = result.SkippedFiles;
         var cutoff = DateTime.Now.AddDays(-settings.IndirilenlerGun);
         var count = 0;
         long bytes = 0;
-        foreach (var path in SafeTopLevelFiles(downloads))
+        foreach (var path in Directory.EnumerateFiles(downloads))
         {
             token.ThrowIfCancellationRequested();
             var info = new FileInfo(path);
-            if (string.Equals(info.Name, "desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
-            if ((info.CreationTime > info.LastWriteTime ? info.CreationTime : info.LastWriteTime) >= cutoff) continue;
             try
             {
+                if (!CleanupScope.IsCandidate(info, cutoff, downloads: true)) continue;
                 var size = info.Length;
                 DeleteFile(path, settings.IndirilenlerGeriDonusumeGonder);
+                if (settings.IndirilenlerGeriDonusumeGonder)
+                {
+                    result.RecycledFiles++;
+                    result.RecycledBytes += size;
+                }
+                else
+                {
+                    result.DeletedFiles++;
+                    result.ReclaimedBytes += size;
+                }
                 count++;
                 bytes += size;
             }
-            catch (IOException) { result.SkippedFiles++; }
-            catch (UnauthorizedAccessException) { result.SkippedFiles++; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { result.SkipFile("İndirilenler", ex); }
         }
-        if (count == 0) result.Details.Add($"İndirilenler: {settings.IndirilenlerGun} günden eski dosya bulunamadı.");
+        if (count == 0)
+        {
+            if (result.SkippedFiles == skippedBefore)
+                result.Details.Add($"İndirilenler: {settings.IndirilenlerGun} günden eski dosya bulunamadı.");
+        }
         else
         {
-            result.DeletedFiles += count;
-            result.ReclaimedBytes += bytes;
             var action = settings.IndirilenlerGeriDonusumeGonder ? "Geri Dönüşüm Kutusu'na taşındı" : "kalıcı olarak silindi";
             result.Details.Add($"İndirilenler: {count:N0} dosya {action} ({MaintenanceResult.FormatBytes(bytes)}).");
         }
+    }
+
+    internal static bool ExpiredRecycleEntry(ReadOnlySpan<byte> header, DateTime cutoff)
+    {
+        if (header.Length < 24) return false;
+        var deleted = BinaryPrimitives.ReadInt64LittleEndian(header.Slice(16, 8));
+        if (deleted <= 0) return false;
+        try { return DateTime.FromFileTime(deleted) < cutoff; }
+        catch (ArgumentOutOfRangeException) { return false; }
     }
 
     private static void CleanRecycleBin(int days, MaintenanceResult result, CancellationToken token)
@@ -344,58 +442,59 @@ internal static class CleanupEngine
         foreach (var drive in DriveInfo.GetDrives().Where(drive => drive.DriveType == DriveType.Fixed && drive.IsReady))
         {
             var sidDirectory = Path.Combine(drive.RootDirectory.FullName, "$Recycle.Bin", sid);
+            if (!CleanupScope.CanScan(sidDirectory)) continue;
             foreach (var metaPath in SafeTopLevelFiles(sidDirectory).Where(path => Path.GetFileName(path).StartsWith("$I", StringComparison.OrdinalIgnoreCase)))
             {
                 token.ThrowIfCancellationRequested();
                 try
                 {
-                    var data = File.ReadAllBytes(metaPath);
-                    if (data.Length < 24) continue;
-                    var deletedAt = DateTime.FromFileTime(BinaryPrimitives.ReadInt64LittleEndian(data.AsSpan(16, 8)));
-                    if (deletedAt >= cutoff) continue;
+                    if ((File.GetAttributes(metaPath) & FileAttributes.ReparsePoint) != 0) continue;
+                    var data = new byte[24];
+                    using (var metadata = File.OpenRead(metaPath))
+                    {
+                        if (metadata.Length < data.Length) continue;
+                        metadata.ReadExactly(data);
+                    }
+                    if (!ExpiredRecycleEntry(data, cutoff)) continue;
                     var contentPath = Path.Combine(sidDirectory, "$R" + Path.GetFileName(metaPath)[2..]);
-                    if (Directory.Exists(contentPath)) bytes += GetDirectorySize(contentPath, token);
-                    else if (File.Exists(contentPath)) bytes += new FileInfo(contentPath).Length;
-                    if (Directory.Exists(contentPath)) Directory.Delete(contentPath, true);
-                    else if (File.Exists(contentPath)) File.Delete(contentPath);
-                    File.Delete(metaPath);
+                    // A missing or inaccessible payload must not be reported as deleted.
+                    var attributes = File.GetAttributes(contentPath);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    var directory = (attributes & FileAttributes.Directory) != 0;
+                    var itemBytes = directory ? GetDirectorySize(contentPath, token) : new FileInfo(contentPath).Length;
+                    token.ThrowIfCancellationRequested();
+                    if (directory) Directory.Delete(contentPath, true);
+                    else File.Delete(contentPath);
+                    result.DeletedFiles++;
+                    result.ReclaimedBytes += itemBytes;
+                    bytes += itemBytes;
                     count++;
+                    File.Delete(metaPath);
                 }
-                catch (IOException) { result.SkippedFiles++; }
-                catch (UnauthorizedAccessException) { result.SkippedFiles++; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { result.SkipFile("Geri Dönüşüm Kutusu", ex); }
                 catch (ArgumentOutOfRangeException) { }
             }
         }
         if (count > 0)
         {
-            result.DeletedFiles += count;
-            result.ReclaimedBytes += bytes;
             result.Details.Add($"Geri Dönüşüm Kutusu: {days} günden eski {count:N0} öğe kalıcı olarak silindi ({MaintenanceResult.FormatBytes(bytes)}).");
         }
     }
 
-    private static void FlushDns(MaintenanceResult result, CancellationToken token)
+    private static bool FlushDns(MaintenanceResult result, CancellationToken token)
     {
         var completed = RunProcess("ipconfig.exe", ["/flushdns"], TimeSpan.FromSeconds(15), token);
         result.Details.Add(completed ? "DNS önbelleği temizlendi." : "DNS önbelleği temizlenemedi.");
+        return completed;
     }
 
-    private static void ResetStore(MaintenanceResult result, CancellationToken token)
-    {
-        var executable = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "wsreset.exe");
-        if (!File.Exists(executable)) { result.Details.Add("Microsoft Store sıfırlama aracı bulunamadı."); return; }
-        var completed = RunProcess(executable, ["-i"], TimeSpan.FromSeconds(15), token);
-        result.Details.Add(completed ? "Microsoft Store önbelleği sıfırlandı." : "Microsoft Store önbellek sıfırlaması arka planda sürüyor.");
-    }
-
-    private static void ClearDeliveryOptimization(MaintenanceResult result, CancellationToken token)
+    private static bool ClearDeliveryOptimization(MaintenanceResult result, CancellationToken token)
     {
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "SoftwareDistribution", "DeliveryOptimization", "Cache");
         var beforeCount = result.DeletedFiles;
-        var beforeBytes = result.ReclaimedBytes;
-        CleanTarget(new("Teslim İyileştirme önbelleği", path, DateTime.MinValue), result, token);
+        var success = CleanTarget(new("Teslim İyileştirme önbelleği", path, DateTime.MinValue), result, token);
         if (beforeCount == result.DeletedFiles) result.Details.Add("Teslim İyileştirme önbelleği: temizlenecek dosya bulunamadı veya erişim izni yok.");
-        _ = beforeBytes;
+        return success;
     }
 
     private static void ClearClipboard(MaintenanceResult result)
@@ -457,7 +556,7 @@ internal static class CleanupEngine
         if (count > 0) result.Details.Add($"{label}: {count:N0} dosya, {MaintenanceResult.FormatBytes(result.ReclaimedBytes - previousBytes)}.");
     }
 
-    private static IEnumerable<string> SafeFiles(string root)
+    private static IEnumerable<string> SafeFiles(string root, MaintenanceSettings? appCachePolicy = null)
     {
         var pending = new Stack<string>();
         pending.Push(root);
@@ -467,6 +566,7 @@ internal static class CleanupEngine
             foreach (var file in SafeTopLevelFiles(current)) yield return file;
             foreach (var directory in SafeDirectories(current))
             {
+                if (appCachePolicy != null && CleanupScope.SkipAppFolder(directory, appCachePolicy)) continue;
                 try
                 {
                     if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) == 0) pending.Push(directory);
@@ -556,7 +656,11 @@ internal static class CleanupEngine
         foreach (var file in SafeFiles(root))
         {
             token.ThrowIfCancellationRequested();
-            try { total += new FileInfo(file).Length; }
+            try
+            {
+                var info = new FileInfo(file);
+                if ((info.Attributes & FileAttributes.ReparsePoint) == 0) total += info.Length;
+            }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }

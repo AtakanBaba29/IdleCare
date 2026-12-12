@@ -1,0 +1,50 @@
+IdleCare 4.5.10
+Bilgisayar bakım ve izleme uygulaması
+
+BAŞLATMA
+IdleCare.exe dosyasına çift tıklayın. Bu paket Windows 10 ve 11 x64 için hazırlanmıştır. .NET çalışma ortamı pakete dahildir.
+İlk açılışta Windows görüntüleme diline göre Türkçe, Rusça veya İngilizce kullanılır. Dili Genel sekmesinden değiştirebilirsiniz.
+Yeni profillerde İndirilenler ve Geri Dönüşüm Kutusu temizliği, geçmiş ve tarayıcı oturumu silme, açık uygulamaları kapatma ve ResetBase kapalıdır. Kayıtlı tercihler yükseltmede korunur.
+
+ÖZELLİKLER
+- Türkçe, İngilizce ve Rusça arayüz seçenekleri
+- Boşta kalma koşullarına göre otomatik bakım ve izleme
+- Geçici dosya, önbellek ve gizlilik temizliği
+- Windows, sürücü, WinGet ve Microsoft Store uygulama güncellemeleri
+- Bakım ilerlemesi, kalan süre tahmini ve rapor dışa aktarma
+- Seçilen uygulamaların güncellenmesi PowerShell penceresinde uygulama sırası ve sonucunu gösterir
+
+AYARLAR VE DURUM
+Temizlik sekmesindeki Saklama süreleri bölümünden geçici dosya ve çökme raporu temizliğini kapatabilirsiniz. Geçici dosya ve günlük yaşı, eski Windows günlükleri seçiliyken de kullanılır. Süreli temizlikte dosyanın hem oluşturulma hem son değiştirilme tarihinin seçilen süreden eski olması gerekir.
+Uygulamalar sekmesindeki Gelişmiş seçenekler bölümünde güncellenmeyecek paket kimliklerini noktalı virgülle ayırarak girin. Güncelleme sırasında kapatılmayacak uygulamaları ayrı bir alanda belirleyebilirsiniz.
+
+Ayarlar %LOCALAPPDATA%\IdleCare\settings.json dosyasında saklanır. İzleme durumu ve günlükler %LOCALAPPDATA%\IdleCare altındadır.
+
+Windows sistem pili bildiriyorsa Genel sekmesinde düşük pil eşiği, Tanılama sekmesinde pil sağlığı görünür. Bir seçeneği kapattığınızda ona bağlı alanlar kilitlenir ve kayıtlı değerler korunur.
+
+Değiştirdiğiniz ayarın yanında kayıtlı ve yeni değeri görünür. Geri al düğmesi ilgili ayarı tek başına geri alır. İzleme sekmesinde otomatik bakımı bir saat erteleyebilir veya ertelemeyi erken kaldırabilirsiniz. Başarısız güncellemelerin sonuç penceresinde Hata Ayrıntısını Kopyala düğmesi yer alır.
+
+YÖNETİCİ İZNİ
+Bazı bakım adımları Windows Yönetici izni ister. Windows izin penceresi açıldığında yalnızca bu adımı başlatmak için onay verin.
+
+OTOMATİK İZLEME VE POWERSHELL
+Kurulumda otomatik izlemeyi seçerseniz IdleCare, Windows oturum açılışında arka planda çalışır. Ağ bağlantı türünü kontrol ederken PowerShell kullanabilir. Bazı bilgisayarlarda PowerShell penceresi kısa süreliğine görünebilir; bu IdleCare'in bağlantı kontrolüdür ve kendiliğinden kapanır.
+
+UYGULAMA GÜNCELLEME İLERLEMESİ
+Uygulamalar sekmesinde “Uygulama güncellemelerini denetle” düğmesi bir önizleme açar. Uygulamaları seçip işlemi onayladığınızda PowerShell penceresi açılır. Seçili uygulamalar sırayla gösterilir; güncellenen, atlanan ve başarısız olan uygulamalar yazılır. İşlem bitince pencereyi Enter tuşuyla kapatabilirsiniz.
+
+KALDIRMA
+Windows Ayarlar > Uygulamalar bölümünden IdleCare'i kaldırabilir veya Başlat menüsündeki "IdleCare'i Kaldır" kısayolunu kullanabilirsiniz. Kaldırma, IdleCare otomatik izleme görevini siler. Kişisel ayar ve günlük dosyaları korunur.
+
+DESTEK
+Sorun bildirimi: GitHub Issues
+
+UYGULAMA GÜNCELLEMELERİ
+WinGet veya Microsoft Store komut satırı aracı bulunmadığında o kaynaktan güncelleme alınamaz. IdleCare, kullanılabilen diğer kaynakları denetlemeye devam eder.
+Uygulamaları otomatik güncelle seçeneği açıkken Bakımı Başlat ve otomatik bakım, kurulu Epic Games Launcher Preview için Epic’in kendi Windows paketini de denetler. Daha yeni bir sürüm varsa imzayı ve sürümü doğrular, ardından normal kullanıcı yetkileriyle kurar. Bu denetim oyunları güncellemez.
+
+WinGet uygulama listesi artık tablo başlıklarını uygulama olarak değerlendirmez. Paket kimlikleri ve sürüm alanları doğrulanır; okunamayan satırlar güncelleme başlatmadan atlanır.
+
+
+MANUEL BAKIM
+Yönetici izni gereken elle başlatılan bakımda UAC onayı istenir. Tam bakım aynı Windows hesabıyla onaylanmalıdır. Ana IdleCare penceresi kapanmaz; bakım ilerlemesi ve iptal isteği bu pencerede çalışmaya devam eder.

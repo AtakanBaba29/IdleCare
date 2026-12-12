@@ -32,9 +32,9 @@ internal static class ManualMaintenanceWorker
 
             if (!result.SafetyStopped)
             {
-                settings.LastMaintenanceAt = DateTimeOffset.UtcNow;
-                settings.LastHeavyMaintenanceAt = result.LastHeavyMaintenanceAt ?? settings.LastHeavyMaintenanceAt;
-                await settingsStore.SaveAsync(settings);
+                settings = await settingsStore.SaveMaintenanceStateAsync(
+                    DateTimeOffset.Now,
+                    result.LastHeavyMaintenanceAt ?? settings.LastHeavyMaintenanceAt);
             }
 
             BackgroundMonitor.RecordCompletion(settings.LastMaintenanceAt ?? DateTimeOffset.MinValue, result);
@@ -80,7 +80,7 @@ internal static class ManualMaintenanceWorker
             if (!File.Exists(path)) return null;
             var result = JsonSerializer.Deserialize<ManualMaintenanceCompletion>(File.ReadAllText(path));
             File.Delete(path);
-            return result;
+            return result is { Details: not null, Message.Length: > 0 } ? result : null;
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }

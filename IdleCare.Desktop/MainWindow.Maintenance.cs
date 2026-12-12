@@ -16,23 +16,69 @@ public partial class MainWindow
         }
     }
 
-    private async void RunMaintenance_Click(object sender, RoutedEventArgs e)
+    private bool _maintenanceDialogActive;
+
+    private async Task WithMaintenanceControlsLockedAsync(Func<Task> action)
+    {
+        if (_maintenanceDialogActive) return;
+        _maintenanceDialogActive = true;
+        RunNowButton.IsEnabled = UpdateAllAppsButton.IsEnabled = false;
+        try { await action(); }
+        finally
+        {
+            _maintenanceDialogActive = false;
+            RefreshMonitoringControls();
+        }
+    }
+
+    private async void RunMaintenance_Click(object sender, RoutedEventArgs e) =>
+        await WithMaintenanceControlsLockedAsync(ReviewMaintenanceAsync);
+
+    private bool PreviewSettingsChanged(long revision, System.Windows.Controls.TextBlock status)
+    {
+        if (revision == _settingsRevision) return false;
+        SetStatus(status, "Önizleme hazırlanırken ayarlar değişti. Güncel ayarlarla yeniden denetleyin.");
+        SetStatus(FooterText, _statusMessages[status]);
+        return true;
+    }
+
+    private async Task ReviewMaintenanceAsync()
     {
         if (HasElevatedMaintenanceWorker || MonitorStatusReader.IsMaintenanceRunning())
         {
-            MaintenanceStatusText.Text = T("Bakım zaten çalışıyor. İşlem tamamlandıktan sonra tekrar deneyin.");
+            SetStatus(MaintenanceStatusText, "Bakım zaten çalışıyor. İşlem tamamlandıktan sonra tekrar deneyin.");
             return;
         }
         await _settingsStore.LoadAsync();
         if (_settingsStore.LastLoadWarning is { } settingsWarning)
         {
-            MaintenanceStatusText.Text = T(settingsWarning);
-            FooterText.Text = MaintenanceStatusText.Text;
+            SetStatus(MaintenanceStatusText, settingsWarning);
+            SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
             return;
         }
         if (!TryReadSettingsFromUi(out var settings)) return;
 
-        ApplyAppRowsToSettings(settings);
+        var previewRevision = _settingsRevision;
+        SetStatus(MaintenanceStatusText, "Bakım önizlemesi hesaplanıyor…");
+        SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
+        try
+        {
+            var previewEntries = await MaintenancePreviewService.BuildAsync(settings, CancellationToken.None);
+            if (PreviewSettingsChanged(previewRevision, MaintenanceStatusText)) return;
+            var previewWindow = new MaintenancePreviewWindow(this, previewEntries, _settings.Language);
+            if (previewWindow.ShowDialog() != true)
+            {
+                SetStatus(MaintenanceStatusText, "Bakım başlatılmadı.");
+                SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
+                return;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            SetStatus(MaintenanceStatusText, "Bakım önizlemesi oluşturulamadı:", " " + exception.Message);
+            SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
+            return;
+        }
         var confirmations = new List<string>();
         if (settings.DusukPildeBakimiErtele && SystemStatus.GetPowerStatus() is { OnBattery: true, BatteryPercent: { } battery } && battery < settings.MinimumPilYuzdesi)
             confirmations.Add(T("Pil düzeyi") + $" %{battery}. " + T("Tam bakım sürerken şarjın bitmemesi için bilgisayarı prize takman önerilir. Yine de elle başlatılsın mı?"));
@@ -47,12 +93,20 @@ public partial class MainWindow
             var answer = MessageBox.Show(this, string.Join(Environment.NewLine + Environment.NewLine, confirmations), T("IdleCare · Bakım Uyarısı"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (answer != MessageBoxResult.Yes) return;
         }
-        _settings = settings;
+        try
+        {
+            await SaveEditorSettingsAsync(settings);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            SetStatus(MaintenanceStatusText, "Ayarlar kaydedilemedi. Klasör izinlerini kontrol edin.", " " + exception.Message);
+            SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
+            return;
+        }
         if (!IsAdministrator())
         {
             try
             {
-                await _settingsStore.SaveAsync(_settings);
                 var executable = Environment.ProcessPath;
                 if (string.IsNullOrWhiteSpace(executable)) throw new InvalidOperationException("IdleCare çalıştırılabilir dosyasının yolu bulunamadı.");
                 ManualMaintenanceWorker.ClearCompletion();
@@ -64,11 +118,12 @@ public partial class MainWindow
                     WindowStyle = ProcessWindowStyle.Hidden
                 };
                 startInfo.ArgumentList.Add("--manual-maintenance-worker");
+                startInfo.ArgumentList.Add(WindowsContext.CurrentUserSid());
                 var process = new Process { StartInfo = startInfo };
                 _elevatedMaintenanceStarting = true;
-                HeaderStatusText.Text = T("Yönetici izni bekleniyor");
-                MaintenanceStatusText.Text = T("Bu bakım için Yönetici izni isteniyor. Onaylarsan bu pencere açık kalacak.");
-                FooterText.Text = MaintenanceStatusText.Text;
+                SetStatus(HeaderStatusText, "Yönetici izni bekleniyor");
+                SetStatus(MaintenanceStatusText, "Bu bakım için Yönetici izni isteniyor. Onaylarsan bu pencere açık kalacak.");
+                SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
                 RefreshMonitoringControls();
                 UpdateStatusPolling();
                 if (!await Task.Run(() => process.Start()))
@@ -78,9 +133,9 @@ public partial class MainWindow
                 }
                 _elevatedMaintenanceProcess = process;
                 _elevatedMaintenanceStarting = false;
-                HeaderStatusText.Text = T("Bakım çalışıyor");
-                MaintenanceStatusText.Text = T("Bakım sürüyor…");
-                FooterText.Text = MaintenanceStatusText.Text;
+                SetStatus(HeaderStatusText, "Bakım çalışıyor");
+                SetStatus(MaintenanceStatusText, "Bakım sürüyor…");
+                SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
                 process.Exited += ElevatedMaintenanceWorker_Exited;
                 process.EnableRaisingEvents = true;
                 ResultList.Items.Clear();
@@ -91,18 +146,18 @@ public partial class MainWindow
             catch (System.ComponentModel.Win32Exception)
             {
                 _elevatedMaintenanceStarting = false;
-                HeaderStatusText.Text = T("Bakım tamamlanamadı");
-                MaintenanceStatusText.Text = T("Bakım için Yönetici izni verilmedi.");
-                FooterText.Text = MaintenanceStatusText.Text;
+                SetStatus(HeaderStatusText, "Bakım tamamlanamadı");
+                SetStatus(MaintenanceStatusText, "Bakım için Yönetici izni verilmedi.");
+                SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
                 RefreshMonitoringControls();
                 UpdateStatusPolling();
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 _elevatedMaintenanceStarting = false;
-                HeaderStatusText.Text = T("Bakım tamamlanamadı");
-                MaintenanceStatusText.Text = T("Bakım Yönetici izniyle başlatılamadı:") + " " + exception.Message;
-                FooterText.Text = MaintenanceStatusText.Text;
+                SetStatus(HeaderStatusText, "Bakım tamamlanamadı");
+                SetStatus(MaintenanceStatusText, "Bakım Yönetici izniyle başlatılamadı:", " " + exception.Message);
+                SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
                 RefreshMonitoringControls();
                 UpdateStatusPolling();
             }
@@ -139,20 +194,23 @@ public partial class MainWindow
             if (completion.SkippedFiles > 0)
                 ResultList.Items.Add($"{completion.SkippedFiles:N0} files were skipped because they were unavailable or in use.");
 
-            HeaderStatusText.Text = T(completion.SafetyStopped
+            SetStatus(HeaderStatusText, completion.SafetyStopped
                 ? "Bakım güvenlik için durduruldu"
-                : completion.Succeeded ? "Bakım tamamlandı" : "Bakım iptal edildi");
-            MaintenanceStatusText.Text = T(completion.Message);
+                : completion.Succeeded ? "Bakım tamamlandı" : exitCode == 2 ? "Bakım iptal edildi" : "Bakım tamamlanamadı");
+            SetStatus(MaintenanceStatusText, completion.Message);
         }
         else
         {
-            HeaderStatusText.Text = T("Bakım tamamlanamadı");
-            MaintenanceStatusText.Text = exitCode == 0
-                ? T("Bakım sonucu okunamadı; İzleme sekmesindeki durumu kontrol edin.")
-                : T("Bakım yardımcı işlemi tamamlanamadı.");
+            SetStatus(HeaderStatusText, "Bakım tamamlanamadı");
+            SetStatus(MaintenanceStatusText, exitCode switch
+            {
+                WindowsContext.AccountMismatch => WindowsContext.AccountWarning,
+                0 => "Bakım sonucu okunamadı; İzleme sekmesindeki durumu kontrol edin.",
+                _ => "Bakım yardımcı işlemi tamamlanamadı."
+            });
         }
 
-        FooterText.Text = MaintenanceStatusText.Text;
+        SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
         RefreshMonitoring();
         RefreshMonitoringControls();
         UpdateStatusPolling();
@@ -167,17 +225,19 @@ public partial class MainWindow
         _maintenanceCancellation = new CancellationTokenSource();
         RunNowButton.IsEnabled = false;
         CancelButton.IsEnabled = true;
-        HeaderStatusText.Text = T(automatic ? "Otomatik bakım çalışıyor" : "Bakım çalışıyor");
-        MaintenanceStatusText.Text = automatic ? "The computer is idle. Automatic maintenance is running." : "Maintenance is running. Files in use will be skipped.";
-        FooterText.Text = T("Bakım sürüyor…");
+        SetStatus(HeaderStatusText, automatic ? "Otomatik bakım çalışıyor" : "Bakım çalışıyor");
+        SetStatus(MaintenanceStatusText, automatic ? "Otomatik bakım çalışıyor" : "Bakım sürüyor…");
+        SetStatus(FooterText, "Bakım sürüyor…");
 
+        var currentRun = _maintenanceCancellation;
         IProgress<MaintenanceProgress> uiProgress = new Progress<MaintenanceProgress>(progress =>
         {
+            if (!_maintenanceRunning || _maintenanceCancellation != currentRun) return;
             if (_maintenanceStepName != progress.StepName) _maintenanceStepStartedAt = DateTime.Now;
             _maintenanceStepName = progress.StepName;
             _maintenanceStepLabel = progress.StepLabel;
             BackgroundMonitor.RecordProgress(_settings, progress);
-            MaintenanceStatusText.Text = T(progress.Info);
+            SetStatus(MaintenanceStatusText, progress.Info);
             if (MainTabs.SelectedItem == MonitoringTab) RefreshMonitoring();
         });
 
@@ -186,9 +246,9 @@ public partial class MainWindow
             var result = await _maintenanceService.RunAsync(_settings, _maintenanceCancellation.Token, progress => uiProgress.Report(progress), manual: true);
             if (!result.SafetyStopped)
             {
-                _settings.LastMaintenanceAt = DateTimeOffset.UtcNow;
-                _settings.LastHeavyMaintenanceAt = result.LastHeavyMaintenanceAt ?? _settings.LastHeavyMaintenanceAt;
-                await _settingsStore.SaveAsync(_settings);
+                var saved = await _settingsStore.SaveMaintenanceStateAsync(DateTimeOffset.UtcNow, result.LastHeavyMaintenanceAt);
+                _settings.LastMaintenanceAt = saved.LastMaintenanceAt;
+                _settings.LastHeavyMaintenanceAt = saved.LastHeavyMaintenanceAt;
             }
             BackgroundMonitor.RecordCompletion(_settings.LastMaintenanceAt ?? DateTimeOffset.MinValue, result);
             var restartTask = result.SafetyStopped
@@ -202,31 +262,31 @@ public partial class MainWindow
             else foreach (var detail in result.Details) ResultList.Items.Add(detail);
             if (result.SkippedFiles > 0) ResultList.Items.Add($"{result.SkippedFiles:N0} files were skipped because they were unavailable or in use.");
 
-            HeaderStatusText.Text = T(result.SafetyStopped ? "Bakım güvenlik için durduruldu" : "Bakım tamamlandı");
-            MaintenanceStatusText.Text = result.SafetyStopped
+            SetStatus(HeaderStatusText, result.SafetyStopped ? "Bakım güvenlik için durduruldu" : "Bakım tamamlandı");
+            SetStatus(MaintenanceStatusText, () => result.SafetyStopped
                 ? T("Geri yükleme noktası oluşturulamadı; güvenlik için bakım durduruldu. IdleCare'i Yönetici olarak açıp Sistem Korumasını kontrol edin.")
-                : result.SummaryForLanguage(_settings.Language);
-            FooterText.Text = MaintenanceStatusText.Text;
+                : result.SummaryForLanguage(_settings.Language));
+            SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
             RefreshMonitoring();
             await restartTask;
         }
         catch (OperationCanceledException)
         {
-            HeaderStatusText.Text = T("Bakım iptal edildi");
-            MaintenanceStatusText.Text = T("Bakım iptal edildi.");
-            FooterText.Text = T("Bakım iptal edildi.");
+            SetStatus(HeaderStatusText, "Bakım iptal edildi");
+            SetStatus(MaintenanceStatusText, "Bakım iptal edildi.");
+            SetStatus(FooterText, "Bakım iptal edildi.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            HeaderStatusText.Text = T("Bakım tamamlanamadı");
-            MaintenanceStatusText.Text = T("Bazı dosyalar işlenemedi. Daha sonra tekrar deneyin.");
-            FooterText.Text = T("Bakım tamamlanamadı.");
+            SetStatus(HeaderStatusText, "Bakım tamamlanamadı");
+            SetStatus(MaintenanceStatusText, "Bazı dosyalar işlenemedi. Daha sonra tekrar deneyin.");
+            SetStatus(FooterText, "Bakım tamamlanamadı.");
         }
         catch (InvalidOperationException exception)
         {
-            HeaderStatusText.Text = T("Bakım tamamlanamadı");
-            MaintenanceStatusText.Text = T(exception.Message);
-            FooterText.Text = T("Bakım tamamlanamadı.");
+            SetStatus(HeaderStatusText, "Bakım tamamlanamadı");
+            SetStatus(MaintenanceStatusText, exception.Message);
+            SetStatus(FooterText, "Bakım tamamlanamadı.");
         }
         finally
         {
@@ -246,29 +306,22 @@ public partial class MainWindow
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
-        _maintenanceCancellation?.Cancel();
         try
         {
-            if (MonitorStatusReader.IsRestartPending())
-            {
-                IdleCarePaths.WriteSignal("restart.cancel");
-                try { Process.Start(new ProcessStartInfo("shutdown.exe", "/a") { UseShellExecute = false, CreateNoWindow = true }); } catch (InvalidOperationException) { }
-                MaintenanceStatusText.Text = T("Yeniden başlatma iptal edildi.");
-            }
-            else if (HasElevatedMaintenanceWorker || MonitorStatusReader.IsManualMaintenanceRunning())
-            {
-                IdleCarePaths.WriteSignal("manual.cancel.request");
-                MaintenanceStatusText.Text = T("İptal isteği gönderildi; geçerli adım güvenle tamamlandıktan sonra duracak.");
-            }
+            if (_maintenanceCancellation is { } local) local.Cancel();
+            else if (MonitorStatusReader.IsRestartPending()) IdleCarePaths.WriteSignal("restart.cancel");
+            else if (HasElevatedMaintenanceWorker || MonitorStatusReader.IsManualMaintenanceRunning()) IdleCarePaths.WriteSignal("manual.cancel.request");
+            else if (MonitorStatusReader.IsMaintenanceRunning()) IdleCarePaths.WriteSignal("cancel.request");
             else
             {
-                IdleCarePaths.WriteSignal("cancel.request");
-                MaintenanceStatusText.Text = T("İptal isteği gönderildi; geçerli adım güvenle tamamlandıktan sonra duracak.");
+                RefreshMonitoringControls();
+                return;
             }
+            SetStatus(MaintenanceStatusText, "İptal isteği gönderildi; geçerli adım güvenle tamamlandıktan sonra duracak.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            MaintenanceStatusText.Text = T("İptal isteği gönderilemedi:") + " " + exception.Message;
+            SetStatus(MaintenanceStatusText, "İptal isteği gönderilemedi:", " " + exception.Message);
         }
         RefreshMonitoringControls();
     }

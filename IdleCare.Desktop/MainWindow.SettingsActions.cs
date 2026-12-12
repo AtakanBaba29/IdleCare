@@ -12,9 +12,24 @@ public partial class MainWindow
     {
         "BostaDakika" => "Bilgisayar bu kadar dakika hareketsiz kalınca bakım başlasın", "BakimAraligiSaat" => "İki bakım arasında en az", "CpuEsigiYuzde" => "İşlemci (CPU) kullanımı bunun üstündeyse başlama (oyun, render vb.)", "AgEsigiKBs" => "Ağ trafiği bunun üstündeyse başlama (büyük indirme devam ediyorsa)",
         "OyunModuAcikTut" => "Windows Oyun Modu kapalıysa otomatik aç", "KullanilmayanUygulamalariTara" => "Uzun süredir kullanılmayan uygulama ve oyunları bulup kaldırmayı sor", "KullanilmayanUygulamaGun" => "Uygulama bu kadar gündür açılmadıysa aday göster (0 = tarama kapalı)", "Bildirim" => "Bakım tamamlanınca masaüstünde Windows bildirimi göster", "DusukPildeBakimiErtele" => "Pil düzeyi düşükken otomatik bakımı ertele", "MinimumPilYuzdesi" => "Otomatik bakım için en az pil düzeyi", "GuvenliYenidenBaslat" => "Windows güncellemesi yeniden başlatma isterse otomatik yeniden başlatma başlat", "YenidenBaslatmaHemen" => "Boşta kalmayı beklemeden başlat (5 dakikalık iptal sayacı uygulanır)", "OlculuAgKontrolu" => "Windows ölçülü/roaming ağlarında Windows, sürücü, uygulama ve Defender indirmelerini durdur", "EkOlculuAglar" => "Hotspot/ölçülü Wi-Fi profil adları (noktalı virgülle ayırın)", "OlayTaramasi" => "Sistem olay günlüğünü tara (beklenmedik kapanma, mavi ekran, disk arızası)", "HaftalikAgirIsler" => "Haftada bir DISM bileşen deposu taraması ve derin temizliği yap",
-        "TempEskiGun" => "Geçici dosyalar (Temp) kaç günden eskiyse silinsin", "DnsOnbellegiTemizle" => "DNS önbelleğini temizle (ipconfig /flushdns)", "StoreOnbellegiTemizle" => "Microsoft Store önbelleğini sıfırla (WSReset & LocalCache)", "TeslimOptimizasyonuTemizle" => "Teslim İyileştirme (Delivery Optimization) önbellek dosyalarını temizle", "TarayiciOnbellegiTemizle" => "Kurulu Chrome, Edge, Brave, Opera ve Firefox tarayıcılarının önbelleğini temizle (tarayıcı kapalıysa)", "KucukResimOnbellegiTemizle" => "Windows küçük resim ve simge önbelleklerini temizle (ilk açılışta yeniden oluşturulur)", "DirectXShaderOnbellegiTemizle" => "DirectX shader önbelleğini temizle (oyunların ilk açılışı uzayabilir)", "EkUygulamaOnbellegiTemizle" => "Kullanıcı profillerindeki uygulama önbelleklerini ve günlüklerini tara, temizle (çalıştığı algılanan uygulamalar atlanır)", "WindowsGunlukleriniTemizle" => "Eski Windows CBS/DISM bakım günlüklerini temizle (sorun incelemesi için varsayılan kapalı)",
-        "SonKullanilanlariTemizle" => "Windows Son Kullanılanlar listesini temizle", "PanoGecmisiniTemizle" => "Windows pano içeriğini temizle", "TarayiciGecmisiniTemizle" => "Chrome, Edge ve Brave geçmişini temizle (tarayıcı kapalıysa; oturum/parolalar silinmez)", "TarayiciOturumlariniTemizle" => "Chrome, Edge ve Brave oturum/sekme geri yükleme verilerini temizle (son oturumdaki sekmeler geri alınamaz)",
-        "IndirilenlerGun" => "İndirilenler klasöründeki dosyalar kaç günden eskiyse silinsin (0 = kapalı)", "IndirilenlerGeriDonusumeGonder" => "İndirilenler klasöründeki eski dosyaları kalıcı silmek yerine Geri Dönüşüm Kutusu'na gönder", "GeriDonusumGun" => "Geri Dönüşüm Kutusu'nda kaç günden eski öğeler kalıcı silinsin (0 = dokunma)",
+        "ClearTemporaryFiles" => "Geçici dosyaları ve çökme raporlarını temizle",
+        "TempEskiGun" => "Geçici dosya ve günlük yaşı",
+        "UygulamaHaricListesi" => "Güncellenmeyecek paket kimlikleri (noktalı virgülle ayırın)",
+        "IndirilenlerGun" => "İndirilenler",
+        "IndirilenlerGeriDonusumeGonder" => "Eski indirmeleri Geri Dönüşüm Kutusu’na taşı",
+        "GeriDonusumGun" => "Geri Dönüşüm Kutusu",
+        "DnsOnbellegiTemizle" => "DNS önbelleği",
+        "StoreOnbellegiTemizle" => "Microsoft Store önbelleği",
+        "TeslimOptimizasyonuTemizle" => "Windows Teslim İyileştirme dosyaları",
+        "KucukResimOnbellegiTemizle" => "Küçük resimler ve simgeler",
+        "DirectXShaderOnbellegiTemizle" => "DirectX gölgelendirici önbelleği",
+        "EkUygulamaOnbellegiTemizle" => "Uygulama önbellekleri ve günlükleri",
+        "WindowsGunlukleriniTemizle" => "Eski Windows bakım günlükleri (CBS ve DISM)",
+        "SonKullanilanlariTemizle" => "Windows Son Kullanılanlar listesi",
+        "PanoGecmisiniTemizle" => "Panodaki içerik",
+        "TarayiciOnbellegiTemizle" => "Tarayıcı önbelleği",
+        "TarayiciGecmisiniTemizle" => "Gezinme geçmişi",
+        "TarayiciOturumlariniTemizle" => "Son oturumun sekme kayıtları",
         "WindowsGuncelle" => "Windows Güncellemeleri", "SurucuGuncelle" => "Sürücü Güncellemeleri (Windows Update)", "EskiBilesenleriTemizle" => "Eski Windows bileşenlerini temizle (DISM /StartComponentCleanup - Yer açar)", "ResetBase" => "ResetBase: ağır bakımda çalıştır (eski Windows güncellemeleri kaldırılamaz)",
         "UygulamalariOtomatikGuncelle" => "Uygulamaları otomatik güncelle", "MicrosoftUygulamalari" => "Microsoft ve Store uygulamalarını da güncelle", "AcikUygulamalariKapat" => "Güncellenecek uygulama açıksa kapat", "ZorlaKapat" => "Kapanmazsa zorla kapat", "GuncellemedenSonraYenidenAc" => "Güncellemeden sonra kapatılan uygulamayı yeniden aç", "GuncellemeSonrasiAcilanUygulamalariKapat" => "Güncelleme sonrası açılan uygulamaları kapat", "BilinmeyenSurumluleriDeGuncelle" => "Kurulu sürüm Unknown olsa da güncellemeyi dene", "UygulamaZamanAsimiDakika" => "Bir uygulama güncellemesi en fazla", "KapatilmayacakUygulamalar" => "Güncelleme sırasında kapatılmayacak paket kimlikleri (noktalı virgülle ayırın)", _ => key
     };
@@ -47,7 +62,10 @@ public partial class MainWindow
                     var range = NumericRanges.GetValueOrDefault(property.Name, (Min: 0, Max: 1000000));
                     if (!int.TryParse(text.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var number) || number < range.Min || number > range.Max)
                     {
-                        ShowValidationError($"'{SettingLabel(property.Name)}' için {range.Min:N0} ile {range.Max:N0} arasında tam sayı girin.");
+                        if (!text.IsEnabled) continue;
+                        RevealInvalidEditor(text);
+                        string label = SettingLabel(property.Name);
+                        ShowValidationError(() => string.Format(T("{0} için {1} ile {2} arasında tam sayı girin."), T(label), range.Min, range.Max));
                         return false;
                     }
                     property.SetValue(settings, number);
@@ -58,8 +76,24 @@ public partial class MainWindow
                     property.SetValue(settings, text.Text.Trim());
             }
         }
+        settings.ResetBase &= settings.EskiBilesenleriTemizle;
+        settings.YenidenBaslatmaHemen &= settings.GuvenliYenidenBaslat;
         if (LanguageCombo.SelectedValue is string language) settings.Language = language;
         return true;
+    }
+
+    private void RevealInvalidEditor(TextBox editor)
+    {
+        for (DependencyObject? parent = editor; parent is not null; parent = LogicalTreeHelper.GetParent(parent))
+        {
+            if (parent is not TabItem tab) continue;
+            MainTabs.SelectedItem = tab;
+            break;
+        }
+        MainTabs.UpdateLayout();
+        editor.BringIntoView();
+        editor.Focus();
+        editor.SelectAll();
     }
 
     private static MaintenanceSettings CloneSettings(MaintenanceSettings source)
@@ -70,64 +104,112 @@ public partial class MainWindow
         return clone;
     }
 
-    private async void SaveSettings_Click(object sender, RoutedEventArgs e)
+    private readonly Dictionary<string, string> _savedEditorValues = new();
+
+    private void RememberSavedSettings(MaintenanceSettings settings)
     {
-        if (!TryReadSettingsFromUi(out var settings)) return;
+        foreach (var property in typeof(MaintenanceSettings).GetProperties())
+        {
+            if (!_settingEditors.ContainsKey(property.Name)) continue;
+            var value = property.GetValue(settings);
+            _savedEditorValues[property.Name] = value is List<string> list
+                ? string.Join("; ", list)
+                : Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+        }
+        RefreshSaveButton();
+    }
+
+    private long _settingsRevision;
+
+    private void EditorChanged(object sender, RoutedEventArgs e)
+    {
+        if (_updatingUi) return;
+        _settingsRevision++;
+        if (sender is CheckBox || _settingEditors.TryGetValue("IndirilenlerGun", out var days) && sender == days)
+            ApplyDependencyRules();
+        RefreshSaveButton();
+    }
+
+    private void RefreshSaveButton()
+    {
+        RefreshEditHints();
+        SaveSettingsButton.IsEnabled = _settingsStore.LastLoadWarning is not null || HasUnsavedSettings();
+    }
+
+    private bool HasUnsavedSettings() =>
+        _settingEditors.Any(pair => _savedEditorValues.TryGetValue(pair.Key, out var saved) &&
+                saved != EditorValue(pair.Value));
+
+    private static string EditorValue(FrameworkElement editor) => editor switch
+    {
+        CheckBox check => (check.IsChecked == true).ToString(),
+        ComboBox combo => combo.SelectedValue as string ?? string.Empty,
+        TextBox text => text.Text,
+        _ => throw new InvalidOperationException()
+    };
+
+    private async Task SaveEditorSettingsAsync(MaintenanceSettings settings)
+    {
+        await _settingsStore.SaveAsync(settings);
+        _settings = settings;
+        _settingsRevision++;
+        _languageBeforeChange = null;
+        ApplySettingsToUi();
+        RememberSavedSettings(settings);
+    }
+
+    private async void SaveSettings_Click(object sender, RoutedEventArgs e) => await TrySaveSettingsAsync();
+
+    private async Task<bool> TrySaveSettingsAsync()
+    {
+        if (!TryReadSettingsFromUi(out var settings)) return false;
         try
         {
-            ApplyAppRowsToSettings(settings);
-            _settings = settings;
-            await _settingsStore.SaveAsync(_settings);
+            await SaveEditorSettingsAsync(settings);
             if (_settingsStore.LastLoadWarning is not null && !_settingsStore.AcknowledgeSettingsReview())
             {
-                ShowValidationError(T(_settingsStore.LastLoadWarning ?? "Ayar kurtarma uyarısı kaldırılamadı. Klasör izinlerini kontrol edin."));
-                return;
+                var warning = _settingsStore.LastLoadWarning ?? "Ayar kurtarma uyarısı kaldırılamadı. Klasör izinlerini kontrol edin.";
+                ShowValidationError(() => T(warning));
+                return false;
             }
-            ApplySettingsToUi();
-            SettingsStatusText.Text = T("Ayarlar kaydedildi.");
-            FooterText.Text = T("Ayarlar kaydedildi.");
+            RefreshSaveButton();
+            SetStatus(FooterText, "Ayarlar kaydedildi.");
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            ShowValidationError(T("Ayarlar kaydedilemedi. Klasör izinlerini kontrol edin."));
+            ShowValidationError(() => T("Ayarlar kaydedilemedi. Klasör izinlerini kontrol edin."));
+            return false;
         }
     }
 
-    private void ShowValidationError(string message)
+    private void ShowValidationError(Func<string> message)
     {
-        MaintenanceStatusText.Text = message;
-        SettingsStatusText.Text = message;
-        FooterText.Text = message;
+        SetStatus(MaintenanceStatusText, message);
+        SetStatus(FooterText, message);
     }
 
     private async void ResetDefaults_Click(object sender, RoutedEventArgs e)
     {
-        var answer = MessageBox.Show(this, T("Tüm ayarları varsayılan fabrika ayarlarına döndürmek istiyor musunuz?"), T("Varsayılana Dön"), MessageBoxButton.YesNo, MessageBoxImage.Question);
+        var answer = MessageBox.Show(this, T("Tüm ayarları varsayılan fabrika ayarlarına döndürmek istiyor musunuz?"), T("Tüm ayarları varsayılana döndür"), MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes) return;
-        _settings = new MaintenanceSettings();
-        ApplySettingsToUi();
-        ApplyLanguage();
-        if (_appListLoaded)
-        {
-            var excluded = _settings.UygulamaHaricListesi.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var protectedApps = _settings.KapatilmayacakUygulamalar.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var row in _appRows) { row.Update = !excluded.Contains(row.Id); row.Close = !protectedApps.Contains(row.Id); }
-        }
         try
         {
-            ApplyAppRowsToSettings(_settings);
-            await _settingsStore.SaveAsync(_settings);
+            var defaults = new MaintenanceSettings();
+            await SaveEditorSettingsAsync(defaults);
+            ApplyLanguage();
             if (_settingsStore.LastLoadWarning is not null && !_settingsStore.AcknowledgeSettingsReview())
             {
-                ShowValidationError(T(_settingsStore.LastLoadWarning ?? "Ayar kurtarma uyarısı kaldırılamadı. Klasör izinlerini kontrol edin."));
+                var warning = _settingsStore.LastLoadWarning ?? "Ayar kurtarma uyarısı kaldırılamadı. Klasör izinlerini kontrol edin.";
+                ShowValidationError(() => T(warning));
                 return;
             }
-            SettingsStatusText.Text = T("Varsayılan ayarlar uygulandı ve kaydedildi.");
-            FooterText.Text = SettingsStatusText.Text;
+            RefreshSaveButton();
+            SetStatus(FooterText, "Varsayılan ayarlar uygulandı ve kaydedildi.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            ShowValidationError(T("Varsayılan ayarlar yüklendi ancak kaydedilemedi:") + " " + exception.Message);
+            ShowValidationError(() => T("Varsayılan ayarlar kaydedilemedi:") + " " + exception.Message);
         }
     }
 }

@@ -11,13 +11,50 @@ namespace IdleCare.Desktop;
 // Monitoring is intentionally isolated from settings and maintenance workflows.
 public partial class MainWindow
 {
+    private readonly AutomaticMaintenancePause _automaticPause = new(IdleCarePaths.UserStateDirectory);
+    private bool _pauseShown;
+
+    private void Snooze_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_pauseShown) _automaticPause.Resume();
+            else _automaticPause.DeferOneHour(DateTimeOffset.UtcNow);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetStatus(MaintenanceStatusText, "Erteleme değiştirilemedi.", " " + ex.Message);
+        }
+        RefreshMonitoringControls();
+    }
+
+    private void RefreshSnooze(bool monitorInstalled, bool busy)
+    {
+        try
+        {
+            var until = _automaticPause.ActiveUntil(DateTimeOffset.UtcNow);
+            _pauseShown = until.HasValue;
+            SnoozeButton.Content = T(_pauseShown ? "Ertelemeyi Kaldır" : "1 Saat Ertele");
+            SnoozeButton.IsEnabled = _pauseShown || (monitorInstalled && !busy);
+            SnoozeStatusText.Visibility = _pauseShown ? Visibility.Visible : Visibility.Collapsed;
+            SnoozeStatusText.Text = until is { } end
+                ? string.Format(T("Otomatik bakım {0} saatine kadar ertelendi."), end.ToLocalTime().ToString("HH:mm")) : string.Empty;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SnoozeButton.IsEnabled = false;
+            SnoozeStatusText.Text = T("Erteleme bilgisi okunamadı.");
+            SnoozeStatusText.Visibility = Visibility.Visible;
+        }
+    }
+
     private void StatusTimer_Tick(object? sender, EventArgs e)
     {
         if (MainTabs.SelectedItem == MonitoringTab) RefreshMonitoring();
         else if (HasElevatedMaintenanceWorker && MonitorStatusReader.GetManualMaintenanceProgress() is { Length: > 0 } progress)
         {
-            MaintenanceStatusText.Text = T(progress);
-            FooterText.Text = MaintenanceStatusText.Text;
+            SetStatus(MaintenanceStatusText, progress);
+            SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
         }
         RefreshMonitoringControls();
         UpdateStatusPolling();
@@ -26,14 +63,14 @@ public partial class MainWindow
     private void UpdateStatusPolling()
     {
         var elevatedMaintenanceActive = HasElevatedMaintenanceWorker;
-        if (!IsLoaded || WindowState == WindowState.Minimized || (MainTabs.SelectedItem != MonitoringTab && !elevatedMaintenanceActive))
+        if (!IsLoaded || WindowState == WindowState.Minimized || (MainTabs.SelectedItem != MonitoringTab && MainTabs.SelectedItem != ApplicationsTab && !elevatedMaintenanceActive))
         {
             _statusTimer.Stop();
             return;
         }
 
         var maintenanceActive = _maintenanceRunning || elevatedMaintenanceActive || MonitorStatusReader.IsMaintenanceRunning();
-        _statusTimer.Interval = TimeSpan.FromSeconds(maintenanceActive ? 2 : 15);
+        _statusTimer.Interval = TimeSpan.FromSeconds(maintenanceActive && (MainTabs.SelectedItem == MonitoringTab || elevatedMaintenanceActive) ? 2 : 15);
         if (!_statusTimer.IsEnabled) _statusTimer.Start();
     }
 
@@ -46,27 +83,67 @@ public partial class MainWindow
             _maintenanceStepName,
             _maintenanceStepStartedAt,
             _applicationUpdateOnly);
-        var keepBottom = MonitorConsoleScroller.ScrollableHeight - MonitorConsoleScroller.VerticalOffset < 36;
+        var wasShowingResult = OutcomeCard.IsVisible;
+        var keepBottom = MonitorConsoleScroller.VerticalOffset > 0 &&
+            MonitorConsoleScroller.ScrollableHeight - MonitorConsoleScroller.VerticalOffset < 36;
 
-        MonitorConsolePanel.Children.Clear();
+        // Only the changing rows are replaced. Disclosure controls retain focus and expansion.
+        var groups = lines.ToLookup(line => line.Group);
+        FillMonitorPanel(OutcomePanel, groups[MonitorGroup.Banner]);
+        FillMonitorPanel(LivePanel, groups[MonitorGroup.Status]);
+        FillMonitorPanel(SchedulePanel, groups[MonitorGroup.Schedule]);
+        FillMonitorPanel(NotesPanel, groups[MonitorGroup.Notes]);
+        FillMonitorPanel(DetailsPanel, groups[MonitorGroup.Details]);
+        FillMonitorPanel(EventsPanel, groups[MonitorGroup.Events]);
+        OutcomeCard.Visibility = OutcomePanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DetailsExpander.Visibility = DetailsPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        EventsExpander.Visibility = EventsPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DetailsExpander.Header = T("Adım ayrıntıları");
+        EventsExpander.Header = T("Son olaylar");
+
+        if (!wasShowingResult && OutcomeCard.IsVisible)
+            MonitorConsoleScroller.ScrollToTop();
+        else if (keepBottom)
+            Dispatcher.BeginInvoke(new Action(MonitorConsoleScroller.ScrollToEnd), DispatcherPriority.Loaded);
+    }
+
+    private void FillMonitorPanel(StackPanel panel, IEnumerable<MonitorLine> lines)
+    {
+        panel.Children.Clear();
         foreach (var line in lines)
         {
             if (line.IsBlank)
             {
-                MonitorConsolePanel.Children.Add(new Border { Height = 9 });
+                panel.Children.Add(new Border { Height = 9 });
                 continue;
             }
 
+            if (line.Group == MonitorGroup.Schedule && line.Segments.Count == 2)
+            {
+                panel.Children.Add(ScheduleRow(line));
+                continue;
+            }
+            var live = line.Group == MonitorGroup.Status;
+            var title = line.Group == MonitorGroup.Banner && panel.Children.Count == 0;
+            if (line.Group == MonitorGroup.Notes && panel.Children.Count == 0)
+                panel.Children.Add(new TextBlock
+                {
+                    Text = T("Bakım notları"), Foreground = MonitorBrush("Cyan"), FontSize = 14,
+                    FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 4)
+                });
             var row = new TextBlock
             {
-                FontFamily = new FontFamily("Consolas"),
-                FontSize = 12,
-                LineHeight = 20,
+                FontFamily = new FontFamily(live ? "Consolas" : "Segoe UI"),
+                FontSize = title ? 20 : live || line.Group == MonitorGroup.Events ? 12 : 13,
+                LineHeight = title ? 30 : live ? 20 : 21,
                 LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                TextWrapping = TextWrapping.Wrap
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, live ? 0 : 3)
             };
 
-            foreach (var segment in line.Segments)
+            bool marked = line.Group is MonitorGroup.Notes or MonitorGroup.Details && line.Segments.Count > 1
+                && line.Segments[0].Text.Trim() is "!" or "●" or "✓" or "•";
+            foreach (var segment in line.Segments.Skip(marked ? 1 : 0))
             {
                 row.Inlines.Add(new Run(T(segment.Text))
                 {
@@ -74,12 +151,36 @@ public partial class MainWindow
                     FontWeight = segment.Bold ? FontWeights.SemiBold : FontWeights.Normal
                 });
             }
-
-            MonitorConsolePanel.Children.Add(row);
+            if (marked)
+            {
+                var marker = line.Segments[0];
+                var markedRow = new DockPanel();
+                markedRow.Children.Add(new TextBlock { Text = marker.Text.Trim(), Width = 22, LineHeight = 21,
+                    FontWeight = FontWeights.Bold, Foreground = MonitorBrush(marker.Tone) });
+                markedRow.Children.Add(row);
+                panel.Children.Add(markedRow);
+            }
+            else panel.Children.Add(row);
         }
+    }
 
-        if (keepBottom)
-            Dispatcher.BeginInvoke(new Action(MonitorConsoleScroller.ScrollToEnd), DispatcherPriority.Loaded);
+    private DockPanel ScheduleRow(MonitorLine line)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 2, 0, 3) };
+        var value = line.Segments[1];
+        row.Children.Add(new TextBlock
+        {
+            Text = T(line.Segments[0].Text).TrimEnd(' ', ':'), TextWrapping = TextWrapping.Wrap,
+            Width = 125, Foreground = MonitorBrush("Gray"), FontWeight = FontWeights.SemiBold
+        });
+        var content = new WrapPanel();
+        if (line.IdleProgress is double percent)
+            content.Children.Add(new ProgressBar { Width = 118, Height = 6, Minimum = 0, Maximum = 1, Value = percent,
+                Foreground = MonitorBrush("Cyan"), Background = new SolidColorBrush(Color.FromRgb(44, 70, 78)),
+                BorderThickness = new Thickness(0), Margin = new Thickness(0, 5, 12, 5) });
+        content.Children.Add(new TextBlock { Text = T(value.Text), TextWrapping = TextWrapping.Wrap, Foreground = MonitorBrush(value.Tone) });
+        row.Children.Add(content);
+        return row;
     }
 
     private void RefreshMonitoringControls()
@@ -90,9 +191,10 @@ public partial class MainWindow
 
         MonitorToggleButton.Content = T(state == 4 ? "Otomatik İzlemeyi Durdur" : "Otomatik İzlemeyi Başlat");
         CancelButton.Content = T(restartPending ? "Yeniden Başlatmayı İptal Et" : "Bakımı İptal Et");
-        CancelButton.Width = restartPending ? 160 : 132;
         CancelButton.IsEnabled = restartPending || maintenanceActive;
-        RunNowButton.IsEnabled = !restartPending && !maintenanceActive;
+        RunNowButton.IsEnabled = !_maintenanceDialogActive && !restartPending && !maintenanceActive;
+        UpdateAllAppsButton.IsEnabled = RunNowButton.IsEnabled;
+        if (MainTabs.SelectedItem == MonitoringTab) RefreshSnooze(state.HasValue, maintenanceActive || restartPending);
     }
 
     private static Brush MonitorBrush(string tone) => tone switch
@@ -119,21 +221,21 @@ public partial class MainWindow
 
             try
             {
-                MaintenanceStatusText.Text = await CreateScheduledMonitoringTaskAsync()
-                    ? T("Otomatik izleme görevi oluşturuldu ve başlatıldı.")
-                    : T("Otomatik izleme görevi oluşturulamadı. Uygulama klasörünün taşınmadığından emin olun.");
+                SetStatus(MaintenanceStatusText, await CreateScheduledMonitoringTaskAsync()
+                    ? "Otomatik izleme görevi oluşturuldu ve başlatıldı."
+                    : "Otomatik izleme görevi oluşturulamadı. Uygulama klasörünün taşınmadığından emin olun.");
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                MaintenanceStatusText.Text = T("Otomatik izleme görevi için Yönetici izni verilmedi. Görev kurulmadı.");
+                SetStatus(MaintenanceStatusText, "Otomatik izleme görevi için Yönetici izni verilmedi. Görev kurulmadı.");
             }
         }
         else
         {
             var running = state == 4;
-            MaintenanceStatusText.Text = SetScheduledTaskRunning(!running)
-                ? T(running ? "Otomatik izleme durduruldu." : "Otomatik izleme başlatıldı.")
-                : T("IdleCare otomatik izleme görevi bulunamadı veya değiştirilemedi.");
+            SetStatus(MaintenanceStatusText, SetScheduledTaskRunning(!running)
+                ? (running ? "Otomatik izleme durduruldu." : "Otomatik izleme başlatıldı.")
+                : "IdleCare otomatik izleme görevi bulunamadı veya değiştirilemedi.");
         }
 
         MonitorStatusReader.InvalidateScheduledTaskStateCache();
@@ -147,7 +249,7 @@ public partial class MainWindow
         var executable = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(executable)) return false;
 
-        var installer = new ProcessStartInfo(executable, "--install-monitoring-task")
+        var installer = new ProcessStartInfo(executable, "--install-monitoring-task " + WindowsContext.CurrentUserSid())
         {
             UseShellExecute = true,
             Verb = "runas",

@@ -8,11 +8,12 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>IdleCare</AssemblyName>
     <RootNamespace>IdleCare.Desktop</RootNamespace>
-    <Version>4.2.8</Version>
+    <Version>4.5.10</Version>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="IdleCare.CompatibilityTests" />
     <EmbeddedResource Include="UiTranslations.json" />
     <Resource Include="app.ico" />
   </ItemGroup>

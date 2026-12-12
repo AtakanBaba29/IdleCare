@@ -8,147 +8,75 @@ namespace IdleCare.Desktop;
 /// <summary>Application inventory and selected WinGet update actions.</summary>
 public partial class MainWindow
 {
+    private void AppLayout_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (AdvancedCard is null) return;
+        bool compact = e.NewSize.Width < 720;
+        Grid.SetColumnSpan(BehaviorCard, compact ? 2 : 1);
+        BehaviorCard.Margin = new Thickness(0, 0, compact ? 0 : 8, 12);
+        AdvancedCard.Margin = new Thickness(compact ? 0 : 8, 0, 0, 12);
+        Grid.SetColumn(AdvancedCard, compact ? 0 : 1);
+        Grid.SetColumnSpan(AdvancedCard, compact ? 2 : 1);
+        Grid.SetRow(AdvancedCard, compact ? 1 : 0);
+    }
+
     private void MainTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded || !ReferenceEquals(e.Source, MainTabs)) return;
+        SettingsFooter.Visibility = (MainTabs.SelectedItem == MonitoringTab || MainTabs.SelectedItem == DiagnosticsTab || MainTabs.SelectedItem == CleanupHistoryTab) ? Visibility.Collapsed : Visibility.Visible;
         if (MainTabs.SelectedItem == MonitoringTab)
         {
             RefreshMonitoring();
             RefreshMonitoringControls();
         }
-        if (MainTabs.SelectedItem == UpdateHistoryTab) RefreshUpdateHistory();
+        else if (MainTabs.SelectedItem == ApplicationsTab && _startupGrid is not null)
+        {
+            RefreshStartupEntries();
+            RefreshMonitoringControls();
+        }
+        else if (MainTabs.SelectedItem == CleanupHistoryTab)
+        {
+            RefreshCleanupHistory();
+        }
         UpdateStatusPolling();
-        if (MainTabs.SelectedItem == ApplicationsTab && !_appListLoaded && !_appListLoading) _ = LoadAppInventoryAsync(false);
-    }
-
-    private bool FilterAppRow(object item)
-    {
-        if (item is not InstalledAppEntry row) return false;
-        var filter = AppSearchInput?.Text?.Trim();
-        return string.IsNullOrEmpty(filter) || row.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) || row.Id.Contains(filter, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private void AppSearch_TextChanged(object sender, TextChangedEventArgs e) => _appView?.Refresh();
-
-    private void SelectAllApps_Click(object sender, RoutedEventArgs e)
-    {
-        foreach (var row in _appRows.Where(FilterAppRow)) row.Update = true;
-    }
-
-    private void SelectNoApps_Click(object sender, RoutedEventArgs e)
-    {
-        foreach (var row in _appRows.Where(FilterAppRow)) row.Update = false;
-    }
-
-    private async void ReloadApps_Click(object sender, RoutedEventArgs e) => await LoadAppInventoryAsync(true);
-
-    private async Task LoadAppInventoryAsync(bool force)
-    {
-        if (_appListLoading || (_appListLoaded && !force)) return;
-        _appListLoading = true;
-        ReloadAppsButton.IsEnabled = false;
-        AppListStatusText.Text = T("Uygulama listesi yenileniyor; bitince güncellemeyi başlatabilirsiniz.");
-        try
-        {
-            var winget = FindWinget();
-            if (winget is null) throw new FileNotFoundException("WinGet bulunamadı. Microsoft Store'dan App Installer yükleyin.");
-            var start = new ProcessStartInfo(winget) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8 };
-            start.ArgumentList.Add("list");
-            start.ArgumentList.Add("--accept-source-agreements");
-            start.ArgumentList.Add("--disable-interactivity");
-            using var process = Process.Start(start) ?? throw new InvalidOperationException("WinGet başlatılamadı.");
-            var stdout = process.StandardOutput.ReadToEndAsync();
-            var stderr = process.StandardError.ReadToEndAsync();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
-            try { await process.WaitForExitAsync(timeout.Token); }
-            catch (OperationCanceledException)
-            {
-                try { if (!process.HasExited) process.Kill(true); }
-                catch (InvalidOperationException) { }
-                catch (System.ComponentModel.Win32Exception) { }
-                catch (NotSupportedException) { }
-                using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                try { await process.WaitForExitAsync(cleanupTimeout.Token); }
-                catch (OperationCanceledException) { }
-                try { await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(5)); }
-                catch (Exception exception) when (exception is TimeoutException or IOException or ObjectDisposedException) { }
-                throw;
-            }
-            var output = await stdout;
-            var error = await stderr;
-            if (process.ExitCode != 0 && string.IsNullOrWhiteSpace(output)) throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "WinGet uygulama listesini okuyamadı." : error.Trim());
-            var rows = WingetTableParser.Parse(output, _settings);
-            _appRows.Clear();
-            foreach (var row in rows) _appRows.Add(row);
-            _appListLoaded = true;
-            AppListStatusText.Text = T("{0} uygulama listelendi.").Replace("{0}", rows.Count.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal);
-            _appView?.Refresh();
-        }
-        catch (OperationCanceledException) { AppListStatusText.Text = T("Uygulama listesi zaman aşımına uğradı."); }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
-        {
-            AppListStatusText.Text = T("Uygulama listesi yüklenemedi:") + " " + exception.Message;
-        }
-        finally
-        {
-            _appListLoading = false;
-            ReloadAppsButton.IsEnabled = true;
-        }
-    }
-
-    private static string? FindWinget()
-    {
-        var localPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "winget.exe");
-        if (File.Exists(localPath)) return localPath;
-        foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var candidate = Path.Combine(directory.Trim('"'), "winget.exe");
-            if (File.Exists(candidate)) return candidate;
-        }
-        return null;
-    }
-
-    private void ApplyAppRowsToSettings(MaintenanceSettings settings)
-    {
-        if (!_appListLoaded) return;
-        var installedIds = _appRows.Select(row => row.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var keepExcluded = settings.UygulamaHaricListesi.Where(id => !installedIds.Contains(id));
-        var keepOpen = settings.KapatilmayacakUygulamalar.Where(id => !installedIds.Contains(id));
-        settings.UygulamaHaricListesi = keepExcluded.Concat(_appRows.Where(row => !row.Update).Select(row => row.Id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        settings.KapatilmayacakUygulamalar = keepOpen.Concat(_appRows.Where(row => !row.Close).Select(row => row.Id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private async void UpdateAllApps_Click(object sender, RoutedEventArgs e)
     {
+        await WithMaintenanceControlsLockedAsync(ReviewAppUpdatesAsync);
+    }
+
+    private async Task ReviewAppUpdatesAsync()
+    {
         await _settingsStore.LoadAsync();
         if (_settingsStore.LastLoadWarning is { } settingsWarning)
         {
-            AppListStatusText.Text = T(settingsWarning);
+            SetStatus(AppListStatusText, settingsWarning);
             return;
         }
-        if (!_appListLoaded) await LoadAppInventoryAsync(false);
-        if (!_appListLoaded || !TryReadSettingsFromUi(out var settings)) return;
-        ApplyAppRowsToSettings(settings);
+        if (!TryReadSettingsFromUi(out var settings)) return;
         if (_maintenanceRunning || MonitorStatusReader.IsMaintenanceRunning())
         {
-            AppListStatusText.Text = T("IdleCare bakımı zaten çalışıyor.");
+            SetStatus(AppListStatusText, "IdleCare bakımı zaten çalışıyor.");
             return;
         }
 
-        AppListStatusText.Text = T("Güncellemeler denetleniyor...");
-        IReadOnlyList<WingetUpgradeEntry> availableUpdates;
+        var previewRevision = _settingsRevision;
+        SetStatus(AppListStatusText, "Güncellemeler denetleniyor...");
+        SystemMaintenanceSteps.AppUpdateScan scan;
         try
         {
-            availableUpdates = await Task.Run(() => SystemMaintenanceSteps.GetAvailableAppUpdates(settings));
+            scan = await Task.Run(() => SystemMaintenanceSteps.GetAvailableAppUpdates(settings));
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
         {
-            AppListStatusText.Text = T("Güncellemeler denetlenemedi:") + " " + exception.Message;
+            SetStatus(AppListStatusText, "Güncellemeler denetlenemedi:", " " + exception.Message);
             return;
         }
 
-        var candidates = availableUpdates
-            .Where(update => !settings.UygulamaHaricListesi.Contains(update.Id, StringComparer.OrdinalIgnoreCase))
+        if (PreviewSettingsChanged(previewRevision, AppListStatusText)) return;
+        var candidates = scan.Updates
+            .Where(update => !update.Matches(settings.UygulamaHaricListesi))
             .Where(update => settings.MicrosoftUygulamalari || (!update.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) && !update.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)))
             .Where(update => settings.BilinmeyenSurumluleriDeGuncelle || !update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
             .Select(update => new InstalledAppEntry
@@ -157,44 +85,54 @@ public partial class MainWindow
                 Id = update.Id,
                 Version = update.Current,
                 Available = update.Available,
-                Update = true,
-                Close = !settings.KapatilmayacakUygulamalar.Contains(update.Id, StringComparer.OrdinalIgnoreCase)
+                Source = update.Source,
+                Update = !update.RequiresExplicitUpgrade,
+                Close = !update.Matches(settings.KapatilmayacakUygulamalar)
             })
             .ToArray();
         if (candidates.Length == 0)
         {
-            AppListStatusText.Text = T("Güncelleme bulunamadı veya hiçbir uygulama seçilmedi.");
+            if (scan.Warnings.Any()) SetStatus(AppListStatusText, "Güncellemeler denetlenemedi:", " " + string.Join(" ", scan.Warnings.Select(T)));
+            else if (scan.Notes.Count > 0) SetStatus(AppListStatusText, () =>
+                T("Uygulanabilir güncelleme yok.") + " " + string.Join(" ", scan.Notes.Values.Distinct().Select(T)));
+            else SetStatus(AppListStatusText, "Güncelleme bulunamadı veya hiçbir uygulama seçilmedi.");
             return;
         }
 
-        var notices = new List<string>();
+        var notices = scan.Warnings.Concat(scan.Notes.Values.Distinct()).Select(T).ToList();
+        if (candidates.Any(app => app.Source == StoreAppUpdates.Source))
+            notices.Add(T("Microsoft Store hedef sürüm numarasını kurulumdan önce bildirmiyor. Kurulu sürüm işlemden sonra denetlenir."));
         if (settings.DusukPildeBakimiErtele && SystemStatus.GetPowerStatus() is { OnBattery: true, BatteryPercent: { } battery } && battery < settings.MinimumPilYuzdesi)
             notices.Add(T("Pil düşük; elle başlatılan güncelleme devam edebilir.") + $" (%{battery})");
         if (SystemStatus.GetSystemDriveSpace() is { } drive && drive.FreeBytes < 10L * 1024 * 1024 * 1024)
             notices.Add(T("Güncellemeler için sistem sürücüsünde boş alan az.") + $" ({drive.Root.TrimEnd('\\')} {MaintenanceResult.FormatBytes(drive.FreeBytes)})");
 
-        var preview = new UpdatePreviewWindow(this, candidates, string.Join(Environment.NewLine, notices), settings.Language);
-        if (preview.ShowDialog() != true) return;
+        var preview = new UpdatePreviewWindow(this, candidates, string.Join(Environment.NewLine, notices), settings.Language,
+            (id, version, source, token) => source == StoreAppUpdates.Source
+                ? Task.Run(() => StoreAppUpdates.Details(id, token), token)
+                : source == EpicPreviewUpdates.Source ? Task.FromResult(T(EpicPreviewUpdates.Details))
+                : DiagnosticsService.GetWingetPackageDetailsAsync(id, version, source, token));
+        if (preview.ShowDialog() != true) { SetStatus(AppListStatusText, "Güncelleme başlatılmadı."); return; }
         var selectedIds = preview.SelectedPackageIds
-            .Where(id => !settings.UygulamaHaricListesi.Contains(id, StringComparer.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(id => !settings.UygulamaHaricListesi.Contains(id.Id, StringComparer.OrdinalIgnoreCase))
+            .Distinct()
             .ToArray();
         if (selectedIds.Length == 0)
         {
-            AppListStatusText.Text = T("Güncelleme seçilmedi.");
+            SetStatus(AppListStatusText, "Güncelleme seçilmedi.");
             return;
         }
 
+        var approvedVersions = candidates.ToDictionary(app => new PackageKey(app.Id, app.Source), app => app.Source == StoreAppUpdates.Source ? app.Version : app.Available);
         var warning = T("Seçilen uygulamalar güncellenecek. Açık uygulamalar ayarlara göre kapatılıp yeniden açılabilir; kapanmazlarsa zorla kapatılabilir. Önce çalışmalarınızı kaydedin. Devam edilsin mi?");
-        if (MessageBox.Show(this, warning, T("Seçili Uygulamaları Güncelle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(this, warning, T("Seçili Uygulamaları Güncelle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) { SetStatus(AppListStatusText, "Güncelleme başlatılmadı."); return; }
 
-        _settings = settings;
         var operationSettings = CloneSettings(settings);
         operationSettings.UygulamalariOtomatikGuncelle = true;
-        try { await _settingsStore.SaveAsync(_settings); }
+        try { await SaveEditorSettingsAsync(settings); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            AppListStatusText.Text = T("Ayarlar kaydedilemedi. Klasör izinlerini kontrol edin.") + " " + exception.Message;
+            SetStatus(AppListStatusText, "Ayarlar kaydedilemedi. Klasör izinlerini kontrol edin.", " " + exception.Message);
             return;
         }
 
@@ -203,42 +141,41 @@ public partial class MainWindow
         var pendingIds = selectedIds;
         while (pendingIds.Length > 0)
         {
-            var result = await RunApplicationUpdateBatchAsync(operationSettings, pendingIds);
-            if (result is null) break;
+            var result = await RunApplicationUpdateBatchAsync(operationSettings, pendingIds, approvedVersions, allOutcomes);
+            if (result is null) return;
             latestBatchResult = result;
             allOutcomes.AddRange(result.AppUpdateResults);
 
-            var resultWindow = new UpdateResultsWindow(this, allOutcomes, _settings.Language);
-            if (resultWindow.ShowDialog() != true || !resultWindow.RetryFailedRequested) break;
+            if (result.AppUpdateResults.Count == 0 && (!result.AppUpdatesCancelled || allOutcomes.Count == 0)) break;
+            var resultWindow = new UpdateResultsWindow(this, allOutcomes, _settings.Language, result.AppUpdatesCancelled);
+            if (resultWindow.ShowDialog() != true || !resultWindow.RetryFailedRequested || result.AppUpdatesCancelled) break;
             pendingIds = result.AppUpdateResults
                 .Where(outcome => outcome.Status == "Failed")
-                .Select(outcome => outcome.Id)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(outcome => new PackageKey(outcome.Id, outcome.Source))
+                .Distinct()
                 .ToArray();
         }
 
-        if (allOutcomes.Count == 0 && latestBatchResult is not null)
+        if (allOutcomes.Count == 0 && latestBatchResult is { AppUpdatesCancelled: false })
         {
-            var diagnosis = latestBatchResult.Details.LastOrDefault(detail => detail.Contains("Öneri:", StringComparison.Ordinal));
+            var diagnosis = latestBatchResult.Details.LastOrDefault(detail => detail.Contains("Öneri:", StringComparison.Ordinal)) ?? latestBatchResult.Details.LastOrDefault();
             if (diagnosis is not null)
             {
                 var localizedDiagnosis = UiTranslations.Translate(diagnosis, _settings.Language);
-                AppListStatusText.Text = localizedDiagnosis;
+                SetStatus(AppListStatusText, diagnosis);
                 MessageBox.Show(this, localizedDiagnosis, T("Uygulama Güncelleme"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
-        if (allOutcomes.Count > 0)
+        if (allOutcomes.Count > 0 && latestBatchResult is { AppUpdatesCancelled: false })
         {
-            var updated = allOutcomes.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase).Select(group => group.OrderBy(item => item.At).Last()).Count(item => item.Status is "Updated" or "RestartRequired");
-            var failed = allOutcomes.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase).Select(group => group.OrderBy(item => item.At).Last()).Count(item => item.Status == "Failed");
-            var skipped = allOutcomes.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase).Select(group => group.OrderBy(item => item.At).Last()).Count(item => item.Status is "Skipped" or "NotAvailable");
-            WindowsNotificationService.ShowAppUpdateComplete(_settings, updated, failed, skipped);
+            var totals = new AppUpdateSummary(allOutcomes);
+            SetStatus(AppListStatusText, () => totals.Format(_settings.Language));
+            WindowsNotificationService.ShowAppUpdateComplete(_settings, totals);
         }
-        if (MainTabs.SelectedItem == UpdateHistoryTab) RefreshUpdateHistory();
     }
 
-    private async Task<MaintenanceResult?> RunApplicationUpdateBatchAsync(MaintenanceSettings operationSettings, IReadOnlyCollection<string> packageIds)
+    private async Task<MaintenanceResult?> RunApplicationUpdateBatchAsync(MaintenanceSettings operationSettings, IReadOnlyCollection<PackageKey> packageIds, IReadOnlyDictionary<PackageKey, string> approvedVersions, IReadOnlyList<AppUpdateOutcome> previous)
     {
         PowerShellProgressSession? powerShellProgress = null;
         var powerShellFinalMessage = "Uygulama güncelleme işlemi sona erdi.";
@@ -250,7 +187,7 @@ public partial class MainWindow
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            MaintenanceStatusText.Text = T("PowerShell ilerleme penceresi açılamadı; işlem IdleCare ekranında devam edecek.") + " " + exception.Message;
+            SetStatus(MaintenanceStatusText, "PowerShell ilerleme penceresi açılamadı; işlem IdleCare ekranında devam edecek.", " " + exception.Message);
         }
 
         var cancellation = new CancellationTokenSource();
@@ -260,41 +197,44 @@ public partial class MainWindow
         _maintenanceStepStartedAt = DateTime.Now;
         UpdateStatusPolling();
         _maintenanceStepName = "Uygulamalar";
-        _maintenanceStepLabel = "Uygulamalar (winget)";
+        _maintenanceStepLabel = "Uygulama güncellemeleri";
         RunNowButton.IsEnabled = false;
         CancelButton.IsEnabled = true;
-        UpdateAllAppsButton.IsEnabled = false;
-        HeaderStatusText.Text = T("Uygulama güncellemeleri çalışıyor.");
-        AppListStatusText.Text = T("Uygulama güncellemeleri çalışıyor.");
-        IProgress<string> progress = new Progress<string>(message =>
+        SetStatus(HeaderStatusText, "Uygulama güncellemeleri çalışıyor.");
+        SetStatus(AppListStatusText, "Uygulama güncellemeleri çalışıyor.");
+        IProgress<(string, AppBatchProgress?)> progress = new Progress<(string Message, AppBatchProgress? Apps)>(update =>
         {
-            MaintenanceStatusText.Text = message;
-            BackgroundMonitor.RecordActivity(_settings, message);
+            if (_maintenanceCancellation != cancellation || !_applicationUpdateOnly) return;
+            SetStatus(MaintenanceStatusText, update.Message);
+            BackgroundMonitor.RecordActivity(_settings, update.Message, update.Apps);
             if (MainTabs.SelectedItem == MonitoringTab) RefreshMonitoring();
         });
         var applicationUpdateFinished = false;
-        MaintenanceResult? batchResult = null;
+        var batchResult = new MaintenanceResult();
         try
         {
-            batchResult = await _maintenanceService.RunApplicationsAsync(operationSettings, cancellation.Token, message =>
+            await _maintenanceService.RunApplicationBatchAsync(batchResult, operationSettings, cancellation.Token, message =>
             {
                 powerShellProgress?.Report(message);
-                progress.Report(message);
-            }, packageIds);
+                progress.Report((message, batchResult.AppBatch?.Snapshot));
+            }, packageIds, approvedVersions);
             applicationUpdateFinished = true;
-            var summary = batchResult.SummaryLines.Select(line => line.Split('|', 3)).FirstOrDefault(parts => parts.Length == 3)?.ElementAtOrDefault(2);
+            var summary = batchResult.SummaryLines.Select(line => line.Split('|', 3)).LastOrDefault(parts => parts.Length == 3)?.ElementAtOrDefault(2);
+            if (previous.Count > 0 && batchResult.AppUpdateResults.Count > 0)
+                summary = new AppUpdateSummary(previous.Concat(batchResult.AppUpdateResults)).Format(operationSettings.Language);
             powerShellFinalMessage = summary ?? "Uygulama güncelleme adımı tamamlandı.";
-            AppListStatusText.Text = summary is null ? T("Uygulama güncelleme adımı tamamlandı.") : UiTranslations.Translate(summary, _settings.Language);
+            SetStatus(AppListStatusText, summary ?? "Uygulama güncelleme adımı tamamlandı.");
         }
         catch (OperationCanceledException)
         {
+            batchResult.AppUpdatesCancelled = true;
             powerShellFinalMessage = "İşlem kullanıcı tarafından iptal edildi.";
-            AppListStatusText.Text = T("Bakım iptal edildi.");
+            SetStatus(AppListStatusText, "Bakım iptal edildi.");
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
         {
             powerShellFinalMessage = "Güncelleme başlatılamadı: " + exception.Message;
-            AppListStatusText.Text = T("Güncelleme başlatılamadı:") + " " + exception.Message;
+            SetStatus(AppListStatusText, "Güncelleme başlatılamadı:", " " + exception.Message);
         }
         finally
         {
@@ -303,6 +243,7 @@ public partial class MainWindow
                 BackgroundMonitor.RecordActivityCompletion(_settings, powerShellFinalMessage);
             else
                 BackgroundMonitor.ClearManualStatus();
+            SetStatus(HeaderStatusText, applicationUpdateFinished ? "Uygulama güncelleme adımı tamamlandı." : powerShellFinalMessage);
             cancellation.Dispose();
             _maintenanceCancellation = null;
             _maintenanceRunning = false;
@@ -312,13 +253,10 @@ public partial class MainWindow
             _maintenanceStepLabel = "Geçici dosyalar";
             RunNowButton.IsEnabled = true;
             CancelButton.IsEnabled = false;
-            UpdateAllAppsButton.IsEnabled = true;
             RefreshMonitoring();
             RefreshMonitoringControls();
             UpdateStatusPolling();
-            await LoadAppInventoryAsync(true);
         }
-        return batchResult;
+        return applicationUpdateFinished || batchResult.AppUpdatesCancelled ? batchResult : null;
     }
 }
-

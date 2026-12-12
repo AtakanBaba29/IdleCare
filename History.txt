@@ -1,0 +1,127 @@
+IdleCare 4.5.10
+
+- Geçici dosya ve çökme raporu temizliği ayrı bir seçenekle kapatılabilir. Genel önbellek temizliği diğer temizlik seçeneklerine uyar.
+- Önizleme ve temizlik, dosyanın oluşturulma ve son değişiklik tarihini birlikte kullanır. Klasör bağlantıları ve korunan konumlar atlanır.
+- Geri Dönüşüm Kutusu'nda geçersiz silinme tarihi taşıyan öğeler korunur. İçeriği bulunamayan kayıtlar silinen öğe sayısına eklenmez.
+- Bakım adımları ve kalan süre tahmini aynı ayarlara göre belirlenir. Haftalık bileşen temizliği yalnızca zamanı geldiğinde önizlemede görünür.
+- İptalde o ana kadar işlenen dosya ve alan bilgisi korunur. Bekleyen uygulama kaldırma işlemleri iptalden sonra başlatılmaz.
+- Uygulamalar sekmesinden paketler güncelleme dışında bırakılabilir. Önceki ayarlardaki istisnalar korunur.
+- Yeniden denemelerde son paket sonucu sayılır. Yeniden başlatma bekleyenler ayrı gösterilir. Başarılı güncelleme özeti de temizlik geçmişine eklenir.
+
+IdleCare 4.5.9
+
+- Sistem koruması ve onarım aracı Windows’un kurulu olduğu sürücüyü kullanır.
+- Epic Games Launcher Preview için farklı yerel kurulum klasörleri desteklenir. Güncelleme öncesinde kurulu dosyanın ve yeni paketin imzası doğrulanır.
+- Etkileşimli bakımın farklı bir Windows hesabında çalışması ve güncellemelerin başka oturumlardaki uygulamaları kapatması engellendi.
+- WinGet ve Microsoft Store araçları ayrı denetlenir. Biri yoksa diğer kaynaklar kullanılabilir.
+- Yeni profillerde kişisel geçmiş ve İndirilenler korunur. Geri Dönüşüm Kutusu, açık uygulamalar ve ResetBase için otomatik işlemler kapalı başlar.
+- Kurulum Türkçe, İngilizce ve Rusça sunulur.
+
+IdleCare 4.5.8
+
+- Bakımı Başlat, otomatik bakım ve uygulama önizlemesi Epic Games Launcher Preview için Epic’in Windows paketini denetler. Yalnızca daha yeni bir sürüm varsa güncelleme denenir.
+- Kurulum öncesi yayıncı imzası ve hedef sürüm, kurulum sonrası kayıtlı sürüm ve program dosyası doğrulanır. Paket dışlamaları ve açık uygulama koruması geçerlidir.
+
+IdleCare 4.5.7
+
+- WinGet kullanıcıya özel taşınabilir bir paketi yönetici oturumunda reddettiğinde, kimliği ve sürümü denetlenerek aynı kullanıcının normal yetkileriyle yeniden denenir.
+- Epic Games Launcher Preview ile eski başlatıcı ayrılır. OpenAL 1.1 sürümü, Windows sürüm bildirmediğinde kurulum dosyası ve ses kitaplıkları üzerinden doğrulanır.
+- Microsoft Store kendini güncellerken bağlantı kesilirse kurulu sürüm yeniden sorgulanır.
+- Geçici olarak kilitlenen önbellek dosyaları sınırlı olarak yeniden denenir. Atlanan dosyalar konum ve neden bazında özetlenir.
+
+IdleCare 4.5.6
+
+- Temizlik seçenekleri saklama süreleri, önbellekler, tarayıcı verileri ve gizlilik başlıkları altında düzenlendi. Önizleme, dosya ve sistem işlemlerini ayrı gösterir.
+- İzleme ekranında son bakımın genel sonucu, uygulama güncellemeleri ve sistem notları ayrıldı. Ayrıntılar ve günlükler isteğe bağlı açılır.
+- İptal, güvenlik durdurması ve yarım kalan bakım ayrı gösterilir. Yalnızca atlanan dosyalar nedeniyle bakım uyarılı işaretlenmez.
+- Temizlik geçmişindeki tekrarlar ve bakım saatinin iki farklı değer göstermesi giderildi.
+
+IdleCare 4.5.5
+
+- Kalan süre hesabı, sıradaki uygulamaları ve WinGet ile Microsoft Store için ayrı ölçülen kurulum sürelerini kullanır. Windows Update indirme ve kurulum yüzdeleri de tahmine katılır.
+- İzleme ekranı işlem sırası tamamlanan ve güncellenen uygulamaların oranlarını gösterir. Sonuç özetinde başarısız uygulamaların sayısı da yer alır.
+- Kapalı adımlar süre tahmininden çıkarılır. Aynı uyarı sonuçlarda bir kez görünür.
+
+IdleCare 4.5.4
+
+- Bakım ve güncelleme önizlemesi, Microsoft Store komut satırı aracı bulunan bilgisayarlarda Store uygulamalarını da denetler. Sonuçta doğrulanan kurulu sürüm gösterilir.
+- Otomatik önbellek temizliği Store penceresini açmadan yerel önbelleği temizler.
+
+IdleCare 4.5.3
+
+- Windows ve sürücü güncellemelerinde indirilen paketlerin kurulumu otomatik başlar. Her paketin kurulum sonucu ve Windows'un bildirdiği yeniden başlatma gereksinimi İzleme ekranında ve bakım geçmişinde görünür.
+- Bazı paketler indirilemezse hazır olanlar kurulmaya devam eder. Başarısız paketlerin hata kodları ayrı gösterilir.
+
+IdleCare 4.5.2
+
+- İzleme ekranı güncel ve eski biçimli olay kayıtlarını birlikte gösterir. Hasarlı durum verileri ve eski işlem kimlikleri bakımın izlenmesini engellemez.
+- Yönetici bakımındaki hata ve kullanıcı iptali ayrı gösterilir. İptal isteği ilgili işleme iletilemezse İzleme ekranında hata gösterilir.
+- Toplu uygulama güncellemesi iptal edilirse o ana kadar sonuçlanan paketler görüntülenir. Tamamlanan işlemin özetinde son güncelleme sonucu gösterilir.
+
+IdleCare 4.5.1
+
+- WinGet'in yaklaşık kurulu sürümleri paket listesinde ve sürüm denetiminde okunur.
+- Güncelleme önizlemesi, seçim boşken açık kalır. Bakım ve uygulama önizlemeleri hazırlanırken değişen ayarlar korunur.
+- Geçici klasörlerin önizlemesi bakımın kullandığı hedeflerden oluşturulur. Aynı geçici klasör tek kez taranır.
+- Yeni kurulumlarda ve ayarları sıfırlarken eski Windows günlüklerini temizleme seçeneği kapalıdır.
+
+IdleCare 4.5.0
+
+- Düzenlenen ayarın kayıtlı ve yeni değeri birlikte gösterilir. Geri al yalnızca ilgili alanı kayıtlı değerine döndürür.
+- İzleme sekmesinden otomatik bakım bir saat ertelenebilir. Erteleme süresi dolduğunda normal bakım koşulları yeniden değerlendirilir.
+- Uygulama güncelleme sonuçlarında seçili hatanın paket bilgileri, sürümleri ve WinGet ayrıntısı tek düğmeyle kopyalanabilir.
+
+IdleCare 4.4.6
+
+- Windows geri yükleme noktalarının saklama sayısı düzeltildi. İzleme ekranı tamamlanmış bakımın sonuçlarını ayrı gösterir.
+- Pil ayarları ve pil sağlığı, Windows sistem pili bildirdiğinde gösterilir. Adaptör bağlıyken dizüstü pil seçenekleri kullanılabilir.
+- Bağlı seçenek kapalıyken pil yüzdesi, kullanılmayan uygulama gün sayısı ve ilgili liste alanları düzenlemeye kapanır.
+
+IdleCare 4.4.5
+
+- Kapanışta kaydedilmemiş ayarlar korunur. Geçersiz sayı girildiğinde ilgili sekme ve alan açılır.
+- Dil değişiminde güncel durum mesajları korunur. Uygulamalar sekmesindeki bakım düğmesi arka plan durumuna göre yenilenir.
+- Yönetici olarak başlatılan bakım, tamamlandığında yalnızca bakım tarihlerini kaydeder.
+
+IdleCare 4.4.4
+
+- Dil, bakım koşulları ve tüm ayarları sıfırlama Genel sekmesinde toplandı.
+- Uygulamalar sekmesi güncelleme denetimi, başlangıç uygulamaları ve kullanılmayan uygulama tercihlerini içerir.
+- Sistem, temizlik ve tanılama seçenekleri işlevlerine göre gruplandırıldı. Kaydet düğmesi düzenleme ve ayar kurtarma durumunu izler.
+
+IdleCare 4.4.3
+
+- Dil değişimi yalnızca dil tercihini kaydeder. Okunamayan ayarlar ve eksik güncelleme geçmişi kayıtları güvenle ele alınır.
+- WinGet sonuçlarında normal, açıkça seçilmesi gereken ve sabitlenmiş paketler ayırt edilir. Güncel sistem ve Rusça liste çıktıları tanınır.
+- Güncelleme denetimi standart WinGet seçenekleriyle başlar. Kurulu sürüm doğrulamasında boş güncelleme sütunu okunur.
+
+IdleCare 4.4.2
+
+- Ana pencereye geniş ekranda yan menü, dar ekranda bölüm seçici eklendi.
+- İzleme araçları ve temizlik geçmişi pencere boyutuna uyum sağlar.
+- Güncelleme tablolarında uzun değerler ve paket ayrıntıları daha kolay okunur.
+
+IdleCare 4.2.8
+
+- Elle bakım başlatılırken ana IdleCare penceresi artık kapanıp yeniden açılmaz.
+- Yönetici izni gereken bakım görünmeyen yardımcı işlemde sürer; ana pencere ilerleme durumunu göstermeye devam eder.
+- İptal düğmesi yardımcı bakıma güvenli iptal isteği gönderir.
+- UAC reddedilirse açık pencere ve mevcut çalışma durumu korunur.
+- Bakım ETA'sı tamamlanan adımların ölçülen sürelerinden öğrenir ve tahmini süre dolunca yukarı saymaz.
+- Uygulama güncellemelerinin ETA'sı tüm güncelleme boyunca ölçülür; bakım yalnızca gerçek işlem tamamlanınca biter.
+- WinGet'in Outlook ve Roblox için önceki varsayılan dışlamaları kaldırıldı; mevcut diğer dışlama tercihleri korunur.
+- Bir uygulamanın WinGet güncellemesi hata verirse diğer paketler güncellenmeye devam eder; liste zaman aşımında süreç kapatılır.
+- Başarısız bakım adımları tamamlanmış olarak işaretlenmez; Discord güncellemesi başka bir `update.exe` sürecini kapatmaz.
+- Ayar doğrulaması başarısızken dil değiştirme eski ayarları kaydetmez; sürüm etiketi doğru sürümü gösterir.
+- WinGet başlamadan önce seçili paketler ve sürümler önizlenir; kullanıcı listeden paket çıkarabilir.
+- Uygulama güncellemeleri paket bazında sonuçlandırılır; başarısız paketler yeniden denenebilir ve son 300 kayıt geçmişte gösterilir.
+- Düşük pilde otomatik bakım ertelenir; düşük disk alanında güncelleme öncesi uyarı gösterilir.
+- Uygulama güncellemeleri için tamamlanma bildirimi eklendi.
+- Geri yükleme saklaması sadece IdleCare'in kendi noktalarını değerlendirir ve en yeni beşini korur; Windows ve diğer uygulama noktaları silinmez.
+- WinGet geçici ağ/kaynak ve Windows Installer meşgul hatalarında en fazla iki ek deneme yapar; zaman aşımı ve kullanıcı müdahalesi gereken hatalar yeniden başlatılmaz.
+- Güncelleme hataları yönetici izni, açık uygulama, yeniden başlatma, kaynak onayı ve imza denetimi gibi nedenlerle açıklanır; uygun çözüm önerisi sonuçta gösterilir.
+- Bozuk ayar dosyası yedeklenir; yedekleme başarısızsa özgün dosyanın üzerine yazılması engellenir.
+- Geri yükleme noktası oluştururken Windows sıklık ayarı yalnızca işlem süresince değiştirilir ve önceki değerine döndürülür.
+- Erken temizlik adımlarındaki hata diğer bakım adımlarını durdurmaz; tamamlanmayan adım uyarıyla kaydedilir.
+- Çıktısı kullanılmayan yardımcı işlemlerde yönlendirilmiş borular kaldırıldı; alt süreç açık tutarsa bakımın takılması önlendi.
+- Yeniden başlatma sayacı zamanında yanıt vermezse yardımcı süreç durdurulup varsa zamanlanmış yeniden başlatma iptal edilir.

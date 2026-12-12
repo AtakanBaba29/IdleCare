@@ -10,3 +10,15 @@ temizle geçmişi/
 .vs/
 .vscode/
 
+# .NET, release packaging and local data
+bin/
+obj/
+outputs/
+publish-*/
+*.zip
+*.tar.gz
+*.user
+*.pfx
+*.p12
+settings.json
+*.jsonl

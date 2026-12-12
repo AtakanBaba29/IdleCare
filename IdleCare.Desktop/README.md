@@ -1,6 +1,6 @@
 # IdleCare Desktop
 
-Windows masaüstü bakım uygulamasının C# / .NET 10 / WPF sürümü. Ayar adları mevcut IdleCare `ayarlar.json` dosyasıyla uyumludur. Arayüz Genel, İzleme, Temizlik, Sistem & Güncellemeler, Uygulamalar ve uygulama güncelleme geçmişi sekmelerini içerir.
+Windows masaüstü bakım uygulamasının C# / .NET 10 / WPF sürümü. Eski IdleCare `ayarlar.json` ayarları ilk açılışta korunarak yeni kullanıcı verisi klasörüne taşınır. Arayüzde yedi sekme bulunur. Genel, İzleme, Temizlik, Sistem ve Güncellemeler, Uygulamalar, Tanılama ve Onarım, Temizlik Geçmişi.
 
 ## Derleme
 
@@ -14,6 +14,30 @@ Kendi kendine çalışan tek dosyalı Windows x64 paketi:
 
 ```powershell
 dotnet publish .\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o .\publish
+```
+
+### Kurulum paketini oluşturma
+
+Windows x64, .NET 10 SDK ve Inno Setup 6 gerekir. Aşağıdaki komutları depo kökünde PowerShell ile çalıştırın. Kurulum betiği, dağıtım dosyalarını deponun bir üst dizinindeki outputs klasöründe arar.
+
+~~~powershell
+$payload = '..\outputs\IdleCare-4.5.10-current'
+dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -p:DebugType=None -o $payload
+if ($LASTEXITCODE -ne 0) { throw "Derleme başarısız." }
+Copy-Item -LiteralPath .\README.txt, .\History.txt -Destination $payload -Force
+ISCC.exe .\IdleCare.Installer\IdleCareSetup.iss
+~~~
+
+ISCC.exe komutu bulunamazsa Inno Setup derleyicisinin tam yolunu kullanın.
+
+## Windows 10 ve 11 x64 uyumluluğu
+
+Derleme için .NET 10 SDK gerekir. Tek dosyalı x64 dağıtımına çalışma ortamı dahildir. WinGet veya Store aracı her Windows sürümünde kurulu olmayabilir. Bir aracın eksik olması diğer kaynakları engellemez.
+
+Her iki Windows sürümünde de proje klasöründen aşağıdaki kontroller çalıştırılabilir. Komut test verilerini kullanır. Bakım, uygulama güncellemesi veya disk temizliği başlatmaz.
+
+```powershell
+dotnet run -c Release --project ..\IdleCare.CompatibilityTests\IdleCare.CompatibilityTests.csproj
 ```
 
 ## Kaynak dosyaların düzeni
@@ -35,26 +59,26 @@ Diğer servisler, izleme ve bakım işlerini arayüzden bağımsız tutar. Aray�
 
 ## Arayüz ve ayarlar
 
-- Ayarlar, Windows'un Masaüstü konumundaki `temizle geçmişi\ayarlar.json` dosyasında saklanır; Masaüstü OneDrive'a veya başka bir klasöre taşındıysa Windows'un belirlediği konum kullanılır. Son bakım zamanları `%LOCALAPPDATA%\IdleCare` altındaki küçük durum dosyalarında tutulur.
+- Ayarlar `%LOCALAPPDATA%\IdleCare\settings.json` konumunda saklanır. Önceki `%USERPROFILE%\Desktop\temizle geçmişi` verileri ilk açılışta buraya taşınır; masaüstü klasörü boş kalırsa kaldırılır.
+- Temizlik geçmişi ve günlükler `%LOCALAPPDATA%\IdleCare\temizle geçmişi` altında yerel tutulur ve uygulamanın Temizlik Geçmişi sekmesinden görüntülenebilir. En fazla 500 bakım kaydı saklanır.
 - Ayarlar JSON biçimi bozuksa dosya `.corrupt-...bak` adıyla korunur ve kullanıcı bilgilendirilir; dosya okunamıyorsa üzerine yazma engellenir.
-- Dil seçenekleri Türkçe, İngiliz İngilizcesi, Amerikan İngilizcesi ve Rusçadır.
+- Dil seçenekleri Türkçe, tek İngilizce ve Rusçadır.
 - Düşük pil koruması otomatik bakımı ayarlanabilir pil düzeyine kadar erteler. Tam bakım elle başlatılırsa pil uyarısı gösterilir.
-- İzleme paneli eski siyah konsol görünümüne döndürüldü; bakım kontrolleri, tamir araçları, kısayol ve rapor düğmeleri panelin altında korunur.
+- İzleme sekmesi bakım kontrollerini, ilerleme bilgisini ve rapor düğmesini içerir. Bakım kısayolu Genel sekmesinden oluşturulur. Bellek testi, sistem onarımı ve Defender taraması Tanılama ve Onarım sekmesinden açılır.
 - İzleme çubukları konsol yazı tipiyle uyumlu ASCII karakterleri kullanır; satır yüksekliği taşmayı önleyecek şekilde sabitlenmiştir.
 - Pencere ve Windows `.exe` dosyası yalnızca bilgisayar çiziminden oluşan IdleCare simgesini kullanır.
-- Bakım sürerken İzleme sekmesindeki ETA iki saniyede bir yeniden hesaplanır. Sekme görünmüyorken pencere yenilemesi durur; arka plan izleyicisi bakım eşiği uzakken dakikada bir, eşik yaklaşınca 15 saniyede bir örnek alır.
+- Bakım sürerken İzleme sekmesindeki ETA 2 saniyede bir yeniden hesaplanır. Sekme kapalıyken pencere yenilemesi durur; arka plan izleyicisi bakım eşiği uzakken dakikada bir, eşik yaklaşınca 15 saniyede bir örnek alır.
 - Bakım ve uygulama güncelleme tamamlanma bildirimleri bilinen oyunlardan biri öndeyse veya bir uygulama tam ekranı kaplıyorsa ertelenir; oyun/uygulama kapandıktan sonra gösterilir.
-- Tamir aracı DISM sağlık kontrolü ve onarımı, SFC sistem dosyası taraması, C: çevrimiçi disk denetimi, eski bileşen temizliği ve DNS önbelleği yenilemesini sıralı çalıştırır. Pencere kapanmadan dil değişikliği uygulanır; bir hata olursa dil seçimi geri alınır.
+- Tamir aracı DISM sağlık kontrolü ve onarımı, SFC sistem dosyası taraması, Windows’un kurulu olduğu sürücüde çevrimiçi disk denetimi, eski bileşen temizliği ve DNS önbelleği yenilemesini sıralı çalıştırır. Pencere kapanmadan dil değişikliği uygulanır; bir hata olursa dil seçimi geri alınır.
 - Otomatik izleme Windows oturum açılışında yönetici yetkili bir görev olarak çalışır. Görevi eklerken Windows UAC onayı gerekir; tek dosyalı uygulama `Program Files\IdleCare` altına kopyalanır ve görev bu kopyadan başlar. El ile bakım yönetici izni gerektirirse UAC onayı alınır ve bakım görünmeyen yardımcı işlemde sürerken IdleCare ana penceresi açık kalır; ilerleme ve iptal ana pencereden izlenir.
-- İzleme günlüğü, Windows'un Masaüstü konumundaki `temizle geçmişi\\idlecare.log` dosyasına eklenir. İzleme durumu sinyalleri `%LOCALAPPDATA%\\IdleCare` ve `%PROGRAMDATA%\\IdleCare` altındaki kullanıcı ve ortak durum klasörlerine yazılır. Arka plan izleyicisi CPU, bellek ve ağ kullanımını ölçer; GPU ölçümü yapmaz.
+- İzleme durumu ve günlükler diğer IdleCare parçalarıyla ortak durum klasörüne yazılır. Arka plan izleyicisi CPU, bellek ve ağ kullanımını ölçer; GPU ölçümü yapmaz.
 
-Mevcut sürüm, kurulu arka plan görevinin exe dosyasını uygulama güncellendiğinde kendi kendine değiştirmez. Görevin güvenli kopyasını değiştiren otomatik akış bu sürümde yoktur.
-
+Kurulu uygulamayı güncellemek için yeni sürümün kurulum dosyasını bakım tamamlandıktan sonra çalıştırın.
 ## Bakım kapsamı
 
 Temizlik seçenekleri geçici dosyaları, tarayıcı önbelleklerini/geçmişini/oturum kurtarma verilerini, küçük resim ve shader önbelleklerini, uygulama günlüklerini, eski Windows bakım günlüklerini, Son Kullanılanlar listesini ve panoyu kapsar. DNS, Store ve Teslim İyileştirme önbellekleri ayrı ayarlardan yönetilir. Eski İndirilenler öğeleri ayara göre Geri Dönüşüm Kutusu'na taşınır veya kalıcı silinir; kutudaki belirlenen yaştan eski öğeler temizlenebilir.
 
-Windows Update ve sürücüler Windows Update Agent üzerinden denetlenir; uygulama güncellemeleri WinGet kullanır. Güncelleme başlamadan önce seçili paket ve sürümler önizlenebilir. İşlem sonrasında her uygulamanın sonucu gösterilir, başarısızlar tekrar denenebilir ve son 300 sonuç geçmişte saklanır. Tanınan geçici ağ/kaynak ve Windows Installer meşgul hatalarında WinGet en fazla iki ek deneme yapar; zaman aşımı ve kullanıcı müdahalesi gereken hatalar tekrarlanmaz. Hata sonuçları yönetici izni, uygulama kilidi, yeniden başlatma, kaynak onayı ve imza denetimi gibi olası nedenleri ve çözüm adımlarını gösterir. Sistem sürücüsünde 10 GB'dan az alan varsa uyarı gösterilir; bu uyarı güncellemeyi engellemez. Uygulama ekranında paket kimliği, kurulu/yeni sürüm, güncelleme seçimi, arama ve açık uygulama durumu yer alır. Dışlama listesi, Microsoft/Store seçeneği, bilinmeyen sürümler, zaman aşımı, korunan uygulamalar, kapanan uygulamayı yeniden açma ve zorla kapatma ayarları uygulanır. Zorla kapatma yalnızca IdleCare'in paket kimliğine bağlı bilinen süreç eşleşmelerinde kullanılır.
+Windows Update ve sürücüler Windows Update Agent üzerinden denetlenir; uygulama güncellemeleri WinGet, Microsoft Store ve kuruluysa Epic Games Launcher Preview kaynaklarını ayrı ayrı denetler. Güncelleme başlamadan önce seçili paket ve sürümler önizlenebilir. İşlem sonrasında her uygulamanın sonucu gösterilir, başarısızlar tekrar denenebilir ve son 300 sonuç geçmişte saklanır. Tanınan geçici ağ/kaynak ve Windows Installer meşgul hatalarında WinGet en fazla iki ek deneme yapar; zaman aşımı ve kullanıcı müdahalesi gereken hatalar tekrarlanmaz. Hata sonuçları yönetici izni, uygulama kilidi, yeniden başlatma, kaynak onayı ve imza denetimi gibi olası nedenleri ve çözüm adımlarını gösterir. Sistem sürücüsünde 10 GB'dan az alan varsa uyarı gösterilir; bu uyarı güncellemeyi engellemez. Güncelleme önizlemesinde paket kimliği, kurulu sürüm ve hedef sürüm gösterilir. Dışlama listesi, Microsoft/Store seçeneği, bilinmeyen sürümler, zaman aşımı, korunan uygulamalar, kapanan uygulamayı yeniden açma ve zorla kapatma ayarları uygulanır. Zorla kapatma yalnızca IdleCare'in paket kimliğine bağlı bilinen süreç eşleşmelerinde kullanılır.
 
 Diğer adımlar sistem olay günlüğünü tarar, Windows Defender tanımlarını günceller ve isteğe göre hızlı tarama başlatır, kullanılmayan uygulamalar için kullanıcı onayı ister, haftalık DISM bileşen bakımı yapar, Windows Oyun Modu ayarını uygular ve güncelleme yeniden başlatma isterse iptal edilebilir sayaç başlatır. Otomatik bakım boşta kalma, CPU, ağ trafiği, pil eşiği ve iki bakım arasındaki süre koşullarını izler.
 
@@ -65,3 +89,16 @@ Sistem geri yükleme noktası her tam bakımın ilk adımıdır. Geri yükleme o
 `ResetBase` eski Windows güncellemelerinin kaldırılmasını engeller. El ile bakımda bu işlem ayrıca onaylanır; haftalık ağır bakım etkinse ayara göre otomatik çalışabilir. Uygulama güncellemelerinde açık uygulama kapatma ve `ZorlaKapat` da kaydedilmemiş çalışmayı kaybettirebilir.
 
 `OlculuAgKontrolu` Windows bağlantı maliyeti, dolaşım ve arka plan veri kısıtlamasını denetler; `EkOlculuAglar` listedeki etkin profil adlarını ayrıca engeller. Windows bu bilgiyi okuyamazsa indirme adımları veri koruması için durdurulur.
+
+## Bakım tercihleri
+
+- Temizlik sekmesindeki geçici dosya seçeneği, çökme raporlarını da yönetir. Eski Windows günlükleri bağımsız olarak ayarlanır. Dosya yaşını hesaplarken oluşturulma ve son değişiklik tarihlerinden daha yeni olan kullanılır.
+- Uygulamalar sekmesindeki Gelişmiş seçenekler bölümünde güncellenmeyecek paketlerin kimlikleri noktalı virgülle ayrılır. Güncelleme sırasında kapatılmayacak uygulamalar için ikinci bir liste vardır.
+- Temizlik geçmişinde uygulama güncellemelerinin özeti yer alır. Her paket ve kaynak için son deneme sayılır. Windows'un yeniden başlatılmasını bekleyen paketler başarı oranına eklenmez.
+
+## Tanılama ve önizleme
+
+- Elle başlatılan tam bakım öncesinde temizlik adayları, tahmini boyutlar ve geri döndürülemez işlemler gösterilir. Tahminler kullanımda olan veya erişilemeyen dosyalar nedeniyle değişebilir; güncelleme indirmeleri ve geri yükleme noktası alanı önceden hesaplanamaz.
+- Tanılama ve Onarım sekmesi sürücü sağlığı ve pil kapasitesi ölçümlerini gösterir.
+- Uygulamalar sekmesindeki başlangıç yöneticisi kullanıcıya ait Run/RunOnce ve Başlangıç klasörü girdilerini açıp kapatabilir. Tüm kullanıcılar için kayıtlı başlangıç öğeleri salt okunur gösterilir; Windows Başlangıç Ayarları bağlantısı işletim sisteminin etki ölçümünü açar.
+- Uygulama güncelleme önizlemesinde seçili paket için WinGet yayıncı, kaynak ve kurulum özeti istenebilir. DNS, HTTPS/proxy ve WinGet kaynaklarına erişim testi ayrıca elle başlatılır; bunlar hiçbir güncelleme kurmaz.

@@ -6,8 +6,12 @@ using System.Text.Json;
 namespace IdleCare.Desktop;
 
 public sealed record MonitorSegment(string Text, string Tone = "Gray", bool Bold = false);
+internal enum MonitorGroup { Status, Schedule, Banner, Notes, Details, Events }
+
 public sealed record MonitorLine(IReadOnlyList<MonitorSegment> Segments, bool IsBlank = false)
 {
+    internal MonitorGroup Group { get; init; }
+    internal double? IdleProgress { get; init; }
     public static MonitorLine Text(string text, string tone = "Gray", bool bold = false) => new([new MonitorSegment(text, tone, bold)]);
     public static MonitorLine Pair(string label, string value, string valueTone = "White") => new([new MonitorSegment(label, "Gray"), new MonitorSegment(value, valueTone)]);
     public static MonitorLine Blank() => new([], true);
@@ -16,8 +20,10 @@ public sealed record MonitorLine(IReadOnlyList<MonitorSegment> Segments, bool Is
 public static class MonitorStatusReader
 {
     private sealed record Step(string Name, string Short, int ExpectedSeconds);
-    private sealed record State(DateTime LastRun, DateTime LastHeavy, List<string> Done, List<string> Summary, Dictionary<string, double> StepDurations);
-    private sealed record Status(string? Phase, string? Step, string? StepName, string? Info, double IdleMin, int NeedMin, DateTime? StepStarted, DateTime? Updated, int Pid, bool Manual, DateTime? Until, string? RestartPhase);
+    private sealed record State(DateTime LastRun, DateTime LastHeavy, List<string> Done, List<string> Summary, Dictionary<string, double> StepDurations,
+        string? Outcome = null, string? Cleanup = null);
+    private sealed record Status(string? Phase, string? Step, string? StepName, string? Info, double IdleMin, int NeedMin, DateTime? StepStarted, DateTime? Updated, int Pid, bool Manual, DateTime? Until, string? RestartPhase,
+        AppBatchProgress? Apps = null, WindowsUpdateProgress? WindowsUpdate = null, bool AppsOnly = false);
     private static readonly object CacheLock = new();
     private static DateTimeOffset _scheduledTaskStateCachedAt = DateTimeOffset.MinValue;
     private static int? _scheduledTaskStateCache;
@@ -32,7 +38,7 @@ public static class MonitorStatusReader
         new("Indirilenler", "İndirilenler temizliği", 3), new("Onbellek", "Önbellekler (DNS/Store)", 10),
         new("Disk", "Disk ve sistem sağlığı", 5), new("Olaylar", "Olay günlüğü taraması", 3),
         new("WinUpdate", "Windows güncellemeleri", 45), new("Suruculer", "Sürücü güncellemeleri", 30),
-        new("Uygulamalar", "Uygulamalar (winget)", 70), new("Kullanilmayanlar", "Kullanılmayan uygulamalar", 6),
+        new("Uygulamalar", "Uygulama güncellemeleri", 70), new("Kullanilmayanlar", "Kullanılmayan uygulamalar", 6),
         new("DefenderGuncelle", "Defender tanımları", 12), new("DefenderTarama", "Defender hızlı tarama", 85),
         new("AgirIsler", "Bileşen temizliği (DISM)", 150)
     ];
@@ -48,12 +54,13 @@ public static class MonitorStatusReader
         var now = DateTime.Now;
         var state = ReadState();
         if (settings.LastMaintenanceAt is { } lastMaintenance && lastMaintenance.LocalDateTime > state.LastRun)
-            state = state with { LastRun = lastMaintenance.LocalDateTime, Done = [], Summary = [] };
+            state = state with { LastRun = lastMaintenance.LocalDateTime, Done = [], Summary = [], Outcome = null, Cleanup = null };
         var background = ReadStatus("durum.json");
         var manual = ReadStatus("durum-elle.json");
         var restart = ReadStatus("restart.json");
         var task = GetCachedScheduledTaskState();
         var active = IsLiveMaintenance(manual) ? manual : IsLiveMaintenance(background) ? background : null;
+        applicationUpdateOnly |= active?.AppsOnly == true;
         var done = applicationUpdateOnly ? new List<string>() : state.Done;
         if (localMaintenanceRunning && active is null)
         {
@@ -61,22 +68,20 @@ public static class MonitorStatusReader
                 localStepStartedAt ?? now, now, Environment.ProcessId, true, null, null);
         }
 
-        var lastHeavy = settings.LastHeavyMaintenanceAt?.LocalDateTime ?? state.LastHeavy;
-        var manualHeavy = !applicationUpdateOnly && (localMaintenanceRunning || (manual is { Manual: true } && IsLiveMaintenance(manual)))
-            && settings.EskiBilesenleriTemizle && settings.ResetBase;
-        var heavyDue = manualHeavy || (settings.HaftalikAgirIsler && (lastHeavy == DateTime.MinValue || (now - lastHeavy).TotalDays >= 7 || done.Contains("AgirIsler")));
+        var lastHeavy = settings.LastHeavyMaintenanceAt ?? (state.LastHeavy == DateTime.MinValue
+            ? (DateTimeOffset?)null : new DateTimeOffset(state.LastHeavy));
+        var manualRun = !applicationUpdateOnly && (localMaintenanceRunning || (manual is { Manual: true } && IsLiveMaintenance(manual)));
+        var heavyDue = done.Contains("AgirIsler") || MaintenancePlan.HeavyDue(settings, manualRun, new DateTimeOffset(now), lastHeavy);
         var steps = applicationUpdateOnly
             ? Steps.Where(step => step.Name == "Uygulamalar").ToArray()
-            : Steps.Where(step => step.Name != "AgirIsler" || heavyDue).ToArray();
-        var restartActive = restart is { Pid: > 0 } && IsProcessRunning(restart.Pid);
+            : Steps.Where(step => MaintenancePlan.Includes(step.Name, settings, heavyDue)).ToArray();
+        done = steps.Where(step => done.Contains(step.Name)).Select(step => step.Name).ToList();
+        var restartActive = IsLiveRestart(restart);
         var completionStatus = manual?.Phase == "Tamamlandi" ? manual : background?.Phase == "Tamamlandi" ? background : null;
         var recentCompletion = (completionStatus?.Updated is { } completedAt && (now - completedAt).TotalSeconds is >= 0 and <= 30)
             || (!applicationUpdateOnly && state.LastRun > DateTime.MinValue && (now - state.LastRun).TotalSeconds is >= 0 and <= 30);
-        var lines = new List<MonitorLine>
-        {
-            new([new MonitorSegment("IdleCare  ", "Cyan", true), new MonitorSegment("• Bilgisayar Bakım & Güncelleme Sistemi", "White", true), new MonitorSegment($"   {now:HH:mm:ss}", "DarkGray")]),
-            MonitorLine.Text(new string('─', 64), "DarkGray")
-        };
+        var lines = new List<MonitorLine>();
+        var outcome = state.Outcome ?? LegacyOutcome(state);
 
         if (task is null)
             lines.Add(MonitorLine.Pair("Arka plan    : ", "KURULU DEĞİL  (otomatik izleme görevi bulunamadı)", "Red"));
@@ -89,38 +94,52 @@ public static class MonitorStatusReader
         {
             var kind = active.Manual ? "elle başlatıldı" : "otomatik başlatıldı";
             lines.Add(MonitorLine.Pair("Durum        : ", $"▶ BAKIM ÇALIŞIYOR ({kind})", "Green"));
-            var remaining = GetEstimatedRemainingSeconds(active, steps, done, state.StepDurations, now);
-            var percent = GetEstimatedProgress(active, steps, done, state.StepDurations, now);
-            var stepOverdue = IsCurrentStepOverdue(active, steps, done, state.StepDurations, now);
-            lines.Add(new MonitorLine([new("İlerleme     : ", "Gray"), new('[' + GetBar(percent / 100d, 24) + ']', "Cyan"), new($" %{percent}  ({done.Count}/{steps.Length} adım)", "White")]));
-            var etaSegments = new List<MonitorSegment> { new("Kalan Süre   : ", "Gray") };
-            if (stepOverdue)
+            var estimate = EstimateRemaining(active, steps, done, state.StepDurations, now);
+            if (active.Apps is { } apps)
             {
-                etaSegments.Add(new("Aktif adımın bitişi ölçülüyor", "Yellow"));
-                if (remaining > 0)
+                lines.Add(new MonitorLine([
+                    new("İşlenen", "Gray"), new(" " + AppBatchProgress.Ratio(apps.Processed, apps.Total, settings.Language), "Cyan", true),
+                    new("   ·   ", "DarkGray"), new("Güncellenen", "Gray"),
+                    new(" " + AppBatchProgress.Ratio(apps.Updated, apps.Total, settings.Language), "Green", true)
+                ]));
+            }
+            if ((active.StepName == "Uygulamalar" || active.Info?.StartsWith("Windows Update · ") == true) && !string.IsNullOrWhiteSpace(active.Info))
+                lines.Add(MonitorLine.Pair(active.StepName == "Uygulamalar" ? "Uygulamalar  : " : "Windows Update: ", active.Info, "Cyan"));
+            if (!applicationUpdateOnly)
+                lines.Add(new MonitorLine([new("Tahmini ilerleme: ", "Gray"), new('[' + GetBar(estimate.Percent / 100d, 24) + ']', "Cyan"), new($" %{estimate.Percent}  ({done.Count}/{steps.Length} adım)", "White")]));
+            var etaSegments = new List<MonitorSegment> { new("Kalan Süre   : ", "Gray") };
+            var duration = FormatSpan(TimeSpan.FromSeconds(estimate.Seconds), settings.Language);
+            if (estimate.WaitingForCurrent)
+            {
+                etaSegments.Add(new(active.Apps is null ? "İşlem sürüyor" : "Paket işlemi sürüyor", "Yellow"));
+                if (estimate.Seconds > 0)
                 {
-                    etaSegments.Add(new("; sonraki adımlar yaklaşık ", "Yellow"));
-                    etaSegments.Add(new(FormatSpan(TimeSpan.FromSeconds(remaining), settings.Language), "Yellow"));
+                    etaSegments.Add(new(" · ardından yaklaşık ", "Gray"));
+                    etaSegments.Add(new(duration, "Yellow"));
                 }
-                etaSegments.Add(new(".", "Yellow"));
             }
             else
-                etaSegments.Add(new($"~{FormatSpan(TimeSpan.FromSeconds(remaining), settings.Language)}   (Tahmini bitiş: {now.AddSeconds(remaining):dd.MM HH:mm})", "Yellow"));
+            {
+                etaSegments.Add(new("~" + duration, "Yellow"));
+                etaSegments.Add(new($"   (Tahmini bitiş: {now.AddSeconds(estimate.Seconds):dd.MM HH:mm})", "Gray"));
+            }
             lines.Add(new MonitorLine(etaSegments));
             if (!string.IsNullOrWhiteSpace(active.Step)) lines.Add(MonitorLine.Pair("Aktif Adım   : ", active.Step, "White"));
         }
         else
         {
-            if (recentCompletion)
+            if (recentCompletion && completionStatus is { AppsOnly: true, Updated: { } completed } && (now - completed).TotalSeconds is >= 0 and <= 30)
             {
-                lines.Add(MonitorLine.Pair("Durum        : ", "✓ Bakım tamamlandı", "Green"));
-                lines.Add(MonitorLine.Pair("Kalan Süre   : ", "~0 sn (Bakım tamamlandı)", "Green"));
+                lines.Add(MonitorLine.Pair("Durum        : ", "Uygulama güncelleme adımı tamamlandı.", "Green"));
+                if (!string.IsNullOrWhiteSpace(completionStatus.Info)) lines.Add(MonitorLine.Text(completionStatus.Info, "Cyan"));
             }
             else
             {
-                lines.Add(MonitorLine.Pair("Durum        : ", "○ Bekliyor", "Yellow"));
-                lines.Add(MonitorLine.Pair("             : ", string.IsNullOrWhiteSpace(background?.Info) ? "bilgi bekleniyor" : background.Info, "DarkGray"));
-                if (background is { NeedMin: > 0, IdleMin: >= 0 })
+                var info = background?.Info;
+                if (task == 4 && !string.IsNullOrWhiteSpace(info) && info != AutomaticMaintenancePause.WaitingMessage
+                    && !info.StartsWith("Bakım aralığı bekleniyor", StringComparison.Ordinal))
+                    lines.Add(MonitorLine.Pair("Durum        : ", info, "Gray"));
+                if (task == 4 && background is { NeedMin: > 0, IdleMin: >= 0 })
                 {
                     var idle = background.IdleMin;
                     if (background.Updated is { } updated)
@@ -129,7 +148,8 @@ public static class MonitorStatusReader
                         if (ageSeconds is >= 0 and < 65) idle += ageSeconds / 60d;
                     }
                     idle = Math.Min(idle, background.NeedMin);
-                    lines.Add(new([new("Hareketsiz   : ", "Gray"), new('[' + GetBar(idle / background.NeedMin, 24) + ']', "Cyan"), new($" {idle:N1} / {background.NeedMin} dk", "Gray")]));
+                    lines.Add(MonitorLine.Pair("Hareketsiz   : ", $"{idle:N1} / {background.NeedMin} dk", "Gray")
+                        with { IdleProgress = idle / background.NeedMin });
                 }
             }
         }
@@ -148,12 +168,17 @@ public static class MonitorStatusReader
         {
             var next = state.LastRun.AddHours(settings.BakimAraligiSaat);
             lines.Add(MonitorLine.Pair("Son bakım    : ", $"{state.LastRun:dd.MM.yyyy HH:mm}   ({FormatSpan(now - state.LastRun, settings.Language)} önce)", "White"));
-            lines.Add(MonitorLine.Pair("Sonraki      : ", next > now ? $"en erken {next:dd.MM.yyyy HH:mm}   ({FormatSpan(next - now, settings.Language)} sonra)" : "zamanı geldi, bilgisayar boşta kalınca başlar", next > now ? "White" : "Yellow"));
+            if (active is null || applicationUpdateOnly)
+                lines.Add(MonitorLine.Pair("Sonraki      : ", next > now ? $"en erken {next:dd.MM.yyyy HH:mm}   ({FormatSpan(next - now, settings.Language)} sonra)" : "zamanı geldi, bilgisayar boşta kalınca başlar", next > now ? "White" : "Yellow"));
         }
         else lines.Add(MonitorLine.Pair("Son bakım    : ", "henüz tamamlanmadı", "Yellow"));
 
-        var inCycle = active is not null || done.Count > 0;
-        if (inCycle)
+        if (active is null)
+        {
+            for (int index = 0; index < lines.Count; index++)
+                lines[index] = lines[index] with { Group = MonitorGroup.Schedule };
+        }
+        else
         {
             lines.Add(MonitorLine.Blank());
             lines.Add(MonitorLine.Text("Adımlar", "Cyan", true));
@@ -165,17 +190,11 @@ public static class MonitorStatusReader
             }
         }
 
-        var summaries = GetSummaryItems(state.Summary);
-        if (summaries.Count > 0)
-        {
-            lines.Add(MonitorLine.Blank());
-            lines.Add(MonitorLine.Text(inCycle ? "Bu bakımın sonuçları" : "Son bakımın sonuçları", "Cyan", true));
-            lines.AddRange(summaries.Select(item => new MonitorLine([new(item.Warn ? "  ! " : "  ✓ ", item.Warn ? "Yellow" : "Green", true), new(item.Text, item.Warn ? "Yellow" : "Gray")])));
-        }
+        if (!applicationUpdateOnly || active is null)
+            AddResults(lines, state, outcome, active is not null, recentCompletion);
 
-        lines.Add(MonitorLine.Blank());
-        lines.Add(MonitorLine.Text("Son olaylar", "Cyan", true));
-        foreach (var entry in ReadRecentEvents()) lines.Add(MonitorLine.Text("  " + entry, "DarkGray"));
+        foreach (var entry in ReadRecentEvents())
+            lines.Add(MonitorLine.Text(entry, "Gray") with { Group = MonitorGroup.Events });
         return lines;
     }
 
@@ -205,45 +224,66 @@ public static class MonitorStatusReader
         return $"{(int)span.TotalSeconds} sn";
     }
 
-    private static int GetEstimatedRemainingSeconds(Status active, IReadOnlyList<Step> steps, IReadOnlyCollection<string> done, IReadOnlyDictionary<string, double> durations, DateTime now)
+    private sealed record Estimate(int Seconds, int Percent, bool WaitingForCurrent);
+
+    private static Estimate EstimateRemaining(Status active, IReadOnlyList<Step> steps, IReadOnlyCollection<string> done,
+        IReadOnlyDictionary<string, double> durations, DateTime now)
     {
         var total = 0d;
+        var completed = 0d;
+        var remaining = 0d;
+        var waiting = false;
         foreach (var step in steps)
         {
-            if (done.Contains(step.Name)) continue;
             var expected = GetExpectedSeconds(step, durations);
-            if (step.Name == active.StepName && active.StepStarted is { } started)
-            {
-                var elapsed = Math.Max(0, (now - started).TotalSeconds);
-                expected = Math.Max(0, expected - elapsed);
-            }
             total += expected;
-        }
-        return Math.Clamp((int)Math.Ceiling(total), 0, 24 * 60 * 60);
-    }
+            if (done.Contains(step.Name))
+            {
+                completed += expected;
+                continue;
+            }
+            if (step.Name != active.StepName)
+            {
+                remaining += expected;
+                continue;
+            }
 
-    private static bool IsCurrentStepOverdue(Status active, IReadOnlyList<Step> steps, IReadOnlyCollection<string> done, IReadOnlyDictionary<string, double> durations, DateTime now)
-    {
-        var current = steps.FirstOrDefault(step => step.Name == active.StepName);
-        if (current is null || done.Contains(current.Name)) return true;
-        if (active.StepStarted is not { } started) return false;
-        return Math.Max(0, (now - started).TotalSeconds) >= GetExpectedSeconds(current, durations);
-    }
-
-    private static int GetEstimatedProgress(Status active, IReadOnlyList<Step> steps, IReadOnlyCollection<string> done, IReadOnlyDictionary<string, double> durations, DateTime now)
-    {
-        var total = steps.Sum(step => GetExpectedSeconds(step, durations));
-        if (total <= 0) return 0;
-        var completed = steps.Where(step => done.Contains(step.Name)).Sum(step => GetExpectedSeconds(step, durations));
-        var current = steps.FirstOrDefault(step => step.Name == active.StepName);
-        if (current is not null && active.StepStarted is { } started && !done.Contains(current.Name))
-        {
-            var expected = GetExpectedSeconds(current, durations);
-            var elapsed = Math.Max(0, (now - started).TotalSeconds);
-            var fraction = Math.Clamp(elapsed / expected, 0.02, 0.95);
+            var elapsed = Math.Max(0, (now - (active.StepStarted ?? now)).TotalSeconds);
+            var budget = expected;
+            var fraction = Math.Min(0.95, elapsed / expected);
+            if (step.Name == "Uygulamalar")
+            {
+                // Time estimates may change with the queue. Only finished packages move the counter.
+                if (active.Apps is { } apps)
+                {
+                    remaining += apps.QueuedSeconds;
+                    elapsed = apps.Started is { } start ? Math.Max(0, (now - start.LocalDateTime).TotalSeconds) : 0;
+                    budget = apps.CurrentSeconds;
+                    fraction = (double)apps.Processed / apps.Total;
+                }
+                else fraction = 0;
+            }
+            else if (step.Name is "WinUpdate" or "Suruculer")
+            {
+                fraction = 0;
+                if (active.WindowsUpdate is { } phase)
+                {
+                    // Scaling the two phases independently keeps installation from resetting the bar.
+                    var share = phase.Percent / 100d;
+                    fraction = ((phase.Installing ? 1 : 0) + share) / 2;
+                    if (!phase.Installing) remaining += expected / 2;
+                    elapsed = Math.Max(0, (now - phase.Started.LocalDateTime).TotalSeconds);
+                    var predicted = phase.ProjectedSeconds ?? expected / 2;
+                    var atSample = Math.Max(0, ((active.Updated ?? now) - phase.Started.LocalDateTime).TotalSeconds);
+                    budget = atSample + predicted * (1 - share);
+                }
+            }
             completed += expected * fraction;
+            if (elapsed < budget) remaining += budget - elapsed;
+            else if (fraction < 1 && (budget > 0 || active.Apps is null)) waiting = true;
         }
-        return Math.Clamp((int)Math.Round(100d * completed / total), 0, 99);
+        var percent = total > 0 ? Math.Clamp((int)Math.Floor(100 * completed / total), 0, 99) : 0;
+        return new((int)Math.Ceiling(Math.Clamp(remaining, 0, 86400)), percent, waiting || remaining <= 0);
     }
 
     private static double GetExpectedSeconds(Step step, IReadOnlyDictionary<string, double> durations)
@@ -255,29 +295,45 @@ public static class MonitorStatusReader
     {
         var root = ReadJson("state.json");
         if (root is null) return new(DateTime.MinValue, DateTime.MinValue, [], [], new(StringComparer.Ordinal));
-        var done = GetArray(root.Value, "Done").Select(item => item.GetString() ?? "").Where(item => item.Length > 0).ToList();
-        var summary = GetArray(root.Value, "Summary").Select(item => item.GetString() ?? "").Where(item => item.Length > 0).ToList();
+        var done = GetArray(root.Value, "Done").Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!).Where(item => item.Length > 0).ToList();
+        var summary = GetArray(root.Value, "Summary").Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!).Where(item => item.Length > 0).ToList();
         var durations = new Dictionary<string, double>(StringComparer.Ordinal);
         if (root.Value.TryGetProperty("StepDurations", out var durationObject) && durationObject.ValueKind == JsonValueKind.Object)
-            foreach (var property in durationObject.EnumerateObject()) if (property.Value.TryGetDouble(out var value)) durations[property.Name] = value;
-        return new(ReadDate(root.Value, "LastRun") ?? DateTime.MinValue, ReadDate(root.Value, "LastHeavy") ?? DateTime.MinValue, done, summary, durations);
+            foreach (var property in durationObject.EnumerateObject()) if (property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetDouble(out var value) && value is >= 3 and <= 86400) durations[property.Name] = value;
+        return new(ReadDate(root.Value, "LastRun") ?? DateTime.MinValue, ReadDate(root.Value, "LastHeavy") ?? DateTime.MinValue, done, summary, durations, GetString(root.Value, "Outcome"), GetString(root.Value, "Cleanup"));
     }
 
     private static Status? ReadStatus(string name)
     {
         var root = ReadJson(name);
         if (root is null) return null;
+        var apps = ReadProgress<AppBatchProgress>(root.Value, "Apps");
+        var windows = ReadProgress<WindowsUpdateProgress>(root.Value, "WindowsUpdate");
         return new(
             GetString(root.Value, "Phase"), GetString(root.Value, "Step"), GetString(root.Value, "StepName"), GetString(root.Value, "Info"),
             GetDouble(root.Value, "IdleMin", -1), GetInt(root.Value, "NeedMin"), ReadDate(root.Value, "StepStarted"), ReadDate(root.Value, "Updated"),
-            GetInt(root.Value, "Pid"), GetBool(root.Value, "Manual"), ReadDate(root.Value, "Until"), GetString(root.Value, "Phase"));
+            GetInt(root.Value, "Pid"), GetBool(root.Value, "Manual"), ReadDate(root.Value, "Until"), GetString(root.Value, "Phase"),
+            apps is { IsValid: true } ? apps : null,
+            windows is { Percent: >= 0 and <= 100, ProjectedSeconds: null or (>= 0 and <= 86400) } ? windows : null,
+            GetBool(root.Value, "AppsOnly"));
+    }
+
+    private static T? ReadProgress<T>(JsonElement root, string name) where T : class
+    {
+        if (!root.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Object) return null;
+        try { return value.Deserialize<T>(); }
+        catch (JsonException) { return null; }
     }
 
     private static JsonElement? ReadJson(string name)
     {
         foreach (var path in IdleCarePaths.FindStateFiles(name))
         {
-            try { using var document = JsonDocument.Parse(File.ReadAllText(path)); return document.RootElement.Clone(); }
+            try
+            {
+                using var document = JsonDocument.Parse(File.ReadAllText(path));
+                if (document.RootElement.ValueKind == JsonValueKind.Object) return document.RootElement.Clone();
+            }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             catch (JsonException) { }
@@ -285,8 +341,25 @@ public static class MonitorStatusReader
         return null;
     }
 
-    private static bool IsLiveMaintenance(Status? status) => status is { Phase: "Bakim", Pid: > 0 } && IsProcessRunning(status.Pid);
-    private static bool IsProcessRunning(int pid) { try { using var process = Process.GetProcessById(pid); return !process.HasExited; } catch (ArgumentException) { return false; } catch (InvalidOperationException) { return false; } }
+    private static bool IsLiveMaintenance(Status? status) => status is { Phase: "Bakim" } && HasLiveOwner(status);
+
+    private static bool IsLiveRestart(Status? status) =>
+        status is { RestartPhase: "RestartWaiting" or "RestartCountdown" } && HasLiveOwner(status);
+
+    private static bool HasLiveOwner(Status status)
+    {
+        if (status.Pid <= 0) return false;
+        try
+        {
+            using var process = Process.GetProcessById(status.Pid);
+            // A PID can be assigned to another process after the original worker exits.
+            if (status.Updated is { } written) return process.StartTime.ToUniversalTime() <= written.ToUniversalTime();
+            return process.ProcessName.Equals("IdleCare", StringComparison.OrdinalIgnoreCase) && !process.HasExited;
+        }
+        catch (ArgumentException) { return false; }
+        catch (InvalidOperationException) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
 
     public static int? GetScheduledTaskState()
     {
@@ -339,17 +412,73 @@ public static class MonitorStatusReader
     public static bool IsRestartPending()
     {
         var restart = ReadStatus("restart.json");
-        return restart is { Pid: > 0 } && IsProcessRunning(restart.Pid);
+        return IsLiveRestart(restart);
     }
 
-    private static List<(string Text, bool Warn, int Order)> GetSummaryItems(IEnumerable<string> raw)
+    // Before 4.5.6 only a finished run cleared Done and wrote a full summary.
+    private static string? LegacyOutcome(State state)
     {
-        var order = new[] { "GeriYukleme", "Temp", "Indirilenler", "Onbellek", "Disk", "PilSagligi", "Sistem", "Olaylar", "WinUpdate", "Suruculer", "Uygulamalar", "Kullanilmayanlar", "Defender", "Agir", "SaglikEgilimi", "SaglikGecmisi" };
-        return raw.Select(line => line.Split('|', 3))
-            .Where(parts => parts.Length == 3)
-            .Select(parts => (parts[2], parts[1] == "W", Array.IndexOf(order, parts[0]) is var index && index >= 0 ? index : 99))
-            .OrderBy(item => item.Item3).ToList();
+        if (state.Summary.Any(s => s.StartsWith("GeriYukleme|W|", StringComparison.Ordinal)
+            && s.Contains("bakım güvenlik için durduruldu", StringComparison.Ordinal))) return "SafetyStopped";
+        if (state.Done.Count > 0) return "Running";
+        return state.LastRun > DateTime.MinValue && state.Summary.Count > 0 ? "Completed" : null;
     }
+
+    private static void AddResults(List<MonitorLine> lines, State state, string? outcome, bool active, bool recent)
+    {
+        var items = state.Summary.Select(line => line.Split('|', 3))
+            .Where(parts => parts.Length == 3 && !string.IsNullOrWhiteSpace(parts[2]))
+            .Select(parts => (Key: parts[0], Level: parts[1], Text: parts[2]))
+            .DistinctBy(item => (item.Level, item.Text)).ToList();
+
+        if (!active && outcome is not null)
+        {
+            var (title, color) = outcome switch
+            {
+                "Completed" => ("Bakım tamamlandı", "Green"),
+                "SafetyStopped" => ("Bakım güvenlik için durduruldu", "Yellow"),
+                "Cancelled" => ("Bakım iptal edildi", "Yellow"),
+                "Failed" => ("Bakım tamamlanamadı", "Red"),
+                _ => ("Bakım sonucu doğrulanamadı", "Yellow")
+            };
+            lines.Add(MonitorLine.Text(title, color, true) with { Group = MonitorGroup.Banner });
+            var cleanup = state.Cleanup ?? items.FirstOrDefault(i => i.Key == "Temp" && i.Level == "S").Text;
+            if (!string.IsNullOrWhiteSpace(cleanup))
+                lines.Add(MonitorLine.Text(cleanup, "White") with { Group = MonitorGroup.Banner });
+            if (recent && outcome == "Completed")
+                lines.Add(MonitorLine.Pair("Kalan Süre   : ", "~0 sn (Bakım tamamlandı)", "Green") with { Group = MonitorGroup.Details });
+        }
+
+        foreach (var item in items)
+        {
+            var apps = item.Key == "Uygulamalar";
+            var note = item.Level is "W" or "E";
+            var description = ResultDescription(item.Text);
+            var informational = item.Level == "W" && (item.Text == "Windows yeniden başlatma bekliyor."
+                || (item.Key == "Olaylar" && item.Text.StartsWith("Son 24 saatte", StringComparison.Ordinal)));
+            var (marker, tone) = item.Level switch
+            {
+                "E" => ("!   ", "Red"),
+                "W" when informational => ("●   ", "Cyan"),
+                "W" => ("!   ", "Yellow"),
+                "S" => ("✓   ", "Green"),
+                _ => ("•   ", "Gray")
+            };
+            var segments = new List<MonitorSegment> { new(marker, tone, true) };
+            if (apps)
+            {
+                segments.Add(new("Uygulama güncellemeleri", "White", true));
+                segments.Add(new("   ·   ", "Gray"));
+            }
+            segments.Add(new(description, "White"));
+            lines.Add(new MonitorLine(segments) { Group = note || apps || active ? MonitorGroup.Notes : MonitorGroup.Details });
+        }
+    }
+
+    internal static string ResultDescription(string message) =>
+        message == "DISM sağlık taraması başarısız veya depo onarım gerektiriyor; temizlik atlandı."
+            ? "Bileşen deposunun sağlığı doğrulanamadı. DISM temizliği atlandı."
+            : message;
 
     private static IEnumerable<string> ReadRecentEvents()
     {
@@ -358,7 +487,7 @@ public static class MonitorStatusReader
             var now = DateTimeOffset.UtcNow;
             if (now - _recentEventsCachedAt < RecentEventsCacheDuration) return _recentEventsCache;
             var path = Path.Combine(IdleCarePaths.LogDirectory, "idlecare.log");
-            try { _recentEventsCache = File.ReadLines(path).Where(line => line.Length >= 10 && char.IsDigit(line[0]) && line[2] == ':' && line[5] == ':' && line[8] == ' ').TakeLast(5).ToArray(); }
+            try { _recentEventsCache = ReadEventTail(path); }
             catch (IOException) { _recentEventsCache = []; }
             catch (UnauthorizedAccessException) { _recentEventsCache = []; }
             _recentEventsCachedAt = now;
@@ -366,10 +495,45 @@ public static class MonitorStatusReader
         }
     }
 
+    private static string[] ReadEventTail(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var end = stream.Length;
+        for (long window = 8192; ; window *= 2)
+        {
+            var start = Math.Max(0, end - window);
+            stream.Position = start;
+            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, true, 4096, leaveOpen: true);
+            if (start > 0) reader.ReadLine(); // The first line may start before this block.
+            var events = new Queue<string>(5);
+            while (reader.ReadLine() is { } line)
+            {
+                if (!IsTimestampedEvent(line)) continue;
+                if (events.Count == 5) events.Dequeue();
+                events.Enqueue(line);
+            }
+            if (start == 0 || events.Count == 5) return events.ToArray();
+        }
+    }
+
+    private static bool IsTimestampedEvent(string line)
+    {
+        var separator = line.IndexOf(' ');
+        if (separator <= 0) return false;
+        var stamp = line.AsSpan(0, separator);
+        return TimeOnly.TryParseExact(stamp, "HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ||
+            DateTimeOffset.TryParseExact(stamp, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+    }
+
     private static IEnumerable<JsonElement> GetArray(JsonElement root, string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Array ? value.EnumerateArray().ToArray() : [];
     private static string? GetString(JsonElement root, string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-    private static int GetInt(JsonElement root, string name) => root.TryGetProperty(name, out var value) && value.TryGetInt32(out var number) ? number : 0;
-    private static double GetDouble(JsonElement root, string name, double fallback = 0) => root.TryGetProperty(name, out var value) && value.TryGetDouble(out var number) ? number : fallback;
+    private static int GetInt(JsonElement root, string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : 0;
+    private static double GetDouble(JsonElement root, string name, double fallback = 0) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) ? number : fallback;
     private static bool GetBool(JsonElement root, string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
-    private static DateTime? ReadDate(JsonElement root, string name) => root.TryGetProperty(name, out var value) && DateTime.TryParse(value.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var date) ? date.ToLocalTime() : null;
+    private static DateTime? ReadDate(JsonElement root, string name)
+    {
+        if (!DateTimeOffset.TryParse(GetString(root, name), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var date)
+            || date == DateTimeOffset.MinValue) return null;
+        return date.LocalDateTime;
+    }
 }

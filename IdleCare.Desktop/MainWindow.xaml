@@ -3,89 +3,192 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="IdleCare"
         Icon="app.ico"
+        FontFamily="Segoe UI" FontSize="13"
         Width="1120"
         Height="800"
-        MinWidth="940"
-        MinHeight="640"
+        MinWidth="420"
+        MinHeight="340"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource PageBrush}">
-  <Grid>
+  <Grid UseLayoutRounding="True" SizeChanged="Shell_SizeChanged">
     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <Border Grid.Row="0" Background="#14213D" Padding="30,18" Margin="0,0,0,8">
+    <Border x:Name="BrandHeader" Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="22,10">
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <StackPanel>
-          <StackPanel Orientation="Horizontal"><Image Source="app.ico" Width="44" Height="44" Margin="0,0,12,0" Stretch="Uniform"/><StackPanel VerticalAlignment="Center"><TextBlock Text="IdleCare" FontSize="23" FontWeight="Bold" Foreground="White" /><TextBlock x:Name="HeaderSubtitleText" Text="Windows maintenance and monitoring" Margin="0,1,0,0" Foreground="#B8C8DF" FontSize="11" /></StackPanel></StackPanel>
-        </StackPanel>
+        <DockPanel VerticalAlignment="Center">
+          <Border x:Name="BrandMark" DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="10" Background="#22535C" BorderBrush="#41807E" BorderThickness="1" Margin="0,0,10,0">
+            <Viewbox Width="25" Height="25">
+              <Canvas Width="26" Height="26">
+                <Path Data="M3,4.5 L23,4.5 Q24,4.5 24,5.5 L24,18 Q24,19 23,19 L3,19 Q2,19 2,18 L2,5.5 Q2,4.5 3,4.5 M13,19 L13,22 M9,22 L17,22" Stroke="#DEF8F1" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeEndLineCap="Round"/>
+                <Path Data="M5,12 L9,12 L11,9 L14,15 L16,11 L20,11" Stroke="#77DED0" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+              </Canvas>
+            </Viewbox>
+          </Border>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="BrandName" Text="IdleCare" FontSize="25" FontWeight="SemiBold" Foreground="White" />
+            <TextBlock x:Name="HeaderSubtitleText" Text="Windows bakım ve izleme" Foreground="#C4E0DD" FontSize="12" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </DockPanel>
         <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-          <TextBlock x:Name="VersionText" Text="Sürüm 4.2.8" Foreground="#C8D5EA" HorizontalAlignment="Right" />
-          <TextBlock x:Name="HeaderStatusText" Text="Hazır" Foreground="#A7F3D0" Margin="0,4,0,0" HorizontalAlignment="Right" />
+          <TextBlock x:Name="VersionText" Text="Sürüm 4.5.10" Foreground="#C8D5EA" HorizontalAlignment="Right" />
+          <Border HorizontalAlignment="Right" CornerRadius="9" Background="#245956" Padding="10,3" Margin="0,4,0,0"><TextBlock x:Name="HeaderStatusText" Text="Hazır" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="#F1FCF8" HorizontalAlignment="Right" /></Border>
         </StackPanel>
       </Grid>
     </Border>
 
-    <TabControl x:Name="MainTabs" Grid.Row="1" Margin="12,0,12,8" BorderThickness="0" Background="{StaticResource PageBrush}" Padding="0" SelectedIndex="0" SelectionChanged="MainTabs_SelectionChanged">
-      <TabItem x:Name="DashboardTab" Header="🚀 Genel">
+    <Border x:Name="CompactNavigation" Grid.Row="1" Visibility="Collapsed" Background="White" Padding="14,5" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
+      <ComboBox x:Name="SectionPicker" SelectedIndex="{Binding SelectedIndex, ElementName=MainTabs, Mode=TwoWay}" MinHeight="32" VerticalContentAlignment="Center">
+        <ComboBoxItem Content="{Binding Header, ElementName=DashboardTab}" />
+        <ComboBoxItem Content="{Binding Header, ElementName=MonitoringTab}" />
+        <ComboBoxItem Content="{Binding Header, ElementName=MaintenanceTab}" />
+        <ComboBoxItem Content="{Binding Header, ElementName=SettingsTab}" />
+        <ComboBoxItem Content="{Binding Header, ElementName=ApplicationsTab}" />
+        <ComboBoxItem Content="{Binding Header, ElementName=DiagnosticsTab}" />
+        <ComboBoxItem Content="{Binding Header, ElementName=CleanupHistoryTab}" />
+      </ComboBox>
+    </Border>
+    <TabControl x:Name="MainTabs" Grid.Row="2" TabStripPlacement="Left" SelectedIndex="0" SelectionChanged="MainTabs_SelectionChanged">
+      <TabControl.Template>
+        <ControlTemplate TargetType="TabControl">
+          <Grid Background="{StaticResource PageBrush}" KeyboardNavigation.TabNavigation="Local">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border x:Name="Rail" Width="208" Background="White" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0" Padding="8,12">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Once" />
+              </ScrollViewer>
+            </Border>
+            <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Column="1" ContentSource="SelectedContent" KeyboardNavigation.TabIndex="2"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Tag" Value="Compact"><Setter TargetName="Rail" Property="Visibility" Value="Collapsed"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </TabControl.Template>
+      <TabItem x:Name="DashboardTab" Header="Genel" Tag="&#xE80F;">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="16,14">
-          <StackPanel x:Name="GeneralSettingsPanel" />
-          <TextBlock HorizontalAlignment="Right" Margin="0,14,8,0"><Hyperlink x:Name="AboutLink" Click="AboutLink_Click">IdleCare 4.2.8 · Hakkında</Hyperlink></TextBlock>
-        </StackPanel></ScrollViewer>
-      </TabItem>
-      <TabItem x:Name="MonitoringTab" Header="📊 İzleme">
-        <Grid Margin="10,8,10,10" Background="#050505"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <Border Grid.Row="0" Background="#050505" BorderBrush="#263342" BorderThickness="1" Margin="0,0,0,8" Padding="16,12">
-            <ScrollViewer x:Name="MonitorConsoleScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-              <StackPanel x:Name="MonitorConsolePanel" />
-            </ScrollViewer>
-          </Border>
-          <Border Grid.Row="1" Background="White" BorderBrush="#E0E7F0" BorderThickness="1" CornerRadius="11" Padding="10" Margin="0,2,0,0">
-            <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-              <Border Grid.Column="0" Background="#F3F7FC" CornerRadius="8" Padding="10" Margin="0,0,8,0"><StackPanel><TextBlock Text="BAKIM KONTROLLERİ" FontSize="9" FontWeight="Bold" Foreground="#66758A" Margin="3,0,0,7"/><WrapPanel><Button x:Name="RunNowButton" Content="Bakımı Başlat" Width="148" Height="34" Click="RunMaintenance_Click" Background="#DCEFE1" Foreground="#1D683A"/><Button x:Name="MonitorToggleButton" Content="Otomatik İzlemeyi Durdur" Width="188" Height="34" Click="ToggleMonitoring_Click"/><Button x:Name="CancelButton" Content="Bakımı İptal Et" Width="132" Height="34" Click="Cancel_Click" IsEnabled="False"/></WrapPanel></StackPanel></Border>
-              <Border Grid.Column="1" Background="#F3F7FC" CornerRadius="8" Padding="10"><StackPanel><TextBlock Text="ONARIM ARAÇLARI" FontSize="9" FontWeight="Bold" Foreground="#66758A" Margin="3,0,0,7"/><WrapPanel><Button Content="Tamir" Width="94" Height="34" Click="Repair_Click"/><Button Content="RAM Tamir" Width="112" Height="34" Click="RamRepair_Click" Background="#E7F1FC" Foreground="#235B91"/><Button Content="Defender Tam Tarama" Width="166" Height="34" Click="DefenderScan_Click" Background="#E7F4ED" Foreground="#236F4A"/></WrapPanel></StackPanel></Border>
-              <Border Grid.Row="1" Grid.ColumnSpan="2" Background="#F7F9FC" CornerRadius="8" Padding="7,4" Margin="0,8,0,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Button Content="Bakım Kısayolu Oluştur" Width="190" Height="34" Click="CreateShortcut_Click"/><Button Grid.Column="1" Content="Ayrıntılı Raporu Dışa Aktar" Width="218" Height="34" Click="ExportReport_Click"/><TextBlock x:Name="MaintenanceStatusText" Grid.Column="2" Text="RAM Tamir, Windows Bellek Tanılama aracını açar; yeniden başlatma seçimini sen yaparsın. Defender tam taraması uzun sürebilir." Foreground="#5B697A" Margin="8,0,4,0" VerticalAlignment="Center" TextWrapping="Wrap"/></Grid></Border>
-              <ListBox x:Name="ResultList" Visibility="Collapsed" />
+          <Border Background="White" BorderBrush="#E4EAF2" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,0,0,12">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <TextBlock Text="Uygulama dili" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#243A58" />
+              <ComboBox x:Name="LanguageCombo" Grid.Column="1" MaxWidth="260" Height="36" SelectedValuePath="Tag" SelectionChanged="LanguageCombo_SelectionChanged">
+                <ComboBoxItem Tag="tr-TR">Türkçe</ComboBoxItem><ComboBoxItem Tag="en-US">English</ComboBoxItem><ComboBoxItem Tag="ru-RU">Русский</ComboBoxItem>
+              </ComboBox>
+              <DockPanel x:Name="LanguageChangePanel" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" Visibility="Collapsed">
+                <Button DockPanel.Dock="Right" Content="Geri al" Click="UndoLanguage_Click" Padding="9,1" MinHeight="26"/>
+                <TextBlock x:Name="LanguageChangeText" TextWrapping="Wrap" VerticalAlignment="Center"/>
+              </DockPanel>
             </Grid>
           </Border>
+          <StackPanel x:Name="GeneralSettingsPanel" />
+          <WrapPanel Margin="0,2,0,4">
+            <Button Content="Bakım Kısayolu Oluştur" Click="CreateShortcut_Click" Style="{StaticResource MonitorButton}"/>
+            <Button x:Name="ResetAllButton" Content="Tüm ayarları varsayılana döndür" Click="ResetDefaults_Click" Style="{StaticResource MonitorButton}"/>
+          </WrapPanel>
+          <TextBlock HorizontalAlignment="Right" Margin="0,14,8,0"><Hyperlink x:Name="AboutLink" Click="AboutLink_Click">IdleCare 4.5.10 · Hakkında</Hyperlink></TextBlock>
+        </StackPanel></ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="MonitoringTab" Header="İzleme" Tag="&#xE7F8;">
+        <Grid Margin="16,14" SizeChanged="MonitorLayout_SizeChanged"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Border Grid.Row="0" Background="#102329" CornerRadius="10" BorderBrush="#254447" BorderThickness="1" Margin="0,0,0,8" Padding="16,12">
+            <ScrollViewer x:Name="MonitorConsoleScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="MonitorConsolePanel">
+                <Border x:Name="OutcomeCard" Background="#1A373B" Padding="16,12" Margin="0,2,0,12" CornerRadius="9" Visibility="Collapsed">
+                  <StackPanel x:Name="OutcomePanel"/>
+                </Border>
+                <StackPanel x:Name="LivePanel"/>
+                <StackPanel x:Name="SchedulePanel"/>
+                <StackPanel x:Name="NotesPanel"/>
+                <Expander x:Name="DetailsExpander" Margin="0,12,0,0" Foreground="#A6E5E3" Visibility="Collapsed">
+                  <StackPanel x:Name="DetailsPanel" Margin="6,6,0,2"/>
+                </Expander>
+                <Expander x:Name="EventsExpander" Margin="0,10,0,4" Foreground="#A6E5E3" Visibility="Collapsed">
+                  <StackPanel x:Name="EventsPanel" Margin="6,6,0,2"/>
+                </Expander>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+          <ScrollViewer x:Name="MonitorActionsScroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><Border Background="White" BorderBrush="#E0E7F0" BorderThickness="1" CornerRadius="11" Padding="10" Margin="0,2,0,0">
+            <StackPanel Margin="2">
+              <WrapPanel>
+                <Button x:Name="RunNowButton" Content="Bakımı Başlat" Click="RunMaintenance_Click" Style="{StaticResource MonitorPrimaryButton}"/>
+                <Button x:Name="MonitorToggleButton" Content="Otomatik İzlemeyi Durdur" Click="ToggleMonitoring_Click" Style="{StaticResource MonitorButton}"/>
+                <Button x:Name="SnoozeButton" Content="1 Saat Ertele" Click="Snooze_Click" Style="{StaticResource MonitorButton}"/>
+                <Button x:Name="CancelButton" Content="Bakımı İptal Et" Click="Cancel_Click" Style="{StaticResource MonitorButton}" IsEnabled="False"/>
+                <Button Content="Ayrıntılı Raporu Dışa Aktar" Click="ExportReport_Click" Style="{StaticResource MonitorButton}"/>
+              </WrapPanel>
+              <TextBlock x:Name="SnoozeStatusText" Visibility="Collapsed" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/>
+              <TextBlock x:Name="MaintenanceStatusText" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/>
+              <ListBox x:Name="ResultList" Visibility="Collapsed"/>
+            </StackPanel>
+          </Border></ScrollViewer>
         </Grid>
       </TabItem>
-      <TabItem x:Name="MaintenanceTab" Header="🧹  Temizlik"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="16,14"><StackPanel x:Name="CleaningSettingsPanel"/></StackPanel></ScrollViewer></TabItem>
-      <TabItem x:Name="SettingsTab" Header="⚙️  Sistem &amp; Güncellemeler"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="16,14"><StackPanel x:Name="SystemSettingsPanel"/></StackPanel></ScrollViewer></TabItem>
-      <TabItem x:Name="ApplicationsTab" Header="📦 Uygulamalar"><ScrollViewer VerticalScrollBarVisibility="Auto"><DockPanel Margin="4,6">
-        <StackPanel DockPanel.Dock="Top">
-          <Border Background="White" BorderBrush="#E4EAF2" BorderThickness="1" CornerRadius="12" Padding="13,10" Margin="10,4,10,8"><StackPanel Orientation="Horizontal"><TextBlock Text="Uygulama dili" VerticalAlignment="Center" Margin="4,0,10,0" FontWeight="SemiBold"/><ComboBox x:Name="LanguageCombo" Width="260" Height="34" SelectedValuePath="Tag" SelectionChanged="LanguageCombo_SelectionChanged"><ComboBoxItem Tag="tr-TR">Türkçe</ComboBoxItem><ComboBoxItem Tag="en-US">English</ComboBoxItem><ComboBoxItem Tag="ru-RU">Русский</ComboBoxItem></ComboBox></StackPanel></Border>
-          <Border Background="White" BorderBrush="#E4EAF2" BorderThickness="1" CornerRadius="12" Padding="16" Margin="10,0,10,8"><StackPanel><WrapPanel x:Name="ApplicationsOptionsPanel"/><StackPanel x:Name="ApplicationsAdvancedSettingsPanel" Margin="0,4,0,0"/></StackPanel></Border>
-          <Button x:Name="UpdateAllAppsButton" Content="Tüm Uygulamaları Güncelle" Width="220" Height="38" HorizontalAlignment="Left" Margin="10,3,0,10" Click="UpdateAllApps_Click" Background="#E9F5EE" Foreground="#23693C"/>
-          <Grid Height="48" Margin="10,0"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="240"/><ColumnDefinition Width="120"/><ColumnDefinition Width="160"/><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <TextBlock Text="🔍 Uygulama Ara:" VerticalAlignment="Center" FontWeight="SemiBold"/><TextBox x:Name="AppSearchInput" Grid.Column="1" Height="34" VerticalAlignment="Center" TextChanged="AppSearch_TextChanged"/>
-            <Button x:Name="SelectAllAppsButton" Grid.Column="2" Content="Tümünü Seç" Click="SelectAllApps_Click"/><Button x:Name="SelectNoAppsButton" Grid.Column="3" Content="Hiçbirini Güncelleme" Click="SelectNoApps_Click"/><Button x:Name="ReloadAppsButton" Grid.Column="4" Content="Listeyi Yenile" Click="ReloadApps_Click"/>
-          </Grid>
-        </StackPanel>
-        <StackPanel DockPanel.Dock="Bottom">
-          <TextBlock x:Name="AppListStatusText" Text="Uygulama listesi yüklenmedi." Foreground="#258046" Margin="6,2"/>
-          <TextBlock x:Name="AppTipText" Text="İpucu: Güncellenmesini istemediğiniz uygulamanın &quot;Güncelle&quot; kutucuğundaki işaretini kaldırmanız yeterlidir." Foreground="#5B697A" Margin="6,2,6,8" TextWrapping="Wrap"/>
-        </StackPanel>
-        <DataGrid x:Name="AppGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" SelectionMode="Extended" GridLinesVisibility="Horizontal" AlternatingRowBackground="#F7F9FC" Background="White" BorderThickness="0">
-          <DataGrid.Columns><DataGridCheckBoxColumn Header="Güncelle" Binding="{Binding Update}" Width="80"/><DataGridCheckBoxColumn Header="Açıksa Kapat" Binding="{Binding Close}" Width="100"/><DataGridTextColumn Header="Uygulama Adı" Binding="{Binding Name}" IsReadOnly="True" Width="*"/><DataGridTextColumn Header="Paket Kimliği" Binding="{Binding Id}" IsReadOnly="True" Width="*"/><DataGridTextColumn Header="Mevcut Sürüm" Binding="{Binding Version}" IsReadOnly="True" Width="100"/><DataGridTextColumn Header="Yeni Sürüm" Binding="{Binding Available}" IsReadOnly="True" Width="100"/></DataGrid.Columns>
-        </DataGrid>
-      </DockPanel></ScrollViewer></TabItem>
-      <TabItem x:Name="UpdateHistoryTab" Header="🕘  Güncelleme Geçmişi"><DockPanel Margin="16"><TextBlock x:Name="UpdateHistoryStatusText" DockPanel.Dock="Bottom" Text="Henüz kayıt yok" Foreground="#5B697A" Margin="4,10,4,2"/><DataGrid x:Name="UpdateHistoryGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" AlternatingRowBackground="#F7F9FC" Background="White" BorderThickness="0"><DataGrid.Columns><DataGridTextColumn Header="Tarih" Binding="{Binding Date}" Width="150"/><DataGridTextColumn Header="Uygulama Adı" Binding="{Binding Name}" Width="*"/><DataGridTextColumn Header="Mevcut Sürüm" Binding="{Binding Current}" Width="130"/><DataGridTextColumn Header="Yeni Sürüm" Binding="{Binding Available}" Width="130"/><DataGridTextColumn Header="Durum" Binding="{Binding Status}" Width="120"/><DataGridTextColumn Header="Ayrıntı" Binding="{Binding Detail}" Width="2*"/></DataGrid.Columns></DataGrid></DockPanel></TabItem>
-      <TabItem x:Name="HealthHistoryTab" Header="📈  Sağlık Geçmişi (Beta)" IsEnabled="False"><StackPanel Margin="20"><TextBlock Text="Sağlık geçmişi" FontSize="14" FontWeight="Bold" Foreground="#1760A8"/></StackPanel></TabItem>
+      <TabItem x:Name="MaintenanceTab" Header="Temizlik" Tag="&#xE74D;"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="16,14"><StackPanel x:Name="CleaningSettingsPanel"/></StackPanel></ScrollViewer></TabItem>
+      <TabItem x:Name="SettingsTab" Header="Sistem ve Güncellemeler" Tag="&#xE895;"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="16,14"><StackPanel x:Name="SystemSettingsPanel"/></StackPanel></ScrollViewer></TabItem>
+      <TabItem x:Name="ApplicationsTab" Header="Uygulamalar" Tag="&#xE71D;">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="16,14">
+            <Button x:Name="UpdateAllAppsButton" Content="Uygulama güncellemelerini denetle" MinHeight="40" HorizontalAlignment="Left" Margin="0,0,0,10" Click="UpdateAllApps_Click" Style="{StaticResource PrimaryButton}"/>
+            <Border x:Name="AppStatusCard" Background="#F7F9FC" BorderBrush="#E4EAF2" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,8">
+              <Border.Style>
+                <Style TargetType="Border">
+                  <Setter Property="Visibility" Value="Visible" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Text, ElementName=AppListStatusText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Border.Style>
+              <TextBlock x:Name="AppListStatusText" Text="" Foreground="#36506F" TextWrapping="Wrap" />
+            </Border>
+            <Grid x:Name="AppSettingsLayout" SizeChanged="AppLayout_SizeChanged">
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <Border x:Name="BehaviorCard" Grid.Row="0" Grid.Column="0" Background="White" BorderBrush="#E4EAF2" BorderThickness="1" CornerRadius="12" Padding="18,16" Margin="0,0,8,12">
+                <StackPanel>
+                  <TextBlock Text="Güncelleme davranışı" FontSize="15" FontWeight="Bold" Foreground="#224C81" Margin="0,0,0,8" />
+                  <UniformGrid x:Name="ApplicationsOptionsPanel" Columns="1" />
+                  <StackPanel x:Name="ApplicationsBehaviorInfoPanel" Margin="0,3,0,0" />
+                </StackPanel>
+              </Border>
+
+              <Border x:Name="AdvancedCard" Grid.Row="0" Grid.Column="1" Background="White" BorderBrush="#E4EAF2" BorderThickness="1" CornerRadius="12" Padding="18,16" Margin="8,0,0,12">
+                <StackPanel x:Name="ApplicationsAdvancedSettingsPanel" />
+              </Border>
+            </Grid>
+            <StackPanel x:Name="StartupPanel"/>
+            <StackPanel x:Name="UnusedApplicationsPanel"/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="DiagnosticsTab" Header="Tanılama ve Onarım" Tag="&#xE9D9;">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="DiagnosticsPanel" Margin="16,14"/></ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="CleanupHistoryTab" Header="Temizlik Geçmişi" Tag="&#xE81C;">
+        <DockPanel x:Name="CleanupHistoryPanel" Margin="16,14"/>
+      </TabItem>
     </TabControl>
 
-    <Border Grid.Row="2" Background="White" BorderBrush="#E3E9F2" BorderThickness="0,1,0,0" Padding="22,11">
-      <DockPanel LastChildFill="True">
-        <Button DockPanel.Dock="Left" Content="Varsayılana Dön" Style="{StaticResource SecondaryButton}" Click="ResetDefaults_Click" Margin="0,0,10,0" />
-        <Button DockPanel.Dock="Right" Content="Kaydet" Style="{StaticResource PrimaryButton}" Click="SaveSettings_Click" Width="120" HorizontalAlignment="Right" />
-        <StackPanel VerticalAlignment="Center"><TextBlock x:Name="FooterText" Text="Kaydettiğiniz ayarlar arka plandaki göreve anında uygulanır." Foreground="#258046"/><TextBlock x:Name="SettingsStatusText" Foreground="#49627D"/></StackPanel>
-      </DockPanel>
+    <Border x:Name="SettingsFooter" Grid.Row="3" Background="White" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,8">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <ScrollViewer x:Name="FooterMessage" VerticalAlignment="Center" MaxHeight="48" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,12,0">
+          <TextBlock x:Name="FooterText" Text="Kaydettiğiniz ayarlar arka plandaki göreve anında uygulanır." Foreground="#385450" TextWrapping="Wrap"/>
+        </ScrollViewer>
+        <WrapPanel x:Name="FooterActions" Grid.Column="1" HorizontalAlignment="Right">
+          <Button x:Name="SaveSettingsButton" IsEnabled="False" Content="Kaydet" Style="{StaticResource PrimaryButton}" Click="SaveSettings_Click" MinWidth="92" Margin="0"/>
+        </WrapPanel>
+      </Grid>
     </Border>
   </Grid>
 </Window>

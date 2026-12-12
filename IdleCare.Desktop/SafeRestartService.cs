@@ -20,8 +20,7 @@ internal static class SafeRestartService
 
         var stateDirectory = IdleCarePaths.GetWritableStateDirectory();
         var cancelPath = Path.Combine(stateDirectory, "restart.cancel");
-        try { File.Delete(cancelPath); } catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        IdleCarePaths.ClearSignal("restart.cancel");
 
         try
         {
@@ -36,10 +35,26 @@ internal static class SafeRestartService
                 }
             }
 
+            var countdown = Stopwatch.StartNew();
             var until = DateTimeOffset.Now.Add(CancelWindow);
             WriteRestartState(stateDirectory, "RestartCountdown", until);
+            result.Details.Add("Windows güncellemesi sonrası yeniden başlatma planlandı. İzleme sekmesinden beş dakika içinde iptal edebilirsin.");
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                if (ConsumeCancellation(cancelPath, stateDirectory))
+                {
+                    result.Details.Add("Güvenli yeniden başlatma iptal edildi.");
+                    return false;
+                }
+                var remaining = CancelWindow - countdown.Elapsed;
+                if (remaining <= TimeSpan.Zero) break;
+                await Task.Delay(remaining < TimeSpan.FromSeconds(1) ? remaining : TimeSpan.FromSeconds(1), token);
+            }
             var start = new ProcessStartInfo("shutdown.exe") { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
-            foreach (var argument in new[] { "/r", "/t", ((int)CancelWindow.TotalSeconds).ToString(CultureInfo.InvariantCulture), "/c", "IdleCare Windows güncellemesi için güvenli yeniden başlatma" }) start.ArgumentList.Add(argument);
+            foreach (var argument in new[] { "/r", "/t", "0", "/c", "IdleCare Windows güncellemesi için güvenli yeniden başlatma" }) start.ArgumentList.Add(argument);
+            token.ThrowIfCancellationRequested();
+            if (ConsumeCancellation(cancelPath, stateDirectory)) return false;
             using var process = Process.Start(start);
             var commandFinished = process is not null && process.WaitForExit(5000);
             if (!commandFinished || process!.ExitCode != 0)
@@ -50,36 +65,24 @@ internal static class SafeRestartService
                     catch (InvalidOperationException) { }
                     catch (System.ComponentModel.Win32Exception) { }
                 }
-                AbortShutdown();
                 ClearRestartState(stateDirectory);
                 result.Details.Add("Windows yeniden başlatma sayacı başlatılamadı. Yeniden başlatmayı kendin yap.");
                 result.SummaryLines.Add("WinUpdate|W|Güvenli yeniden başlatma başlatılamadı.");
                 return false;
             }
 
-            result.Details.Add("Windows güncellemesi sonrası yeniden başlatma planlandı. İzleme sekmesinden beş dakika içinde iptal edebilirsin.");
-            while (DateTimeOffset.Now < until)
-            {
-                if (token.IsCancellationRequested || ConsumeCancellation(cancelPath, stateDirectory))
-                {
-                    AbortShutdown();
-                    ClearRestartState(stateDirectory);
-                    result.Details.Add("Güvenli yeniden başlatma iptal edildi.");
-                    return false;
-                }
-                await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken.None);
-            }
+            ClearRestartState(stateDirectory);
             return true;
         }
         catch (OperationCanceledException)
         {
-            AbortShutdown();
+
             ClearRestartState(stateDirectory);
             return false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            AbortShutdown();
+
             ClearRestartState(stateDirectory);
             result.Details.Add("Güvenli yeniden başlatma durumu kaydedilemedi veya sayaç başlatılamadı: " + exception.Message);
             result.SummaryLines.Add("WinUpdate|W|Güvenli yeniden başlatma başlatılamadı.");
@@ -120,15 +123,4 @@ internal static class SafeRestartService
         catch (UnauthorizedAccessException) { }
     }
 
-    private static void AbortShutdown()
-    {
-        try
-        {
-            using var process = Process.Start(new ProcessStartInfo("shutdown.exe", "/a") { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden });
-            process?.WaitForExit(3000);
-        }
-        catch (InvalidOperationException) { }
-        catch (System.ComponentModel.Win32Exception) { }
-        catch (IOException) { }
-    }
 }

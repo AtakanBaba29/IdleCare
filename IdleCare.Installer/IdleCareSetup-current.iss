@@ -1,0 +1,182 @@
+﻿#define AppName "IdleCare"
+#define AppVersion "4.5.10"
+#define PayloadDir "..\..\outputs\IdleCare-4.5.10-current"
+
+[Setup]
+AppId={{7F24E73B-BE7D-4E07-9775-A8C45D4D1F5C}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher=IdleCare
+DefaultDirName={autopf}\IdleCare
+DefaultGroupName=IdleCare
+DisableProgramGroupPage=yes
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+OutputDir=..\..\outputs\IdleCare-4.5.10-current
+OutputBaseFilename=IdleCare-4.5.10-Setup
+SetupIconFile=..\IdleCare.Desktop\app.ico
+UninstallDisplayName=IdleCare {#AppVersion}
+UninstallDisplayIcon={app}\IdleCare.exe
+VersionInfoVersion=4.5.10.0
+VersionInfoCompany=IdleCare
+VersionInfoDescription=IdleCare Setup
+VersionInfoProductName=IdleCare
+VersionInfoProductVersion={#AppVersion}
+WizardStyle=modern
+Compression=lzma2/ultra64
+SolidCompression=yes
+CloseApplications=yes
+RestartApplications=no
+Uninstallable=yes
+
+[Languages]
+Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+
+[CustomMessages]
+turkish.MonitorTask=Oturum açıldığında IdleCare otomatik izlemeyi başlatsın
+turkish.MonitorGroup=Arka plan izleme
+turkish.ConfigureMonitor=IdleCare otomatik izleme hazırlanıyor...
+turkish.InProgress=Bakım sürüyor. Bakım tamamlanınca kurulumu yeniden deneyin.
+turkish.InfoHeader=Kısa bilgilendirme
+turkish.InfoTitle=IdleCare bilgisayarınızda nasıl çalışır?
+turkish.InfoBody=Otomatik izlemeyi seçerseniz IdleCare, oturum açtığınızda arka planda çalışır ve bilgisayar boştayken bakım yapar.%n%nBakımı kendiniz başlatmak isterseniz görevler sayfasında otomatik izleme seçimini kaldırın.%n%nUygulama güncellemeleri bu bilgisayarda bulunan WinGet, Microsoft Store ve desteklenen yayıncı araçlarına bağlıdır.
+english.MonitorTask=Start IdleCare monitoring when I sign in
+english.MonitorGroup=Background monitoring
+english.ConfigureMonitor=Setting up IdleCare monitoring...
+english.InProgress=Maintenance is running. Try installing again when it finishes.
+english.InfoHeader=Before you start
+english.InfoTitle=How does IdleCare work on this PC?
+english.InfoBody=If you select automatic monitoring, IdleCare runs in the background when you sign in and performs maintenance while the PC is idle.%n%nFor manual maintenance only, clear the monitoring option on the tasks page.%n%nApp updates depend on WinGet, Microsoft Store and supported vendor tools available on this PC.
+russian.MonitorTask=Запускать мониторинг IdleCare при входе в систему
+russian.MonitorGroup=Фоновый мониторинг
+russian.ConfigureMonitor=Настройка мониторинга IdleCare...
+russian.InProgress=Идёт обслуживание. Повторите установку после его завершения.
+russian.InfoHeader=Перед началом работы
+russian.InfoTitle=Как работает IdleCare на этом компьютере?
+russian.InfoBody=Если включить мониторинг, IdleCare будет запускаться в фоновом режиме при входе в систему и выполнять обслуживание во время простоя.%n%nДля ручного запуска отключите мониторинг на странице выбора задач.%n%nОбновление приложений зависит от доступности WinGet, Microsoft Store и поддерживаемых средств издателей на этом компьютере.
+
+[Tasks]
+Name: "autostart"; Description: "{cm:MonitorTask}"; GroupDescription: "{cm:MonitorGroup}"
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "{#PayloadDir}\IdleCare.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PayloadDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PayloadDir}\History.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\IdleCare"; Filename: "{app}\IdleCare.exe"; WorkingDir: "{app}"
+Name: "{autoprograms}\{cm:UninstallProgram,IdleCare}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\IdleCare"; Filename: "{app}\IdleCare.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\IdleCare.exe"; Parameters: "--install-monitoring-task"; WorkingDir: "{app}"; StatusMsg: "{cm:ConfigureMonitor}"; Flags: runhidden waituntilterminated; Check: ShouldRegisterMonitor
+Filename: "{app}\IdleCare.exe"; Description: "{cm:LaunchProgram,IdleCare}"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
+
+[Code]
+
+var
+  MaintenanceGuard: LongWord;
+  MonitorWasStopped: Boolean;
+  KeepIdleMonitor: Boolean;
+
+function ShouldRegisterMonitor: Boolean;
+begin
+  Result := WizardIsTaskSelected('autostart') and not KeepIdleMonitor;
+end;
+
+function CreateMutex(lpAttributes: LongWord; InitialOwner: Boolean; Name: String): LongWord;
+  external 'CreateMutexW@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: LongWord; Milliseconds: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function ReleaseMutex(Handle: LongWord): Boolean;
+  external 'ReleaseMutex@kernel32.dll stdcall';
+function CloseHandle(Handle: LongWord): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  WaitCode: LongWord;
+  Attempt: Integer;
+  Scheduler, Registered: Variant;
+  ExistingPath, ExistingArgs: String;
+  ExistingState: Integer;
+begin
+  if MaintenanceGuard <> 0 then Exit;
+  MaintenanceGuard := CreateMutex(0, False, 'Local\IdleCare.Maintenance');
+  WaitCode := WaitForSingleObject(MaintenanceGuard, 0);
+  if (WaitCode <> 0) and (WaitCode <> 128) then begin
+    CloseHandle(MaintenanceGuard);
+    MaintenanceGuard := 0;
+    Result := CustomMessage('InProgress');
+    Exit;
+  end;
+  try
+    Scheduler := CreateOleObject('Schedule.Service');
+    Scheduler.Connect;
+    Registered := Scheduler.GetFolder('\').GetTask('IdleCare');
+  except
+    Exit;
+  end;
+  ExistingPath := RemoveQuotes(Registered.Definition.Actions.Item(1).Path);
+  if CompareText(ExistingPath, ExpandConstant('{app}\IdleCare.exe')) <> 0 then Exit;
+  ExistingState := Registered.State;
+  ExistingArgs := Registered.Definition.Actions.Item(1).Arguments;
+  KeepIdleMonitor := ((ExistingState = 3) or (ExistingState = 1)) and
+    (CompareText(Trim(ExistingArgs), '--background') = 0);
+  if Registered.State = 4 then begin
+    Log('Waiting for the existing IdleCare monitoring process to exit.');
+    Registered.Stop(0);
+    MonitorWasStopped := True;
+    for Attempt := 1 to 50 do begin
+      Sleep(200);
+      if Registered.State <> 4 then Break;
+    end;
+    Sleep(1500);
+  end;
+end;
+
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if MaintenanceGuard <> 0 then begin
+    ReleaseMutex(MaintenanceGuard);
+    CloseHandle(MaintenanceGuard);
+  end;
+  if MonitorWasStopped then
+    Exec(ExpandConstant('{sys}\schtasks.exe'), '/Run /TN IdleCare', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+procedure InitializeWizard;
+var
+  InfoPage: TWizardPage;
+  InfoText: TNewStaticText;
+begin
+  InfoPage := CreateCustomPage(wpWelcome, CustomMessage('InfoHeader'), CustomMessage('InfoTitle'));
+  InfoText := TNewStaticText.Create(InfoPage);
+  InfoText.Parent := InfoPage.Surface;
+  InfoText.Left := ScaleX(0);
+  InfoText.Top := ScaleY(0);
+  InfoText.Width := InfoPage.SurfaceWidth;
+  InfoText.Height := InfoPage.SurfaceHeight;
+  InfoText.AutoSize := False;
+  InfoText.WordWrap := True;
+  InfoText.Caption := CustomMessage('InfoBody');
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    Exec(ExpandConstant('{sys}\schtasks.exe'), '/End /TN IdleCare', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN IdleCare /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+end;

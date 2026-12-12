@@ -15,25 +15,25 @@ public sealed class MaintenanceSettings
     public bool KucukResimOnbellegiTemizle { get; set; } = true;
     public bool DirectXShaderOnbellegiTemizle { get; set; } = true;
     public bool EkUygulamaOnbellegiTemizle { get; set; } = true;
-    public bool WindowsGunlukleriniTemizle { get; set; } = true;
-    public bool SonKullanilanlariTemizle { get; set; } = true;
-    public bool PanoGecmisiniTemizle { get; set; } = true;
-    public bool TarayiciGecmisiniTemizle { get; set; } = true;
-    public bool TarayiciOturumlariniTemizle { get; set; } = true;
+    public bool WindowsGunlukleriniTemizle { get; set; }
+    public bool SonKullanilanlariTemizle { get; set; }
+    public bool PanoGecmisiniTemizle { get; set; }
+    public bool TarayiciGecmisiniTemizle { get; set; }
+    public bool TarayiciOturumlariniTemizle { get; set; }
     public bool DnsOnbellegiTemizle { get; set; } = true;
     public bool StoreOnbellegiTemizle { get; set; } = true;
     public bool TeslimOptimizasyonuTemizle { get; set; } = true;
-    public int IndirilenlerGun { get; set; } = 40;
+    public int IndirilenlerGun { get; set; }
     public bool IndirilenlerGeriDonusumeGonder { get; set; } = true;
-    public int GeriDonusumGun { get; set; } = 30;
+    public int GeriDonusumGun { get; set; }
     public bool GeriYuklemeNoktasi { get; set; } = true;
     public int GeriYuklemeAraligiGun { get; set; } = 1;
     public string WindowsGuncelle { get; set; } = "kur";
     public string SurucuGuncelle { get; set; } = "kur";
     public bool UygulamalariOtomatikGuncelle { get; set; } = true;
     public bool MicrosoftUygulamalari { get; set; } = true;
-    public bool AcikUygulamalariKapat { get; set; } = true;
-    public bool ZorlaKapat { get; set; } = true;
+    public bool AcikUygulamalariKapat { get; set; }
+    public bool ZorlaKapat { get; set; }
     public bool GuncellemedenSonraYenidenAc { get; set; } = true;
     public bool GuncellemeSonrasiAcilanUygulamalariKapat { get; set; } = true;
     public bool BilinmeyenSurumluleriDeGuncelle { get; set; } = true;
@@ -41,7 +41,7 @@ public sealed class MaintenanceSettings
     public List<string> KapatilmayacakUygulamalar { get; set; } = [];
     public int UygulamaZamanAsimiDakika { get; set; } = 20;
     public bool EskiBilesenleriTemizle { get; set; } = true;
-    public bool ResetBase { get; set; } = true;
+    public bool ResetBase { get; set; }
     public bool HaftalikAgirIsler { get; set; } = true;
     public bool OlayTaramasi { get; set; } = true;
     public bool Bildirim { get; set; } = true;
@@ -54,8 +54,10 @@ public sealed class MaintenanceSettings
     public List<string> EkOlculuAglar { get; set; } = [];
     public bool GuvenliYenidenBaslat { get; set; }
     public bool YenidenBaslatmaHemen { get; set; }
-    public string Language { get; set; } = "tr-TR";
-    public int AyarSurumu { get; set; } = 8;
+    public string Language { get; set; } = DefaultLanguage(System.Globalization.CultureInfo.CurrentUICulture);
+    internal static string DefaultLanguage(System.Globalization.CultureInfo culture) =>
+        culture.TwoLetterISOLanguageName switch { "tr" => "tr-TR", "ru" => "ru-RU", _ => "en-US" };
+    public int AyarSurumu { get; set; } = 10;
     [JsonExtensionData] public Dictionary<string, JsonElement>? AdditionalProperties { get; set; }
     [JsonIgnore] public DateTimeOffset? LastMaintenanceAt { get; set; }
     [JsonIgnore] public DateTimeOffset? LastHeavyMaintenanceAt { get; set; }
@@ -65,7 +67,7 @@ public sealed class MaintenanceSettings
     [JsonIgnore] public int IdleMinutesBeforeMaintenance { get => Math.Max(BostaDakika, 1); set => BostaDakika = value; }
     [JsonIgnore] public int MinimumHoursBetweenRuns { get => Math.Max(BakimAraligiSaat, 1); set => BakimAraligiSaat = value; }
     [JsonIgnore] public int TemporaryFilesAgeDays { get => TempEskiGun; set => TempEskiGun = value; }
-    [JsonIgnore] public bool ClearTemporaryFiles { get; set; } = true;
+    [JsonPropertyName("GeciciDosyalariTemizle")] public bool ClearTemporaryFiles { get; set; } = true;
     [JsonIgnore] public bool ClearShaderCaches { get => DirectXShaderOnbellegiTemizle; set => DirectXShaderOnbellegiTemizle = value; }
     [JsonIgnore] public bool ClearApplicationLogs { get => EkUygulamaOnbellegiTemizle; set => EkUygulamaOnbellegiTemizle = value; }
 }

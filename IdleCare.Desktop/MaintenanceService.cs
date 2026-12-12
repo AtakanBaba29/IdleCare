@@ -8,11 +8,20 @@ public sealed class MaintenanceService
         MaintenanceSettings settings,
         CancellationToken cancellationToken,
         Action<string>? progress = null,
-        IReadOnlyCollection<string>? onlyPackageIds = null) =>
+        IReadOnlyCollection<PackageKey>? onlyPackageIds = null,
+        IReadOnlyDictionary<PackageKey, string>? approvedVersions = null) =>
+        RunApplicationBatchAsync(new MaintenanceResult(), settings, cancellationToken, progress, onlyPackageIds, approvedVersions);
+
+    internal Task<MaintenanceResult> RunApplicationBatchAsync(
+        MaintenanceResult result,
+        MaintenanceSettings settings,
+        CancellationToken cancellationToken,
+        Action<string>? progress,
+        IReadOnlyCollection<PackageKey>? onlyPackageIds,
+        IReadOnlyDictionary<PackageKey, string>? approvedVersions) =>
         Task.Run(() => ExecuteWithMaintenanceLock(() =>
         {
-            var result = new MaintenanceResult();
-            SystemMaintenanceSteps.UpdateApplications(settings, result, cancellationToken, progress, onlyPackageIds);
+            SystemMaintenanceSteps.UpdateApplications(settings, result, cancellationToken, progress, onlyPackageIds, approvedVersions);
             return result;
         }), cancellationToken);
 
@@ -22,7 +31,24 @@ public sealed class MaintenanceService
         Action<MaintenanceProgress>? progress = null,
         bool manual = true) =>
         Task.Run(() => ExecuteWithMaintenanceLock(() =>
-            CleanupEngine.Run(settings, cancellationToken, progress, manual)), cancellationToken);
+        {
+            var result = new MaintenanceResult();
+            try { return CleanupEngine.Run(settings, cancellationToken, progress, manual, result); }
+            catch (OperationCanceledException)
+            {
+                result.Details.Add("Bakım iptal edildi.");
+                MaintenanceHistoryStore.Append(result, "İptal edildi");
+                BackgroundMonitor.RecordInterruption(settings, result, cancelled: true);
+                throw;
+            }
+            catch (Exception ex)
+            {
+                result.Details.Add(ex.Message);
+                MaintenanceHistoryStore.Append(result, "Durduruldu");
+                BackgroundMonitor.RecordInterruption(settings, result, cancelled: false);
+                throw;
+            }
+        }), cancellationToken);
 
     private static T ExecuteWithMaintenanceLock<T>(Func<T> operation)
     {

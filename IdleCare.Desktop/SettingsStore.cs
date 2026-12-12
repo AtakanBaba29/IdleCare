@@ -1,15 +1,16 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace IdleCare.Desktop;
 
 public sealed class SettingsStore
 {
+    private const string SaveMutexName = @"Local\IdleCare.SettingsStore";
     public static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
-    private readonly string _directoryPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "temizle geçmişi");
+    private readonly string _directoryPath = IdleCarePaths.UserStateDirectory;
     private readonly string _settingsPath;
-    private readonly string _previousSettingsPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IdleCare", "settings.json");
+    private readonly string _previousSettingsPath;
+    private readonly string _legacyDesktopSettingsPath = Path.Combine(IdleCarePaths.LegacyDesktopDirectory, "ayarlar.json");
     private readonly string _lastRunPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IdleCare", "last-maintenance.txt");
     private readonly string _lastHeavyPath = Path.Combine(
@@ -17,20 +18,27 @@ public sealed class SettingsStore
     private readonly string _reviewMarkerPath;
     private string? _pathBeingRead;
     private bool _settingsReadFailed;
+    private string? _migrationWarning;
 
     public string? LastLoadWarning { get; private set; }
 
     public SettingsStore()
     {
-        _settingsPath = Path.Combine(_directoryPath, "ayarlar.json");
+        _settingsPath = Path.Combine(_directoryPath, "settings.json");
+        _previousSettingsPath = Path.Combine(IdleCarePaths.LogDirectory, "ayarlar.json");
         _reviewMarkerPath = _settingsPath + ".needs-review";
+        try { IdleCarePaths.MigrateLegacyDesktopData(); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _migrationWarning = "Masaüstündeki IdleCare verileri uygulama klasörüne taşınamadı; mevcut ayarlar korunuyor. " + exception.Message;
+        }
     }
 
     public async Task<MaintenanceSettings> LoadAsync()
     {
         _pathBeingRead = null;
         _settingsReadFailed = false;
-        LastLoadWarning = File.Exists(_reviewMarkerPath) ? SettingsReviewWarning : null;
+        LastLoadWarning = _migrationWarning ?? (File.Exists(_reviewMarkerPath) ? SettingsReviewWarning : null);
         try
         {
             if (!File.Exists(_settingsPath))
@@ -40,7 +48,14 @@ public sealed class SettingsStore
                     _pathBeingRead = _previousSettingsPath;
                     await using var previousStream = File.OpenRead(_previousSettingsPath);
                     return LoadLastRun(Normalize(await JsonSerializer.DeserializeAsync<MaintenanceSettings>(previousStream, JsonOptions)
-                        ?? new MaintenanceSettings()));
+                        ?? throw new JsonException("Expected a settings object.")));
+                }
+                if (File.Exists(_legacyDesktopSettingsPath))
+                {
+                    _pathBeingRead = _legacyDesktopSettingsPath;
+                    await using var legacyStream = File.OpenRead(_legacyDesktopSettingsPath);
+                    return LoadLastRun(Normalize(await JsonSerializer.DeserializeAsync<MaintenanceSettings>(legacyStream, JsonOptions)
+                        ?? throw new JsonException("Expected a settings object.")));
                 }
                 return LoadLastRun(new MaintenanceSettings());
             }
@@ -48,7 +63,7 @@ public sealed class SettingsStore
             _pathBeingRead = _settingsPath;
             await using var stream = File.OpenRead(_settingsPath);
             return LoadLastRun(Normalize(await JsonSerializer.DeserializeAsync<MaintenanceSettings>(stream, JsonOptions)
-                ?? new MaintenanceSettings()));
+                ?? throw new JsonException("Expected a settings object.")));
         }
         catch (JsonException)
         {
@@ -59,8 +74,9 @@ public sealed class SettingsStore
                 return LoadLastRun(Normalize(new MaintenanceSettings()));
             }
             var backupPath = PreserveInvalidSettingsFile(_pathBeingRead);
-            LastLoadWarning = backupPath is null && File.Exists(_pathBeingRead)
-                ? "Ayarlar bozuk ancak yedeklenemedi. Dosyayı inceleyip kaydedene kadar bakım durduruldu."
+            _settingsReadFailed = backupPath is null && File.Exists(_pathBeingRead);
+            LastLoadWarning = _settingsReadFailed
+                ? "Ayarlar dosyası bozuk ve yedeklenemedi; dosyanın üzerine yazılmasını önlemek için kaydetme engellendi."
                 : SettingsReviewWarning;
             return LoadLastRun(Normalize(new MaintenanceSettings()));
         }
@@ -78,30 +94,119 @@ public sealed class SettingsStore
         }
     }
 
-    public async Task SaveAsync(MaintenanceSettings settings)
+    public Task SaveLanguageAsync(string language)
+    {
+        WithSaveLock(() =>
+        {
+            if (_settingsReadFailed || LastLoadWarning is not null || File.Exists(_reviewMarkerPath))
+                throw new IOException(LastLoadWarning ?? SettingsReviewWarning);
+            var latest = ReadCurrentSettingsForSave();
+            latest.Language = language;
+            PersistSettings(latest);
+        });
+        return Task.CompletedTask;
+    }
+
+    public Task SaveAsync(MaintenanceSettings settings)
     {
         if (_settingsReadFailed)
             throw new IOException("Ayar dosyası okunamadığı için üzerine yazılması engellendi. Dosya erişimini düzeltip IdleCare'i yeniden açın.");
-        Directory.CreateDirectory(_directoryPath);
-        var temporaryPath = _settingsPath + ".tmp";
+        WithSaveLock(() =>
+        {
+            settings.LastMaintenanceAt = Later(settings.LastMaintenanceAt, ReadTimestamp(_lastRunPath));
+            settings.LastHeavyMaintenanceAt = Later(settings.LastHeavyMaintenanceAt, ReadTimestamp(_lastHeavyPath));
+            PersistSettings(settings);
+        });
+        return Task.CompletedTask;
+    }
 
-        await using (var stream = File.Create(temporaryPath))
-        {
-            await JsonSerializer.SerializeAsync(stream, settings, JsonOptions);
-        }
+    public Task<MaintenanceSettings> SaveMaintenanceStateAsync(DateTimeOffset lastRun, DateTimeOffset? lastHeavy)
+    {
+        if (_settingsReadFailed)
+            throw new IOException("Ayar dosyası okunamadığı için üzerine yazılması engellendi. Dosya erişimini düzeltip IdleCare'i yeniden açın.");
 
-        File.Move(temporaryPath, _settingsPath, true);
-        if (settings.LastMaintenanceAt is { } lastRun)
+        MaintenanceSettings? saved = null;
+        WithSaveLock(() =>
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_lastRunPath)!);
-            await File.WriteAllTextAsync(_lastRunPath, lastRun.ToString("O"));
+            var latest = ReadCurrentSettingsForSave();
+            latest.LastMaintenanceAt = Later(Later(latest.LastMaintenanceAt, ReadTimestamp(_lastRunPath)), lastRun);
+            latest.LastHeavyMaintenanceAt = Later(Later(latest.LastHeavyMaintenanceAt, ReadTimestamp(_lastHeavyPath)), lastHeavy);
+            PersistSettings(latest);
+            saved = latest;
+        });
+        return Task.FromResult(saved!);
+    }
+
+    private MaintenanceSettings ReadCurrentSettingsForSave()
+    {
+        try
+        {
+            MaintenanceSettings settings;
+            if (File.Exists(_settingsPath))
+            {
+                using var stream = File.OpenRead(_settingsPath);
+                settings = JsonSerializer.Deserialize<MaintenanceSettings>(stream, JsonOptions) ?? throw new JsonException("Expected a settings object.");
+            }
+            else if (File.Exists(_previousSettingsPath))
+            {
+                using var stream = File.OpenRead(_previousSettingsPath);
+                settings = JsonSerializer.Deserialize<MaintenanceSettings>(stream, JsonOptions) ?? throw new JsonException("Expected a settings object.");
+            }
+            else if (File.Exists(_legacyDesktopSettingsPath))
+            {
+                using var stream = File.OpenRead(_legacyDesktopSettingsPath);
+                settings = JsonSerializer.Deserialize<MaintenanceSettings>(stream, JsonOptions) ?? throw new JsonException("Expected a settings object.");
+            }
+            else settings = new MaintenanceSettings();
+
+            return LoadLastRun(Normalize(settings));
         }
-        if (settings.LastHeavyMaintenanceAt is { } lastHeavy)
+        catch (JsonException exception)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_lastHeavyPath)!);
-            await File.WriteAllTextAsync(_lastHeavyPath, lastHeavy.ToString("O"));
+            _settingsReadFailed = true;
+            throw new IOException("Ayarlar dosyası bozuk; bakım durumu kaydedilmedi ve mevcut ayarlar korunuyor.", exception);
         }
     }
+
+    private void PersistSettings(MaintenanceSettings settings)
+    {
+        Directory.CreateDirectory(_directoryPath);
+        var temporaryPath = _settingsPath + ".tmp";
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(settings, JsonOptions);
+        using (var stream = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(bytes);
+            stream.Flush(true);
+        }
+        File.Move(temporaryPath, _settingsPath, true);
+
+        var stateDirectory = Path.GetDirectoryName(_lastRunPath)!;
+        Directory.CreateDirectory(stateDirectory);
+        if (settings.LastMaintenanceAt is { } lastRun) File.WriteAllText(_lastRunPath, lastRun.ToString("O", CultureInfo.InvariantCulture));
+        if (settings.LastHeavyMaintenanceAt is { } lastHeavy) File.WriteAllText(_lastHeavyPath, lastHeavy.ToString("O", CultureInfo.InvariantCulture));
+    }
+
+    private static void WithSaveLock(Action action)
+    {
+        using var mutex = new Mutex(false, SaveMutexName);
+        var ownsMutex = false;
+        try { ownsMutex = mutex.WaitOne(TimeSpan.FromSeconds(30)); }
+        catch (AbandonedMutexException) { ownsMutex = true; }
+        if (!ownsMutex) throw new IOException("Ayarlar başka bir IdleCare işlemi tarafından kaydediliyor. Biraz bekleyip yeniden deneyin.");
+        try { action(); }
+        finally { mutex.ReleaseMutex(); }
+    }
+
+    private static DateTimeOffset? ReadTimestamp(string path)
+    {
+        if (!File.Exists(path)) return null;
+        return DateTimeOffset.TryParse(File.ReadAllText(path), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var value)
+            ? value
+            : null;
+    }
+
+    private static DateTimeOffset? Later(DateTimeOffset? first, DateTimeOffset? second)
+        => first is null ? second : second is null || first.Value >= second.Value ? first : second;
 
     public bool AcknowledgeSettingsReview()
     {
@@ -202,14 +307,8 @@ public sealed class SettingsStore
             settings.ResetBase = false;
             settings.AyarSurumu = 9;
         }
-        if (settings.AyarSurumu < 10)
-        {
-            var legacyDefaults = new HashSet<string>(["Microsoft.Outlook", "Roblox.Roblox"], StringComparer.OrdinalIgnoreCase);
-            if (settings.UygulamaHaricListesi.Count == legacyDefaults.Count &&
-                settings.UygulamaHaricListesi.All(legacyDefaults.Contains))
-                settings.UygulamaHaricListesi.Clear();
-            settings.AyarSurumu = 10;
-        }
+        // An old exclusion list may match a previous default. Never discard an explicit choice.
+        if (settings.AyarSurumu < 10) settings.AyarSurumu = 10;
         if (!settings.EskiBilesenleriTemizle) settings.ResetBase = false;
         if (settings.Language == "en-GB") settings.Language = "en-US";
         if (settings.Language is not ("tr-TR" or "en-US" or "ru-RU")) settings.Language = "tr-TR";
