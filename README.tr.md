@@ -1,71 +1,85 @@
-# IdleCare
-
 <p align="center">
-  <strong>Windows bakımı, izleme ve onarım tek masaüstü uygulamasında.</strong><br>
-  Bakımın ne zaman başlayacağını ve neler yapacağını sen belirle.
+  <img src="docs/images/header.png" width="100%" alt="IdleCare">
 </p>
 
 <p align="center">
-  <a href="README.md">🇬🇧 English</a> ·
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10">Sürüm 4.5.10</a> ·
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
+  <a href="README.md">English</a> · <strong>Türkçe</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-4.5.10-1769aa" alt="Sürüm 4.5.10">
-  <img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="Windows">
-  <img src="https://img.shields.io/badge/.NET-10-512BD4" alt=".NET 10">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/lisans-MIT-blue.svg" alt="MIT Lisansı"></a>
+  <strong>Bilgisayarın boştayken gereksiz dosyaları temizle, uygulamaları güncelle ve Windows’u denetle.</strong><br>
+  Hangi işlemlerin ne zaman çalışacağını seç. Elle bakım başlatırken tahmini dosya sayısını ve boyutunu önceden gör.
 </p>
 
-## Hızlı Kurulum · Windows x64
+<p align="center">
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe"><img src="docs/images/download-tr.png" width="290" alt="Windows x64 için IdleCare indir"></a>
+</p>
 
-**[Windows x64 için IdleCare 4.5.10’u indir](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe)**
+<p align="center">
+  <strong>v4.5.10</strong> · 42,1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10">Sürüm notları</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
+</p>
 
-İndirmek için GitHub hesabı gerekmez. Kurulumu başlatmak için indirdiğin `IdleCare-4.5.10-Setup.exe` dosyasını aç.
+<details>
+<summary><strong>PowerShell ile indir</strong></summary>
 
-### PowerShell ile indirme
-
-Bu komut aynı indirme bağlantısını varsayılan tarayıcında açar.
+Bu komut kurulum dosyasının bağlantısını varsayılan tarayıcında açar. GitHub hesabı veya GitHub CLI gerekmez.
 
 ~~~powershell
 Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe'
 ~~~
 
-Kurulum dosyası dijital imza taşımıyor ve yönetici izni istiyor. Dosyanın SHA-256 değerini [sürüm notlarındaki](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10) değerle karşılaştırabilirsin.
+</details>
 
-## IdleCare neler yapar?
+## İlk temizlik
 
-| Alan | İçerik |
+Kurulum için [`IdleCare-4.5.10-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe) dosyasını aç. Kurulum yönetici izni ister ve .NET 10 çalışma ortamını içerir. Türkçe, İngilizce veya Rusça seçebilirsin.
+
+Kurulum dosyası dijital imzalı olmadığı için Windows bilinmeyen yayıncı uyarısı gösterebilir. Dosyanın SHA-256 değerini [sürüm notlarında belirtilen değerle](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10) karşılaştırabilirsin.
+
+1. **Temizlik** sekmesinde hangi önbelleklerin temizleneceğini ve dosyaların kaç gün saklanacağını seç.
+2. **Kaydet** düğmesine bas. **İzleme → Bakımı Başlat** yoluyla önizlemeyi aç.
+3. İşlemleri inceleyip onayla. Etkin adımı ve tahmini kalan süreyi **İzleme** sekmesinden, sonuçları **Temizlik Geçmişi** sekmesinden takip et.
+
+![IdleCare Temizlik sekmesinde İndirilenler ve Geri Dönüşüm Kutusu temizliği kapalı](docs/images/cleanup-tr.png)
+
+Yeni profilde **0 gün**, İndirilenler ve Geri Dönüşüm Kutusu temizliğini kapalı tutar. Tarayıcı geçmişi ve kayıtlı sekmeler de varsayılan olarak korunur.
+
+## Neleri ayarlayabilirsin?
+
+| Yapmak istediğin işlem | İlgili bölüm |
 | --- | --- |
-| **Otomatik bakım** | Belirlediğin boşta kalma süresini bekler; bakım aralığı, CPU yükü ve ağ trafiği koşullarını denetler. |
-| **Canlı izleme** | Etkin adımı, tahmini kalan süreyi ve güncellendiği doğrulanan uygulamaların yüzdesini gösterir. |
-| **Temizlik** | Eski geçici dosyaları ve seçtiğin tarayıcı, küçük resim, shader ve uygulama önbelleklerini temizler. Son Kullanılanlar, pano, tarayıcı geçmişi ve oturum verilerini temizleme seçenekleri isteğe bağlıdır. |
-| **İndirilenler ve Geri Dönüşüm Kutusu** | Eski dosyalar için belirlediğin yaş sınırlarını uygular. İndirilenler klasöründeki eski dosyaları kalıcı olarak silmek yerine Geri Dönüşüm Kutusu'na gönderebilir. |
-| **Güncellemeler** | Windows ve sürücü güncellemelerini denetler. WinGet, Microsoft Store ve desteklenen üretici araçlarıyla uygulamaları günceller. İstediğin paketleri kimlikleriyle hariç tutabilirsin. |
-| **Tamir ve raporlar** | Sistem tamiri, Defender araçları, geri yükleme noktası, olay ve sağlık kontrolleri ile rapor dışa aktarma özelliklerini içerir. |
-| **Dil ve oyunlar** | Türkçe, İngilizce ve Rusça arayüz seçenekleri vardır. Oyun veya tam ekran uygulama açıkken bakım bildirimi ertelenir. |
+| Bilgisayar boştayken bakım başlatmak | **Genel** sekmesinde boşta kalma süresini, bakım aralığını, işlemci ve ağ eşiklerini ayarla. |
+| Güncellenecek uygulamaları seçmek | **Uygulamalar** sekmesinde güncellemeleri önizle ve istemediğin paketleri kimlikleriyle hariç tut. WinGet, Microsoft Store ve desteklenen üretici araçları ayrı ayrı denetlenir. |
+| Windows güncellemelerini yönetmek | **Sistem ve Güncellemeler** sekmesinde Windows ve sürücü güncelleme tercihlerini belirle. |
+| Bilgisayarın durumunu incelemek | **Tanılama ve Onarım** sekmesinde sürücü sağlığını ve varsa pil bilgilerini incele. Windows onarım araçlarını da buradan açabilirsin. |
+| Bakım sonucunu görmek | **İzleme** sekmesinde güncellendiği doğrulanan uygulamaların oranını gör. **Temizlik Geçmişi** sekmesinde kaldırılan dosya sayısını, açılan alanı ve uyarıları incele. |
 
-## Ayarlar ve veriler
+## Kurulum ve veriler
 
-İlk bakım öncesinde temizlik seçeneklerini gözden geçir. Yeni profillerde İndirilenler ve Geri Dönüşüm Kutusu içerikleri, tarayıcı geçmişi ve oturumları varsayılan olarak korunur.
+<details>
+<summary>Hangi Windows sürümlerinde denendi?</summary>
 
-Ayarlar `%LOCALAPPDATA%\IdleCare\settings.json` dosyasında saklanır. Bakım kayıtlarını uygulamadaki **Temizlik Geçmişi** sekmesinden inceleyebilirsin. Geçmiş ve günlükler `%LOCALAPPDATA%\IdleCare\temizle geçmişi` klasöründe tutulur.
+Bu sürüm Windows 11 x64 üzerinde denendi. Windows 10 x64 üzerinde kurulum ve açılış henüz doğrulanmadı. Kullanılabilen güncelleme kaynakları bilgisayarda kurulu araçlara bağlıdır.
 
-## Gereksinimler
+</details>
 
-- Windows x64. .NET 10 çalışma ortamı kurulum paketine dahildir.
-- Bu sürüm Windows 11 üzerinde denendi. Windows 10 üzerinde kurulum ve açılış henüz doğrulanmadı.
-- Her uygulama güncelleme kaynağı kendi aracını kullanır. WinGet ve Microsoft Store ayrı ayrı denetlenir.
+<details>
+<summary>Ayarlar ve günlükler nerede saklanır?</summary>
 
-## Kaldırma
+- Ayarlar — `%LOCALAPPDATA%\IdleCare\settings.json`
+- Günlükler ve bakım geçmişi — `%LOCALAPPDATA%\IdleCare\temizle geçmişi`
 
-**Ayarlar → Uygulamalar → Yüklü uygulamalar → IdleCare → Kaldır** yolunu veya Başlat menüsündeki **IdleCare'i Kaldır** kısayolunu kullan. Kişisel ayarlar ve günlükler korunur.
+</details>
 
-## Kaynak kodu
+<details>
+<summary>IdleCare nasıl kaldırılır?</summary>
 
-[v4.5.10 kaynak ağacı](https://github.com/AtakanBaba29/IdleCare/tree/v4.5.10) içinde [WPF uygulaması](IdleCare.Desktop), [uyumluluk testleri](IdleCare.CompatibilityTests) ve [kurulum betiği](IdleCare.Installer) bulunur. GitHub, sürüm sayfasındaki iki kaynak arşivini de bu etiketten oluşturur. [Derleme adımlarını](IdleCare.Desktop/README.md) ve [sürüm geçmişini](History.txt) inceleyebilirsin.
+Windows’ta **Ayarlar → Uygulamalar → Yüklü uygulamalar → IdleCare → Kaldır** yolunu izle. Kişisel ayarlar ve günlükler bilgisayarda kalır.
 
-IdleCare, yapay zekâ tarafından üretilen kodlarla geliştirildi.
+</details>
 
-[MIT Lisansı](LICENSE)
+## Kaynak kodu ve geliştirme
+
+[v4.5.10 kaynak kodu](https://github.com/AtakanBaba29/IdleCare/tree/v4.5.10) · [Derleme kılavuzu](IdleCare.Desktop/README.md) · [Testler](IdleCare.CompatibilityTests) · [Kurulum betiği](IdleCare.Installer) · [Sürüm geçmişi](History.txt) · [Hata bildir](https://github.com/AtakanBaba29/IdleCare/issues/new)
+
+IdleCare, yapay zekâ tarafından üretilen kodlarla geliştirilen bir C# ve WPF uygulamasıdır. [MIT Lisansı](LICENSE) ile yayımlanır.

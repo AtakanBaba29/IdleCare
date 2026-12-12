@@ -1,71 +1,85 @@
-# IdleCare
-
 <p align="center">
-  <strong>Windows maintenance, monitoring and repair in one desktop app.</strong><br>
-  Configure when maintenance starts and choose what IdleCare should do.
+  <img src="docs/images/header.png" width="100%" alt="IdleCare">
 </p>
 
 <p align="center">
-  <a href="README.tr.md">🇹🇷 Türkçe</a> ·
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10">Release 4.5.10</a> ·
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
+  <strong>English</strong> · <a href="README.tr.md">Türkçe</a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-4.5.10-1769aa" alt="Version 4.5.10">
-  <img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="Windows">
-  <img src="https://img.shields.io/badge/.NET-10-512BD4" alt=".NET 10">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
+  <strong>Clear temporary files, update apps and check Windows health while your PC is idle.</strong><br>
+  Choose what runs and when. Preview file counts and sizes before starting a manual cleanup.
 </p>
 
-## Quick Install · Windows x64
+<p align="center">
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe"><img src="docs/images/download-en.png" width="290" alt="Download IdleCare for Windows x64"></a>
+</p>
 
-**[Download IdleCare 4.5.10 for Windows x64](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe)**
+<p align="center">
+  <strong>v4.5.10</strong> · 42.1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10">Release notes</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
+</p>
 
-You can download the installer without a GitHub account. Open `IdleCare-4.5.10-Setup.exe` to start setup.
+<details>
+<summary><strong>Download with PowerShell</strong></summary>
 
-### Download with PowerShell
-
-This command opens the same download in your default browser.
+This opens the installer link in your default browser. No GitHub account or GitHub CLI is required.
 
 ~~~powershell
 Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe'
 ~~~
 
-The installer is unsigned and requires administrator privileges. You can compare its SHA-256 checksum with the one in the [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10).
+</details>
 
-## What IdleCare does
+## Your first cleanup
 
-| Area | What it includes |
+Open [`IdleCare-4.5.10-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe) to install IdleCare. Setup needs administrator privileges and includes the .NET 10 runtime. Choose English, Turkish or Russian.
+
+The installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10) include the SHA-256 checksum.
+
+1. In **Cleanup**, choose which caches to clear and how long to keep old files.
+2. Select **Save**, then open **Monitor → Start Maintenance** to review the proposed changes.
+3. Confirm the preview to start. Follow the active step and time estimate in **Monitor**, then open **Cleanup History** for results.
+
+![IdleCare cleanup settings with Downloads and Recycle Bin cleanup disabled](docs/images/cleanup-en.png)
+
+On a new profile, **0 days** keeps cleanup off for Downloads and the Recycle Bin. Browsing history and saved tabs are also preserved by default.
+
+## What you can control
+
+| Task | Where to find it |
 | --- | --- |
-| **Automatic maintenance** | Waits for the configured idle time and checks the minimum interval, CPU load and network activity before starting. |
-| **Live monitoring** | Tracks active steps, shows an estimated time remaining and reports the share of apps with verified updates. |
-| **Cleanup** | Removes aged temporary files and the caches you select, including browser, thumbnail, shader and app caches. Optional privacy cleanup covers recent items, clipboard history, browser history and restored sessions. |
-| **Downloads & Recycle Bin** | Applies your age limits to old downloads and Recycle Bin contents. Old downloads can be moved to the Recycle Bin instead of permanently deleted. |
-| **Updates** | Checks Windows and driver updates. Updates apps through WinGet, Microsoft Store and supported vendor tools. You can exclude packages by ID. |
-| **Repair & reports** | Includes system repair, Defender tools, restore-point handling, event and health checks, and report export. |
-| **Languages & gaming** | Turkish, English, and Russian interface options. Completion notifications wait while a game or full-screen app is active. |
+| Run only when the PC is idle | **General** sets idle time, maintenance interval, CPU and network thresholds. |
+| Choose which apps to update | **Apps** previews available updates and lets you exclude packages by ID. WinGet, Microsoft Store and supported vendor tools are checked separately. |
+| Manage Windows updates | **System and Updates** lets you set Windows and driver update preferences. |
+| Check system health | **Diagnostics and Repair** includes drive health checks, battery information when available and Windows repair tools. |
+| Review a run | **Monitor** shows the share of verified updates. **Cleanup History** records how many files were removed, how much space was freed and which steps need attention. |
 
-## Settings and data
+## Installation and data
 
-Review cleanup preferences before the first run. New profiles preserve Downloads, Recycle Bin contents, browsing history and browser sessions by default.
+<details>
+<summary>Which Windows versions have been tested?</summary>
 
-Settings are stored in `%LOCALAPPDATA%\IdleCare\settings.json`. Open **Cleanup History** in the app to view maintenance records. Logs and history are stored under `%LOCALAPPDATA%\IdleCare\temizle geçmişi`.
+This build was tested on Windows 11 x64. Installation and startup on Windows 10 x64 have not been verified. App update sources depend on the tools installed on the PC.
 
-## Requirements
+</details>
 
-- Windows x64. The installer includes the .NET 10 runtime.
-- This release was tested on Windows 11. Windows 10 installation and startup have not been verified.
-- Each app update source needs its corresponding tool, such as WinGet or Microsoft Store.
+<details>
+<summary>Where are my settings and logs?</summary>
 
-## Uninstall
+- Settings — `%LOCALAPPDATA%\IdleCare\settings.json`
+- Logs and maintenance history — `%LOCALAPPDATA%\IdleCare\temizle geçmişi`
 
-Use **Settings → Apps → Installed apps → IdleCare → Uninstall**, or the **Uninstall IdleCare** shortcut in the Start menu. Personal settings and logs are kept.
+</details>
 
-## Source code
+<details>
+<summary>How do I uninstall IdleCare?</summary>
 
-The [v4.5.10 source tree](https://github.com/AtakanBaba29/IdleCare/tree/v4.5.10) contains the [WPF app](IdleCare.Desktop), [compatibility checks](IdleCare.CompatibilityTests) and [installer](IdleCare.Installer). GitHub generates both source archives on the release page from this tag. See the [build instructions](IdleCare.Desktop/README.md) and [release history](History.txt).
+In Windows, open **Settings → Apps → Installed apps → IdleCare → Uninstall**. Your settings and logs stay on the PC.
 
-IdleCare was developed with AI-generated code.
+</details>
 
-Licensed under the [MIT License](LICENSE).
+## Source and development
+
+[Source for v4.5.10](https://github.com/AtakanBaba29/IdleCare/tree/v4.5.10) · [Build guide](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new)
+
+IdleCare is a C# and WPF app developed with AI-generated code and released under the [MIT License](LICENSE).

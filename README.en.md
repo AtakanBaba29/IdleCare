@@ -1,5 +1,3 @@
-# IdleCare — English guide
+# IdleCare · English
 
-The [main README](README.md#quick-install--windows-x64) includes a direct installer link, a one-line PowerShell download command, uninstall instructions, features, and system requirements.
-
-For Turkish, see the [Turkish guide](README.tr.md). For downloads, visit [Releases](https://github.com/AtakanBaba29/IdleCare/releases).
+[Download for Windows x64](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe) · [English guide](README.md) · [Türkçe kılavuz](README.tr.md) · [Release notes](https://github.com/AtakanBaba29/IdleCare/releases/latest)
