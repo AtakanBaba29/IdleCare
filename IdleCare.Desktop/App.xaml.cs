@@ -7,6 +7,13 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.Length == 1 && e.Args[0] == "--refresh-stopped-monitor")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(MonitoringTaskInstaller.RefreshStoppedPolicy() ? 0 : 1); }
+            catch { Shutdown(1); }
+            return;
+        }
         if (e.Args.Any(argument => string.Equals(argument, "--install-monitoring-task", StringComparison.OrdinalIgnoreCase)))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -22,15 +29,6 @@ public partial class App : Application
                 Shutdown(installed ? 0 : 1);
             }
             catch { Shutdown(1); }
-            return;
-        }
-
-        if (e.Args.Any(argument => string.Equals(argument, "--background", StringComparison.OrdinalIgnoreCase)))
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            try { await BackgroundMonitor.RunAsync(CancellationToken.None); }
-            catch (TaskCanceledException) { }
-            finally { Shutdown(); }
             return;
         }
 

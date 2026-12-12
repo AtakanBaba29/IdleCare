@@ -13,6 +13,7 @@ public partial class MainWindow
 {
     private readonly AutomaticMaintenancePause _automaticPause = new(IdleCarePaths.UserStateDirectory);
     private bool _pauseShown;
+    private bool _restartCountingDown;
 
     private void Snooze_Click(object sender, RoutedEventArgs e)
     {
@@ -70,7 +71,9 @@ public partial class MainWindow
         }
 
         var maintenanceActive = _maintenanceRunning || elevatedMaintenanceActive || MonitorStatusReader.IsMaintenanceRunning();
-        _statusTimer.Interval = TimeSpan.FromSeconds(maintenanceActive && (MainTabs.SelectedItem == MonitoringTab || elevatedMaintenanceActive) ? 2 : 15);
+        var countdownVisible = _restartCountingDown && MainTabs.SelectedItem == MonitoringTab;
+        _statusTimer.Interval = TimeSpan.FromSeconds(countdownVisible ? 1 :
+            maintenanceActive && (MainTabs.SelectedItem == MonitoringTab || elevatedMaintenanceActive) ? 2 : 15);
         if (!_statusTimer.IsEnabled) _statusTimer.Start();
     }
 
@@ -186,10 +189,11 @@ public partial class MainWindow
     private void RefreshMonitoringControls()
     {
         var state = MonitorStatusReader.GetCachedScheduledTaskState();
-        var restartPending = MonitorStatusReader.IsRestartPending();
+        var restartPending = MonitorStatusReader.IsRestartPending(out _restartCountingDown);
         var maintenanceActive = _maintenanceRunning || HasElevatedMaintenanceWorker || MonitorStatusReader.IsMaintenanceRunning();
 
         MonitorToggleButton.Content = T(state == 4 ? "Otomatik İzlemeyi Durdur" : "Otomatik İzlemeyi Başlat");
+        MonitorToggleButton.IsEnabled = !maintenanceActive && !restartPending;
         CancelButton.Content = T(restartPending ? "Yeniden Başlatmayı İptal Et" : "Bakımı İptal Et");
         CancelButton.IsEnabled = restartPending || maintenanceActive;
         RunNowButton.IsEnabled = !_maintenanceDialogActive && !restartPending && !maintenanceActive;
@@ -210,6 +214,15 @@ public partial class MainWindow
 
     private async void ToggleMonitoring_Click(object sender, RoutedEventArgs e)
     {
+        // The view refreshes on a timer. Always recheck on click before stopping
+        // the task, even if the last rendered frame still showed an idle worker.
+        if (_maintenanceRunning || HasElevatedMaintenanceWorker ||
+            MonitorStatusReader.IsMaintenanceRunning() || MonitorStatusReader.IsRestartPending())
+        {
+            SetStatus(MaintenanceStatusText, "Bakım sürerken izleme kapatılamaz; gerekirse “Bakımı İptal Et” düğmesini kullanın.");
+            RefreshMonitoringControls();
+            return;
+        }
         var state = MonitorStatusReader.GetScheduledTaskState();
         if (state is null)
         {
@@ -233,7 +246,9 @@ public partial class MainWindow
         else
         {
             var running = state == 4;
-            SetStatus(MaintenanceStatusText, SetScheduledTaskRunning(!running)
+            var changed = running ? MaintenanceService.TryStopMonitor(() => SetScheduledTaskRunning(false))
+                : SetScheduledTaskRunning(true);
+            SetStatus(MaintenanceStatusText, changed
                 ? (running ? "Otomatik izleme durduruldu." : "Otomatik izleme başlatıldı.")
                 : "IdleCare otomatik izleme görevi bulunamadı veya değiştirilemedi.");
         }

@@ -3,9 +3,20 @@ namespace IdleCare.Desktop;
 // Preview, execution and the time estimate must agree on which steps are active.
 internal static class MaintenancePlan
 {
+    internal const string InvalidLastRun = "Son bakım tarihi geçersiz. Otomatik bakım bekletiliyor.";
+
+    internal static DateTimeOffset? NextRun(DateTimeOffset lastRun, int intervalHours)
+    {
+        // Both the status view and the worker must use elapsed hours across clock changes.
+        var interval = TimeSpan.FromHours(Math.Clamp(intervalHours, 1, 720));
+        var utc = lastRun.ToUniversalTime();
+        if (DateTimeOffset.MaxValue - utc < interval) return null;
+        return (utc + interval).ToLocalTime();
+    }
+
     internal static bool HeavyDue(MaintenanceSettings settings, bool manual, DateTimeOffset now, DateTimeOffset? last) =>
         settings.EskiBilesenleriTemizle && ((manual && settings.ResetBase)
-            || (settings.HaftalikAgirIsler && (last is null || now - last.Value >= TimeSpan.FromDays(7))));
+            || (settings.HaftalikAgirIsler && (last is null || (manual && last > now) || now - last.Value >= TimeSpan.FromDays(7))));
 
     internal static bool Includes(string name, MaintenanceSettings settings, bool heavyDue) => name switch
     {

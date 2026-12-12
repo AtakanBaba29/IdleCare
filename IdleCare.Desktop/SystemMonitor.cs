@@ -40,6 +40,9 @@ public sealed class SystemMonitor
     private long _lastNetworkBytes;
     private DateTimeOffset? _lastNetworkAt;
 
+    internal (double? CpuPercent, double NetworkBytesPerSecond) GetLoad() =>
+        (GetCpuUsage(), GetNetworkRate());
+
     public MonitorSnapshot GetSnapshot()
     {
         var cpu = GetCpuUsage();

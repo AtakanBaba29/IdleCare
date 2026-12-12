@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe"><img src="docs/images/download-en.png" width="290" alt="Download IdleCare for Windows x64"></a>
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.11/IdleCare-4.5.11-Setup.exe"><img src="docs/images/download-en.png" width="290" alt="Download IdleCare for Windows x64"></a>
 </p>
 
 <p align="center">
-  <strong>v4.5.10</strong> · 42.1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10">Release notes</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
+  <strong>v4.5.11</strong> · 42.1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.11">Release notes</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
 </p>
 
 <details>
@@ -25,16 +25,16 @@
 This opens the installer link in your default browser. No GitHub account or GitHub CLI is required.
 
 ~~~powershell
-Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe'
+Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.11/IdleCare-4.5.11-Setup.exe'
 ~~~
 
 </details>
 
 ## Your first cleanup
 
-Open [`IdleCare-4.5.10-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe) to install IdleCare. Setup needs administrator privileges and includes the .NET 10 runtime. Choose English, Turkish or Russian.
+Open [`IdleCare-4.5.11-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.11/IdleCare-4.5.11-Setup.exe) to install IdleCare. Setup needs administrator privileges and includes the .NET 10 runtime. Choose English, Turkish or Russian.
 
-The installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10) include the SHA-256 checksum.
+The installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.11) include the SHA-256 checksum.
 
 1. In **Cleanup**, choose which caches to clear and how long to keep old files.
 2. Select **Save**, then open **Monitor → Start Maintenance** to review the proposed changes.
@@ -80,6 +80,6 @@ In Windows, open **Settings → Apps → Installed apps → IdleCare → Uninsta
 
 ## Source and development
 
-[Source for v4.5.10](https://github.com/AtakanBaba29/IdleCare/tree/v4.5.10) · [Build guide](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new)
+[Source for v4.5.11](https://github.com/AtakanBaba29/IdleCare/tree/v4.5.11) · [Build guide](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new)
 
 IdleCare is a C# and WPF app developed with AI-generated code and released under the [MIT License](LICENSE).

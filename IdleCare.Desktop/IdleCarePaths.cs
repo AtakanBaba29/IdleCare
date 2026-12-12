@@ -28,12 +28,15 @@ public static class IdleCarePaths
     public static string LegacyDesktopDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "temizle geçmişi");
 
-    public static IReadOnlyList<string> StateDirectories => [SharedStateDirectory, UserStateDirectory];
+    // The UI and its elevated worker run as the same account. Other accounts
+    // have independent maintenance, cancellation and restart state.
+    public static IReadOnlyList<string> StateDirectories => [UserStateDirectory];
 
-    public static IEnumerable<string> FindStateFiles(string name) => StateDirectories
-        .Select(directory => Path.Combine(directory, name))
-        .Where(File.Exists)
-        .OrderByDescending(path => File.GetLastWriteTimeUtc(path));
+    public static IEnumerable<string> FindStateFiles(string name)
+    {
+        var path = Path.Combine(UserStateDirectory, name);
+        if (File.Exists(path)) yield return path;
+    }
 
     public static string GetWritableStateDirectory()
     {
@@ -114,30 +117,13 @@ public static class IdleCarePaths
 
     public static void WriteSignal(string name)
     {
-        // The automatic worker only watches the current user's state directory.
-        IReadOnlyList<string> destinations = name == "cancel.request" ? [UserStateDirectory] : StateDirectories;
-        Exception? lastError = null;
-        var written = false;
-        foreach (var directory in destinations)
-        {
-            try
-            {
-                Directory.CreateDirectory(directory);
-                File.WriteAllText(Path.Combine(directory, name), DateTimeOffset.Now.ToString("O"));
-                written = true;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { lastError = error; }
-        }
-        if (!written) throw new IOException(lastError?.Message, lastError);
+        File.WriteAllText(Path.Combine(GetWritableStateDirectory(), name), DateTimeOffset.Now.ToString("O"));
     }
 
     public static void ClearSignal(string name)
     {
-        foreach (var directory in StateDirectories)
-        {
-            try { File.Delete(Path.Combine(directory, name)); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
+        try { File.Delete(Path.Combine(UserStateDirectory, name)); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 }

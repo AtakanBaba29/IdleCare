@@ -1,3 +1,27 @@
+IdleCare 4.5.11
+
+- Eksik ilerleme kayıtları artık uygulama ve Windows güncellemelerinde kalan süreyi sabitlemez. Tarih içermeyen saat kayıtları son bakım günü olarak kullanılmaz.
+- Boşta kalma şartıyla başlayan yeniden başlatma sayacı, kullanıcı geri dönerse iptal edilir. Sayaç dakika ve saniyeleri doğru yuvarlar. İptal edilen yeniden başlatma, tamamlanmış bakımın sonucunu değiştirmez.
+- Bekleyen yeniden başlatma sırasında yeni bir bakım veya uygulama güncellemesi başlatılmaz. İptal istekleri ve izleme durumu yalnızca ilgili Windows hesabında işlenir.
+- Okunamayan veya gelecekte görünen son bakım tarihi otomatik bakımı bekletir. Başarılı bir elle bakım geçerli tarihi yeniden kaydeder. Eski tarih biçimleri izleyicide ve arayüzde aynı şekilde okunur.
+- Bakım önizlemesi, pencere açıkken tamamlanan haftalık bakımı da hesaba katar. Tarih dosyaları önce geçici dosyaya yazılır.
+- Kalan süre hesabı, hata verip geride kalan adımları yeniden sıraya eklemez. İzleme ekranı bu adımları uyarı işaretiyle gösterir.
+- İlk işlem yalnızca uygulama güncellemesi olsa da süre kaydedilir. Önceki işlemin sayacı yeni bakıma taşınmaz.
+- WinGet önizlemesinde en son deneme esas alınır. Saat değişikliği veya eski bir başarı kaydı başarısız güncellemeyi gizlemez. Yeniden açılamayan uygulamanın doğrulanmış sürümü hemen tekrar önerilmez.
+- Sonuç listesi boşken yüzde yüz başarı gösterilmez. Yarım kalmış bir kayıt önceki ve sonraki güncelleme sonuçlarını gizlemez.
+- Temizlik ve uygulama güncelleme geçmişleri dosya başına 2 MiB ile sınırlıdır. Çok uzun ayrıntılar kısaltılır. Eski temizlik kayıtları okunurken bir önceki günlük de taranır.
+- Oturum açıldığında izleme pilde de çalışır. Güç kablosunu çıkarmak veya oturumu 72 saatten uzun süre açık tutmak izlemeyi durdurmaz. Bakım için kayıtlı pil eşiği geçerlidir.
+- Bakım ve yeniden başlatma bekleyişi sırasında izleme görevinin yanlışlıkla sonlandırılması önlenir. İptal düğmesi kullanılabilir.
+- Geçersiz bakım tarihi izleyiciyi veya durum ekranını çökertmez. Eski kayıttaki işlem numarası başka bir uygulamaya aitse kayıt etkin sayılmaz.
+- Bekleme sırasında zaman bilgileri daha az bellekle okunur. Otomatik bakımda adım süreleri bellekte izlenir ve değişmeyen özet tekrar yazılmaz. Canlı ilerleme bilgileri güncellenmeye devam eder.
+- Beklerken izleyici Windows'un düşük güç ve bellek önceliğini kullanır. Bakım başlayınca normal önceliğine döner.
+- İzleyici beklerken yalnızca zamanlama ayarlarını işler. Bakımdan hemen önce tüm ayarları yeniden doğrular.
+- Değişmeyen ayarlar ve bakım tarihleri tekrar yazılmaz. İşlemci ve ağ eşikleri aşılmışken küçük dalgalanmalar diske kaydedilmez.
+- Arka plan izleyicisi beklerken pencere kaynakları yüklenmez. Gerektiğinde yalnızca bakım bildirimi ve onay pencereleri için arayüz başlatılır.
+- Ayar değişiklikleri ve erteleme işlemleri izleyiciyi uyandırır. İşlemci ve ağ yükü yalnızca otomatik bakım başlayabilecek durumdayken ölçülür.
+- Bekleme nedeni ve eşik değişmedikçe durum dosyası tekrar yazılmaz. İzleme sekmesi hareketsizlik süresini Windows'tan okur.
+- Günlük yaklaşık 1 MiB boyutuna ulaştığında yenilenir. Önceki günlük de korunur. Temizlik geçmişi ayrı tutulur.
+
 IdleCare 4.5.10
 
 - Geçici dosya ve çökme raporu temizliği ayrı bir seçenekle kapatılabilir. Genel önbellek temizliği diğer temizlik seçeneklerine uyar.

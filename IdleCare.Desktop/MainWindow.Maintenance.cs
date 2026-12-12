@@ -44,18 +44,24 @@ public partial class MainWindow
 
     private async Task ReviewMaintenanceAsync()
     {
+        if (MonitorStatusReader.IsRestartPending())
+        {
+            SetStatus(MaintenanceStatusText, "Yeniden başlatma bekleniyor.");
+            return;
+        }
         if (HasElevatedMaintenanceWorker || MonitorStatusReader.IsMaintenanceRunning())
         {
             SetStatus(MaintenanceStatusText, "Bakım zaten çalışıyor. İşlem tamamlandıktan sonra tekrar deneyin.");
             return;
         }
-        await _settingsStore.LoadAsync();
+        var saved = await _settingsStore.LoadAsync();
         if (_settingsStore.LastLoadWarning is { } settingsWarning)
         {
             SetStatus(MaintenanceStatusText, settingsWarning);
             SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
             return;
         }
+        _settings.CopyMaintenanceTimes(saved);
         if (!TryReadSettingsFromUi(out var settings)) return;
 
         var previewRevision = _settingsRevision;
@@ -92,6 +98,11 @@ public partial class MainWindow
         {
             var answer = MessageBox.Show(this, string.Join(Environment.NewLine + Environment.NewLine, confirmations), T("IdleCare · Bakım Uyarısı"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (answer != MessageBoxResult.Yes) return;
+        }
+        if (MonitorStatusReader.IsRestartPending())
+        {
+            SetStatus(MaintenanceStatusText, "Yeniden başlatma bekleniyor.");
+            return;
         }
         try
         {
@@ -183,8 +194,7 @@ public partial class MainWindow
 
         var completion = ManualMaintenanceWorker.TakeCompletion();
         var savedSettings = await _settingsStore.LoadAsync();
-        _settings.LastMaintenanceAt = savedSettings.LastMaintenanceAt;
-        _settings.LastHeavyMaintenanceAt = savedSettings.LastHeavyMaintenanceAt;
+        _settings.CopyMaintenanceTimes(savedSettings);
         BackgroundMonitor.ClearManualStatus();
 
         ResultList.Items.Clear();
@@ -247,14 +257,14 @@ public partial class MainWindow
             if (!result.SafetyStopped)
             {
                 var saved = await _settingsStore.SaveMaintenanceStateAsync(DateTimeOffset.UtcNow, result.LastHeavyMaintenanceAt);
-                _settings.LastMaintenanceAt = saved.LastMaintenanceAt;
-                _settings.LastHeavyMaintenanceAt = saved.LastHeavyMaintenanceAt;
+                _settings.CopyMaintenanceTimes(saved);
             }
             BackgroundMonitor.RecordCompletion(_settings.LastMaintenanceAt ?? DateTimeOffset.MinValue, result);
             var restartTask = result.SafetyStopped
                 ? Task.CompletedTask
                 : SafeRestartService.HandleIfRequiredAsync(_settings, result, _maintenanceCancellation.Token);
             _maintenanceRunning = false;
+            RefreshMonitoringControls();
             UpdateStatusPolling();
 
             ResultList.Items.Clear();
@@ -269,6 +279,11 @@ public partial class MainWindow
             SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
             RefreshMonitoring();
             await restartTask;
+            if (result.RestartCancelled)
+            {
+                SetStatus(MaintenanceStatusText, () => result.SummaryForLanguage(_settings.Language));
+                SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -308,8 +323,9 @@ public partial class MainWindow
     {
         try
         {
-            if (_maintenanceCancellation is { } local) local.Cancel();
-            else if (MonitorStatusReader.IsRestartPending()) IdleCarePaths.WriteSignal("restart.cancel");
+            var restarting = MonitorStatusReader.IsRestartPending();
+            if (restarting) IdleCarePaths.WriteSignal("restart.cancel");
+            else if (_maintenanceCancellation is { } local) local.Cancel();
             else if (HasElevatedMaintenanceWorker || MonitorStatusReader.IsManualMaintenanceRunning()) IdleCarePaths.WriteSignal("manual.cancel.request");
             else if (MonitorStatusReader.IsMaintenanceRunning()) IdleCarePaths.WriteSignal("cancel.request");
             else
@@ -317,7 +333,8 @@ public partial class MainWindow
                 RefreshMonitoringControls();
                 return;
             }
-            SetStatus(MaintenanceStatusText, "İptal isteği gönderildi; geçerli adım güvenle tamamlandıktan sonra duracak.");
+            SetStatus(MaintenanceStatusText, restarting ? "Yeniden başlatmayı iptal etme isteği gönderildi."
+                : "İptal isteği gönderildi; geçerli adım güvenle tamamlandıktan sonra duracak.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

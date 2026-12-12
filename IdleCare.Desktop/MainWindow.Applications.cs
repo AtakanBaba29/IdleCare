@@ -48,6 +48,11 @@ public partial class MainWindow
 
     private async Task ReviewAppUpdatesAsync()
     {
+        if (MonitorStatusReader.IsRestartPending())
+        {
+            SetStatus(AppListStatusText, "Yeniden başlatma bekleniyor.");
+            return;
+        }
         await _settingsStore.LoadAsync();
         if (_settingsStore.LastLoadWarning is { } settingsWarning)
         {
@@ -127,6 +132,11 @@ public partial class MainWindow
         var warning = T("Seçilen uygulamalar güncellenecek. Açık uygulamalar ayarlara göre kapatılıp yeniden açılabilir; kapanmazlarsa zorla kapatılabilir. Önce çalışmalarınızı kaydedin. Devam edilsin mi?");
         if (MessageBox.Show(this, warning, T("Seçili Uygulamaları Güncelle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) { SetStatus(AppListStatusText, "Güncelleme başlatılmadı."); return; }
 
+        if (MonitorStatusReader.IsRestartPending())
+        {
+            SetStatus(AppListStatusText, "Yeniden başlatma bekleniyor.");
+            return;
+        }
         var operationSettings = CloneSettings(settings);
         operationSettings.UygulamalariOtomatikGuncelle = true;
         try { await SaveEditorSettingsAsync(settings); }

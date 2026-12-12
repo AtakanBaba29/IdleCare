@@ -98,9 +98,10 @@ internal static class ManualMaintenanceWorker
 
     private static async Task WatchForCancellationAsync(CancellationTokenSource cancellation, CancellationToken stopToken)
     {
+        var signalPath = Path.Combine(IdleCarePaths.UserStateDirectory, CancellationSignalName);
         while (!stopToken.IsCancellationRequested && !cancellation.IsCancellationRequested)
         {
-            if (IdleCarePaths.StateDirectories.Any(directory => File.Exists(Path.Combine(directory, CancellationSignalName))))
+            if (File.Exists(signalPath))
             {
                 IdleCarePaths.ClearSignal(CancellationSignalName);
                 cancellation.Cancel();

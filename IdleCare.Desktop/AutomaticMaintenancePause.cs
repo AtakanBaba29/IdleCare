@@ -6,6 +6,7 @@ internal sealed class AutomaticMaintenancePause(string directory)
 {
     public const string WaitingMessage = "Otomatik bakım kullanıcı tarafından ertelendi.";
     private readonly string _path = Path.Combine(directory, "automatic-maintenance-pause.txt");
+    internal string FilePath => _path;
 
     public DateTimeOffset? ActiveUntil(DateTimeOffset now)
     {

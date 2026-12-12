@@ -130,4 +130,259 @@ foreach(var language in new[]{"tr-TR","en-US","ru-RU"})
         && !line.Contains("doğrulanamadı") && !line.Contains("atlandı") && !line.Contains("gerekli") && !line.Contains("açılmalı"))),
         "localized retry totals "+language);
 }
+
+var offer = new WingetUpgradeEntry("App.Id", "App", "1", "2", "winget");
+var success = Attempt("APP.ID", "Updated", "WinGet");
+bool Visible(WingetUpgradeEntry row, params AppUpdateOutcome[] newestFirst) =>
+    SystemMaintenanceSteps.FilterRecentUpdates([row], newestFirst, now).Count == 1;
+Check(!Visible(offer, success), "suppress a stale listing for a verified version");
+Check(!Visible(offer, success with { Status = "ApplicationOpenRequired" }), "verified version awaiting app reopen");
+Check(Visible(offer, success with { Status = "Failed" }, success), "new failure supersedes old success at the same timestamp");
+Check(Visible(offer, success with { Status = "Unverified" }, success), "latest verification failure is visible");
+Check(Visible(offer, success with { At = now.AddHours(3) }), "clock correction does not hide an update");
+Check(Visible(offer, success with { At = now.AddMinutes(-11) }), "known version cooldown expires");
+Check(Visible(offer, success with { Source = "msstore" }), "different source never suppresses update");
+Check(Visible(offer with { Available = "3" }, success), "new target bypasses cooldown");
+Check(Visible(offer with { Current = "0.9" }, success), "changed installed version bypasses cooldown");
+var unknownOffer = offer with { Current = "Unknown" };
+Check(!Visible(unknownOffer, success with { At = now.AddDays(-6) }) &&
+    Visible(unknownOffer, success with { At = now.AddDays(-8) }), "unknown version uses its own seven-day window");
+foreach (var language in new[] { "tr-TR", "en-US", "ru-RU" })
+    Check(new AppUpdateSummary([]).Format(language) == UiTranslations.Translate("Uygulanabilir güncelleme yok.", language),
+        "no success percentage without results " + language);
+
+var validJson = JsonSerializer.Serialize(success);
+var missingSource = JsonSerializer.Serialize(success with { Source = null! });
+Check(AppUpdateHistoryStore.ReadValid(["{", missingSource, "null", validJson], 1).Single() == success,
+    "invalid rows do not use up the latest-result limit");
+var newer = success with { Id = "Second" };
+Check(AppUpdateHistoryStore.ReadValid([JsonSerializer.Serialize(newer), validJson], 1).Single() == newer,
+    "newest valid outcome first");
+var rowCost = System.Text.Encoding.UTF8.GetByteCount("Ğ" + Environment.NewLine);
+Check(HistoryFile.Retain(["Ğ", "Ö", "A"], 3, 2 * rowCost).SequenceEqual(["Ö", "Ğ"]),
+    "byte budget includes non-ASCII characters and both newlines");
+Check(HistoryFile.Retain(["Ğ", "Ö"], 2, 2 * rowCost - 1).SequenceEqual(["Ğ"]),
+    "one byte below threshold keeps only the most recent complete record");
+Check(HistoryFile.Retain(["a","b","c"], 2, 100).SequenceEqual(["b","a"]), "history count bound and save order");
+Check(HistoryFile.LimitDetail("abc😀def", 5) == "abc…", "detail limit preserves Unicode pairs");
+var bounded = HistoryFile.LimitDetails([new string('ğ', 65535), "abc", "extra"]).ToArray();
+Check(bounded.Length == 2 && bounded[1] == "…" && JsonSerializer.SerializeToUtf8Bytes(bounded).Length < HistoryFile.MaximumBytes,
+    "detail limits apply across the whole entry");
+
+JsonElement ManualRecord(int pid, DateTimeOffset start, bool apps = true) =>
+    JsonSerializer.SerializeToElement(new { Phase = "Bakim", Manual = true, AppsOnly = apps, Pid = pid,
+        StepName = "Uygulamalar", StepStarted = start });
+Check(BackgroundMonitor.ParseManualStep(ManualRecord(Environment.ProcessId, now), true, now)?.Started == now,
+    "manual step resumes in the same process");
+Check(BackgroundMonitor.ParseManualStep(ManualRecord(-1, now), true, now) is null, "old worker cannot seed a new ETA");
+Check(BackgroundMonitor.ParseManualStep(ManualRecord(Environment.ProcessId, now, false), true, now) is null,
+    "standalone and full maintenance timers stay separate");
+Check(BackgroundMonitor.ParseManualStep(ManualRecord(Environment.ProcessId, now.AddMinutes(1)), true, now) is null,
+    "invalid future step start is ignored");
+MonitorStatusReader.Step[] etaSteps = [new("Disk", "", 10), new("Olaylar", "", 20), new("AgirIsler", "", 30)];
+var activeStage = new MonitorStatusReader.Status("Bakim", "", "Olaylar", "", 0, 16,
+    now.LocalDateTime.AddSeconds(-5), now.LocalDateTime, Environment.ProcessId, true, null, null);
+var estimate = MonitorStatusReader.EstimateRemaining(activeStage, etaSteps, [], new Dictionary<string,double>(), now.LocalDateTime);
+Check(estimate is { Processed: 1, Seconds: 45, Percent: 25, WaitingForCurrent: false },
+    "failed past stages are not counted again in remaining time");
+Check(MonitorStatusReader.EstimateRemaining(activeStage, etaSteps, ["Disk", "Olaylar", "AgirIsler"],
+    new Dictionary<string,double>(), now.LocalDateTime) == estimate, "stale completion data cannot skip the current stage");
+Check(MonitorStatusReader.EstimateRemaining(activeStage with { StepStarted = now.LocalDateTime.AddMinutes(-1) },
+    etaSteps, ["Disk"], new Dictionary<string,double>(), now.LocalDateTime) is { Seconds: 30, WaitingForCurrent: true },
+    "overrun reports waiting and time for later stages");
+
+var plan = new MaintenanceSettings { BostaDakika = 16, BakimAraligiSaat = 24, DusukPildeBakimiErtele = false,
+    LastMaintenanceAt = now.AddHours(-1), CpuEsigiYuzde = 30, AgEsigiKBs = 100 };
+var idleEnough = TimeSpan.FromMinutes(16);
+(TimeSpan Delay, string Reason)? Blocked(TimeSpan idle, DateTimeOffset? pause = null, DateTimeOffset? retry = null) =>
+    BackgroundMonitor.WaitBeforeSampling(plan, now, idle, pause, retry);
+Check(Blocked(idleEnough)?.Delay == TimeSpan.FromHours(23), "no system sampling before maintenance interval");
+Check(Blocked(TimeSpan.Zero)?.Delay == TimeSpan.FromHours(23), "active use does not shorten the maintenance interval");
+Check(Blocked(idleEnough, now.AddMinutes(12))?.Delay == TimeSpan.FromMinutes(12), "snooze expiration sets next check");
+Check(Blocked(idleEnough, null, now.AddMinutes(10))?.Delay == TimeSpan.FromMinutes(10), "retry cooldown suspends measurement");
+plan.LastMaintenanceAt = now.AddHours(-24);
+Check(Blocked(TimeSpan.FromMinutes(15.75))?.Delay == TimeSpan.FromSeconds(15), "wake at the idle boundary");
+Check(Blocked(idleEnough, now, now) == null, "sample load when both windows expire");
+plan.LastMaintenanceAt = null;
+Check(Blocked(TimeSpan.Zero)?.Delay == idleEnough, "first maintenance respects idle requirement");
+Check(BackgroundMonitor.LoadReason(plan,null,0).Contains("ölçülüyor"), "first sample cannot start automatic maintenance");
+Check(BackgroundMonitor.LoadReason(plan,31,0).StartsWith("İşlemci"), "busy CPU postpones maintenance");
+Check(BackgroundMonitor.LoadReason(plan,2,101*1024).StartsWith("Ağ"), "busy network postpones maintenance");
+Check(BackgroundMonitor.LoadReason(plan,30,100*1024).Contains("başlatılıyor"), "load at configured limits is accepted");
+Check(BackgroundMonitor.LoadReason(plan,31,0) == BackgroundMonitor.LoadReason(plan,94,0),
+    "sustained CPU load keeps a stable status");
+Check(BackgroundMonitor.LoadReason(plan,1,101*1024) == BackgroundMonitor.LoadReason(plan,2,10240*1024),
+    "sustained transfers keep a stable status");
+foreach (var language in new[] { "en-US", "ru-RU" })
+{
+    foreach (var reason in new[] { BackgroundMonitor.LoadReason(plan,31,0),
+                 BackgroundMonitor.LoadReason(plan,1,200*1024), "Pil düzeyi < %25. Otomatik bakım ertelendi." })
+    {
+        var translated = UiTranslations.Translate(reason, language);
+        Check(!translated.Contains("ertelendi") && !translated.Contains("Pil düzeyi") && !translated.Contains("yüksek"),
+            "translated standby condition " + language);
+    }
+}
+using (var data = JsonDocument.Parse("""
+    {"boSTaDaKiKa":34,"BakimAraligiSaat":48,"CpuEsigiYuzde":22,"AgEsigiKbs":344,
+     "MinimumPilYuzdesi":32,"DusukPildeBakimiErtele":false,"OyunModuAcikTut":true,
+     "Extra":{"BostaDakika":1},"TempEskiGun":43}
+    """))
+{
+    var schedule = SettingsStore.ReadMonitorPlan(data.RootElement);
+    Check(schedule.BostaDakika == 34 && schedule.BakimAraligiSaat == 48, "schedule reads case-insensitive top-level fields");
+    Check(schedule.CpuEsigiYuzde == 22 && schedule.AgEsigiKBs == 344, "schedule load thresholds");
+    Check(schedule.MinimumPilYuzdesi == 32 && !schedule.DusukPildeBakimiErtele && schedule.OyunModuAcikTut,
+        "schedule power and game options");
+    Check(schedule.AdditionalProperties is null && schedule.TempEskiGun == new MaintenanceSettings().TempEskiGun,
+        "standby keeps only scheduling settings");
+}
+using (var data = JsonDocument.Parse("""{"BostaDakika":0,"BakimAraligiSaat":9999,"CpuEsigiYuzde":-1,"MinimumPilYuzdesi":2}"""))
+{
+    var schedule = SettingsStore.ReadMonitorPlan(data.RootElement);
+    Check(schedule.BostaDakika == 1 && schedule.BakimAraligiSaat == 720 &&
+        schedule.CpuEsigiYuzde == 5 && schedule.MinimumPilYuzdesi == 10, "same safety limits on the standby path");
+}
+using (var data = JsonDocument.Parse("""{"BostaDakika":"invalid"}"""))
+{
+    var rejected = false;
+    try { SettingsStore.ReadMonitorPlan(data.RootElement); }
+    catch (InvalidOperationException) { rejected = true; }
+    Check(rejected, "invalid schedule requires full settings recovery");
+}
+var tick = new MaintenanceProgress("WinUpdate", "Windows", "Downloading", ["Temp"])
+{
+    WindowsUpdate = new WindowsUpdateProgress(false, 15, now, 60),
+    UpdateSummary = ["WinUpdate|S|First"]
+};
+Check(!BackgroundMonitor.AutomaticProgress.SameSummary(null, tick), "first progress always writes a summary");
+Check(BackgroundMonitor.AutomaticProgress.SameSummary(tick,
+    tick with { Info = "Installing", WindowsUpdate = new WindowsUpdateProgress(true, 40, now, 80) }),
+    "live progress does not rewrite the same summary");
+Check(!BackgroundMonitor.AutomaticProgress.SameSummary(tick, tick with { UpdateSummary = ["WinUpdate|S|Next"] }),
+    "summary changes with same number of entries are published");
+Check(!BackgroundMonitor.AutomaticProgress.SameSummary(tick, tick with { CompletedSteps = ["Temp", "WinUpdate"] }),
+    "completed steps are published");
+Check(!BackgroundMonitor.AutomaticProgress.SameSummary(tick, tick with { StepName = "Suruculer" }),
+    "stage transitions are published");
+var durations = new Dictionary<string, double> { ["GeriYukleme"] = 10 };
+var automatic = new BackgroundMonitor.AutomaticProgress("test", plan, durations, now);
+automatic.Finish(["GeriYukleme"], now.AddSeconds(20));
+automatic.Finish(["GeriYukleme"], now.AddSeconds(40));
+Check(Math.Abs(durations["GeriYukleme"] - 13.5) < .001, "ETA learns a completed stage only once");
+foreach(var seconds in new[] { 1, 86401 })
+{
+    var invalid = new BackgroundMonitor.AutomaticProgress("test", plan, durations, now);
+    invalid.Finish(["GeriYukleme"], now.AddSeconds(seconds));
+    Check(Math.Abs(durations["GeriYukleme"] - 13.5) < .001, "ignore implausible stage duration " + seconds);
+}
+Check(MaintenancePlan.NextRun(now, 24) - now == TimeSpan.FromHours(24), "24-hour interval preserved");
+Check(MaintenancePlan.NextRun(now.ToOffset(TimeSpan.FromHours(-5)), 24) == now.AddHours(24),
+    "schedule preserves elapsed hours across offset changes");
+Check(MaintenancePlan.NextRun(DateTimeOffset.MaxValue, 24) is null, "invalid date cannot overflow next run");
+plan.LastMaintenanceAt = DateTimeOffset.MaxValue;
+Check(Blocked(idleEnough) is { Reason: MaintenancePlan.InvalidLastRun, Delay.TotalMinutes: 30 },
+    "invalid timestamp defers maintenance safely");
+plan.LastMaintenanceAt = null;
+Check(Blocked(TimeSpan.Zero)?.Delay == TimeSpan.FromMinutes(16), "normal idle delay after invalid date correction");
+Check(!MonitorStatusReader.IsWorkerName("PowerShell") && !MonitorStatusReader.IsWorkerName("IdleCareSetup"),
+    "unrelated process cannot own an active maintenance record");
+Check(MonitorStatusReader.IsWorkerName("idlecare"), "monitor process recognized");
+foreach (var lang in new[] { "en-US", "ru-RU" })
+    Check(UiTranslations.Translate(MaintenancePlan.InvalidLastRun, lang) != MaintenancePlan.InvalidLastRun,
+        "invalid date warning localized " + lang);
+
+Check(SettingsStore.MergeCompletion(DateTimeOffset.MaxValue, now, now) == now,
+    "successful manual completion repairs an invalid future date");
+Check(SettingsStore.MergeCompletion(now, now.AddHours(-2), now) == now,
+    "delayed completion cannot roll a valid schedule back");
+Check(SettingsStore.MergeCompletion(now, null, now) == now, "skipped heavy step keeps its previous date");
+Check(SettingsStore.MergeCompletion(now, DateTimeOffset.MaxValue, now) == now,
+    "stale future candidate cannot overwrite a valid time");
+Check(SettingsStore.ParseTimestamp(now.ToString("O", CultureInfo.InvariantCulture)) == now,
+    "exact timestamp and offset round trip");
+foreach (var broken in new[] { "", "not a date", "2026-01-", "14:08:43", "2026-11-30" })
+    Check(SettingsStore.ParseTimestamp(broken) is null, "incomplete maintenance time rejected " + broken);
+var previousCulture = CultureInfo.CurrentCulture;
+try
+{
+    CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+    Check(SettingsStore.ParseTimestamp("03/05/2025 11:00:00") is { Day: 3, Month: 5 },
+        "legacy local time interpreted consistently");
+}
+finally { CultureInfo.CurrentCulture = previousCulture; }
+var invalidTime = new MaintenanceSettings { InvalidMaintenanceTimestamp = true };
+plan.CopyMaintenanceTimes(invalidTime);
+Check(Blocked(idleEnough)?.Reason == MaintenancePlan.InvalidLastRun,
+    "invalid timestamp defers automatic maintenance even when idle");
+plan.CopyMaintenanceTimes(new MaintenanceSettings { LastMaintenanceAt = now.AddHours(3) });
+Check(Blocked(idleEnough)?.Reason == MaintenancePlan.InvalidLastRun, "clock correction has an explicit warning");
+plan.CopyMaintenanceTimes(new MaintenanceSettings { LastMaintenanceAt = now });
+Check(Blocked(idleEnough)?.Delay == TimeSpan.FromHours(24), "completed run restores original interval");
+Check(plan.BostaDakika == 16 && plan.BakimAraligiSaat == 24, "refreshing timestamps preserves editor preferences");
+var weekly = new MaintenanceSettings { HaftalikAgirIsler = true, EskiBilesenleriTemizle = true, ResetBase = false };
+Check(!MaintenancePlan.HeavyDue(weekly, false, now, DateTimeOffset.MaxValue) &&
+    MaintenancePlan.HeavyDue(weekly, true, now, DateTimeOffset.MaxValue),
+    "invalid weekly marker can be recovered by a manual run");
+Check(!MaintenancePlan.HeavyDue(weekly, true, now, now.AddDays(-6)) &&
+    MaintenancePlan.HeavyDue(weekly, false, now, now.AddDays(-7)), "weekly boundary unchanged");
+Check(IdleCarePaths.StateDirectories.SequenceEqual([IdleCarePaths.UserStateDirectory]),
+    "live maintenance state is scoped to the current account");
+Check(SafeRestartService.LostIdle(false, 16, TimeSpan.FromSeconds(1)), "activity cancels an idle-only restart");
+Check(!SafeRestartService.LostIdle(false, 16, TimeSpan.FromMinutes(16)), "idle threshold is inclusive");
+Check(!SafeRestartService.LostIdle(true, 16, TimeSpan.Zero), "immediate option is independent of idle input");
+Check(SafeRestartService.LostIdle(false, 0, TimeSpan.Zero), "invalid threshold cannot bypass active input");
+Check(MonitorStatusReader.RestartCountdown(TimeSpan.FromSeconds(119.6), "tr-TR").StartsWith("2 dk 0 sn "),
+    "countdown rounds before splitting minutes and seconds");
+Check(MonitorStatusReader.RestartCountdown(TimeSpan.FromSeconds(-2), "tr-TR").StartsWith("0 sn "),
+    "countdown cannot go negative");
+var cancelledRestart = new MaintenanceResult { RestartCancelled = true, DeletedFiles = 4 };
+foreach (var language in new[] { "tr-TR", "en-US", "ru-RU" })
+{
+    var message = UiTranslations.Translate(SafeRestartService.CancelledMessage, language);
+    var report = cancelledRestart.SummaryForLanguage(language);
+    Check(report.EndsWith(message) && report.Contains("4") && !report.Contains(UiTranslations.Translate("Bakım iptal edildi.", language)),
+        "restart cancellation preserves the completed maintenance result " + language);
+    Check(language == "tr-TR" || !MonitorStatusReader.RestartCountdown(TimeSpan.FromSeconds(72), language).Contains("kaldı"),
+        "countdown localized " + language);
+}
+
+var badBatch = new AppBatchProgress(2, 0, 0, null, 30, 40);
+var downloadStage = activeStage with { StepName = "WinUpdate", Updated = null,
+    StepStarted = now.LocalDateTime, WindowsUpdate = new(false, 50, now, 60) };
+var downloadEta = MonitorStatusReader.EstimateRemaining(downloadStage, [new("WinUpdate", "", 60)],
+    [], new Dictionary<string, double>(), now.LocalDateTime.AddSeconds(10));
+Check(!badBatch.IsValid, "active package must have a start time");
+Check((badBatch with { Started = now }).IsValid, "timed package accepted");
+Check((badBatch with { CurrentSeconds = 0 }).IsValid, "between-package snapshot accepted");
+Check(!(badBatch with { Processed = 2, Started = now }).IsValid, "completed queue has no active package");
+Check(downloadEta.Seconds == 50, "missing sample time must not freeze Windows ETA");
+Check(MonitorStatusReader.EstimateRemaining(downloadStage with { Updated = now.LocalDateTime.AddSeconds(5) },
+    [new("WinUpdate", "", 60)], [], new Dictionary<string, double>(), now.LocalDateTime.AddSeconds(10)).Seconds == 55,
+    "valid Windows progress retains its original sample time");
+Check(SettingsStore.ParseTimestamp("14:08:43.100") is null && SettingsStore.ParseTimestamp("08:43:21 -03:00") is null,
+    "fractional seconds and zone signs are not dates");
+Check(SettingsStore.ParseTimestamp("2026-01-21T09:00:00+03:00") is { Month: 1, Day: 21 }, "ISO date without fractions accepted");
+
+// Use an in-memory definition only. Never register or run a real task in this suite.
+dynamic scheduler = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true)!)!;
+scheduler.Connect();
+dynamic taskDefinition = MonitoringTaskInstaller.BuildDefinition((object)scheduler, WindowsContext.CurrentUserSid());
+Check((bool)!taskDefinition.Settings.DisallowStartIfOnBatteries, "battery logon allowed");
+Check((bool)!taskDefinition.Settings.StopIfGoingOnBatteries, "unplugging does not terminate the monitor");
+Check((string)taskDefinition.Settings.ExecutionTimeLimit == "PT0S", "no 72-hour timeout");
+Check((int)taskDefinition.Actions.Count == 1 && (string)taskDefinition.Actions.Item(1).Arguments == "--background",
+    "one background command");
+Check((int)taskDefinition.Triggers.Count == 1 && (int)taskDefinition.Triggers.Item(1).Type == 9 &&
+    !string.IsNullOrEmpty((string)taskDefinition.Triggers.Item(1).UserId), "account-specific logon trigger");
+Check((int)taskDefinition.Principal.LogonType == 3 && (int)taskDefinition.Settings.MultipleInstances == 2,
+    "interactive task ignores duplicate starts");
+taskDefinition.Settings.Enabled = false;
+taskDefinition.Settings.DisallowStartIfOnBatteries = true;
+taskDefinition.Settings.StopIfGoingOnBatteries = true;
+taskDefinition.Settings.ExecutionTimeLimit = "PT72H";
+MonitoringTaskInstaller.SetMonitorPolicy((object)taskDefinition);
+Check((bool)!taskDefinition.Settings.Enabled && (bool)!taskDefinition.Settings.DisallowStartIfOnBatteries &&
+    (bool)!taskDefinition.Settings.StopIfGoingOnBatteries && (string)taskDefinition.Settings.ExecutionTimeLimit == "PT0S",
+    "updating a disabled definition preserves its disabled state");
 Console.WriteLine($"{count} checks passed");

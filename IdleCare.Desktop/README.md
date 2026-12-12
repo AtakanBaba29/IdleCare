@@ -21,7 +21,7 @@ dotnet publish .\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained 
 Windows x64, .NET 10 SDK ve Inno Setup 6 gerekir. Aşağıdaki komutları depo kökünde PowerShell ile çalıştırın. Kurulum betiği, dağıtım dosyalarını deponun bir üst dizinindeki outputs klasöründe arar.
 
 ~~~powershell
-$payload = '..\outputs\IdleCare-4.5.10-current'
+$payload = '..\outputs\IdleCare-4.5.11-current'
 dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -p:DebugType=None -o $payload
 if ($LASTEXITCODE -ne 0) { throw "Derleme başarısız." }
 Copy-Item -LiteralPath .\README.txt, .\History.txt -Destination $payload -Force
@@ -67,11 +67,18 @@ Diğer servisler, izleme ve bakım işlerini arayüzden bağımsız tutar. Aray�
 - İzleme sekmesi bakım kontrollerini, ilerleme bilgisini ve rapor düğmesini içerir. Bakım kısayolu Genel sekmesinden oluşturulur. Bellek testi, sistem onarımı ve Defender taraması Tanılama ve Onarım sekmesinden açılır.
 - İzleme çubukları konsol yazı tipiyle uyumlu ASCII karakterleri kullanır; satır yüksekliği taşmayı önleyecek şekilde sabitlenmiştir.
 - Pencere ve Windows `.exe` dosyası yalnızca bilgisayar çiziminden oluşan IdleCare simgesini kullanır.
-- Bakım sürerken İzleme sekmesindeki ETA 2 saniyede bir yeniden hesaplanır. Sekme kapalıyken pencere yenilemesi durur; arka plan izleyicisi bakım eşiği uzakken dakikada bir, eşik yaklaşınca 15 saniyede bir örnek alır.
+- Bakım sürerken İzleme sekmesindeki ETA 2 saniyede bir yeniden hesaplanır. Sekme kapalıyken pencere yenilemesi durur.
+- Arka plan izleyicisi beklerken Windows'un iş parçacığı havuzunu ve desteklenen sistemlerde enerji tasarrufu önceliğini kullanır. Bakım öncesinde tüm ayarları yeniden okur ve normal önceliğine döner.
+- İzleme görevi Windows oturumuyla başlar. Pille çalışırken de izleme devam eder. Otomatik bakımın pilde ertelenmesini ve pil eşiğini Genel sekmesinden ayarlayabilirsiniz. Windows'un 72 saatlik görev sınırı izleyiciye uygulanmaz.
+- Bakım veya bekleyen yeniden başlatma sırasında önce İzleme sekmesindeki iptal düğmesini kullanın. İşlem sonlanınca otomatik izlemeyi durdurabilirsiniz.
+- Otomatik bakımda adım süreleri bellekte izlenir. Canlı ilerleme `durum.json` dosyasına yazılır. `state.json` ilk bildirimde, adım veya özet değişince ve bakım bittiğinde güncellenir.
+- Ayar değişiklikleri, erteleme, uykudan dönüş ve zamanlama izleyiciyi uyandırır. Pil değişiklikleri yalnızca pil koşulu bakım kararını etkileyebildiğinde değerlendirilir. Uzun bekleyişlerde her 30 dakikada dosya tarihleri kontrol edilir. Dosya bildirimleri kullanılamıyorsa dakikada bir yeniden denetlenir.
 - Bakım ve uygulama güncelleme tamamlanma bildirimleri bilinen oyunlardan biri öndeyse veya bir uygulama tam ekranı kaplıyorsa ertelenir; oyun/uygulama kapandıktan sonra gösterilir.
 - Tamir aracı DISM sağlık kontrolü ve onarımı, SFC sistem dosyası taraması, Windows’un kurulu olduğu sürücüde çevrimiçi disk denetimi, eski bileşen temizliği ve DNS önbelleği yenilemesini sıralı çalıştırır. Pencere kapanmadan dil değişikliği uygulanır; bir hata olursa dil seçimi geri alınır.
 - Otomatik izleme Windows oturum açılışında yönetici yetkili bir görev olarak çalışır. Görevi eklerken Windows UAC onayı gerekir; tek dosyalı uygulama `Program Files\IdleCare` altına kopyalanır ve görev bu kopyadan başlar. El ile bakım yönetici izni gerektirirse UAC onayı alınır ve bakım görünmeyen yardımcı işlemde sürerken IdleCare ana penceresi açık kalır; ilerleme ve iptal ana pencereden izlenir.
-- İzleme durumu ve günlükler diğer IdleCare parçalarıyla ortak durum klasörüne yazılır. Arka plan izleyicisi CPU, bellek ve ağ kullanımını ölçer; GPU ölçümü yapmaz.
+- İzleme durumu ve günlükler diğer IdleCare parçalarıyla ortak durum klasörüne yazılır. Bakım aralığı ve boşta kalma süresi dolduğunda işlemci ve ağ yükü ölçülür. Bekleme durumu değişmedikçe durum dosyası yeniden yazılmaz. Hareketsizlik süresi doğrudan Windows'tan alınır.
+- Arka plan görevi pencere kaynaklarını yüklemeden başlar. Bakım için gerekirse bildirim ve onay pencerelerini yöneten iş parçacığı devreye girer.
+- İzleme günlüğü yaklaşık 1 MiB seviyesinde yenilenir ve önceki günlük de tutulur. Temizlik geçmişi bundan bağımsızdır.
 
 Kurulu uygulamayı güncellemek için yeni sürümün kurulum dosyasını bakım tamamlandıktan sonra çalıştırın.
 ## Bakım kapsamı

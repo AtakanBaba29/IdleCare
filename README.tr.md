@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe"><img src="docs/images/download-tr.png" width="290" alt="Windows x64 için IdleCare indir"></a>
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.11/IdleCare-4.5.11-Setup.exe"><img src="docs/images/download-tr.png" width="290" alt="Windows x64 için IdleCare indir"></a>
 </p>
 
 <p align="center">
-  <strong>v4.5.10</strong> · 42,1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10">Sürüm notları</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
+  <strong>v4.5.11</strong> · 42,1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.11">Sürüm notları</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
 </p>
 
 <details>
@@ -25,16 +25,16 @@
 Bu komut kurulum dosyasının bağlantısını varsayılan tarayıcında açar. GitHub hesabı veya GitHub CLI gerekmez.
 
 ~~~powershell
-Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe'
+Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.11/IdleCare-4.5.11-Setup.exe'
 ~~~
 
 </details>
 
 ## İlk temizlik
 
-Kurulum için [`IdleCare-4.5.10-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe) dosyasını aç. Kurulum yönetici izni ister ve .NET 10 çalışma ortamını içerir. Türkçe, İngilizce veya Rusça seçebilirsin.
+Kurulum için [`IdleCare-4.5.11-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.11/IdleCare-4.5.11-Setup.exe) dosyasını aç. Kurulum yönetici izni ister ve .NET 10 çalışma ortamını içerir. Türkçe, İngilizce veya Rusça seçebilirsin.
 
-Kurulum dosyası dijital imzalı olmadığı için Windows bilinmeyen yayıncı uyarısı gösterebilir. Dosyanın SHA-256 değerini [sürüm notlarında belirtilen değerle](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10) karşılaştırabilirsin.
+Kurulum dosyası dijital imzalı olmadığı için Windows bilinmeyen yayıncı uyarısı gösterebilir. Dosyanın SHA-256 değerini [sürüm notlarında belirtilen değerle](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.11) karşılaştırabilirsin.
 
 1. **Temizlik** sekmesinde hangi önbelleklerin temizleneceğini ve dosyaların kaç gün saklanacağını seç.
 2. **Kaydet** düğmesine bas. **İzleme → Bakımı Başlat** yoluyla önizlemeyi aç.
@@ -80,6 +80,6 @@ Windows’ta **Ayarlar → Uygulamalar → Yüklü uygulamalar → IdleCare → 
 
 ## Kaynak kodu ve geliştirme
 
-[v4.5.10 kaynak kodu](https://github.com/AtakanBaba29/IdleCare/tree/v4.5.10) · [Derleme kılavuzu](IdleCare.Desktop/README.md) · [Testler](IdleCare.CompatibilityTests) · [Kurulum betiği](IdleCare.Installer) · [Sürüm geçmişi](History.txt) · [Hata bildir](https://github.com/AtakanBaba29/IdleCare/issues/new)
+[v4.5.11 kaynak kodu](https://github.com/AtakanBaba29/IdleCare/tree/v4.5.11) · [Derleme kılavuzu](IdleCare.Desktop/README.md) · [Testler](IdleCare.CompatibilityTests) · [Kurulum betiği](IdleCare.Installer) · [Sürüm geçmişi](History.txt) · [Hata bildir](https://github.com/AtakanBaba29/IdleCare/issues/new)
 
 IdleCare, yapay zekâ tarafından üretilen kodlarla geliştirilen bir C# ve WPF uygulamasıdır. [MIT Lisansı](LICENSE) ile yayımlanır.

@@ -99,8 +99,7 @@ public partial class MainWindow
     private static MaintenanceSettings CloneSettings(MaintenanceSettings source)
     {
         var clone = JsonSerializer.Deserialize<MaintenanceSettings>(JsonSerializer.Serialize(source, SettingsStore.JsonOptions), SettingsStore.JsonOptions)!;
-        clone.LastMaintenanceAt = source.LastMaintenanceAt;
-        clone.LastHeavyMaintenanceAt = source.LastHeavyMaintenanceAt;
+        clone.CopyMaintenanceTimes(source);
         return clone;
     }
 

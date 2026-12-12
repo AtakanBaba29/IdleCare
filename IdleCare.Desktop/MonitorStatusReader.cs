@@ -19,10 +19,10 @@ public sealed record MonitorLine(IReadOnlyList<MonitorSegment> Segments, bool Is
 
 public static class MonitorStatusReader
 {
-    private sealed record Step(string Name, string Short, int ExpectedSeconds);
+    internal sealed record Step(string Name, string Short, int ExpectedSeconds);
     private sealed record State(DateTime LastRun, DateTime LastHeavy, List<string> Done, List<string> Summary, Dictionary<string, double> StepDurations,
         string? Outcome = null, string? Cleanup = null);
-    private sealed record Status(string? Phase, string? Step, string? StepName, string? Info, double IdleMin, int NeedMin, DateTime? StepStarted, DateTime? Updated, int Pid, bool Manual, DateTime? Until, string? RestartPhase,
+    internal sealed record Status(string? Phase, string? Step, string? StepName, string? Info, double IdleMin, int NeedMin, DateTime? StepStarted, DateTime? Updated, int Pid, bool Manual, DateTime? Until, string? RestartPhase,
         AppBatchProgress? Apps = null, WindowsUpdateProgress? WindowsUpdate = null, bool AppsOnly = false);
     private static readonly object CacheLock = new();
     private static DateTimeOffset _scheduledTaskStateCachedAt = DateTimeOffset.MinValue;
@@ -106,7 +106,7 @@ public static class MonitorStatusReader
             if ((active.StepName == "Uygulamalar" || active.Info?.StartsWith("Windows Update · ") == true) && !string.IsNullOrWhiteSpace(active.Info))
                 lines.Add(MonitorLine.Pair(active.StepName == "Uygulamalar" ? "Uygulamalar  : " : "Windows Update: ", active.Info, "Cyan"));
             if (!applicationUpdateOnly)
-                lines.Add(new MonitorLine([new("Tahmini ilerleme: ", "Gray"), new('[' + GetBar(estimate.Percent / 100d, 24) + ']', "Cyan"), new($" %{estimate.Percent}  ({done.Count}/{steps.Length} adım)", "White")]));
+                lines.Add(new MonitorLine([new("Tahmini ilerleme: ", "Gray"), new('[' + GetBar(estimate.Percent / 100d, 24) + ']', "Cyan"), new($" %{estimate.Percent}  ({estimate.Processed}/{steps.Length} adım)", "White")]));
             var etaSegments = new List<MonitorSegment> { new("Kalan Süre   : ", "Gray") };
             var duration = FormatSpan(TimeSpan.FromSeconds(estimate.Seconds), settings.Language);
             if (estimate.WaitingForCurrent)
@@ -137,17 +137,13 @@ public static class MonitorStatusReader
             {
                 var info = background?.Info;
                 if (task == 4 && !string.IsNullOrWhiteSpace(info) && info != AutomaticMaintenancePause.WaitingMessage
+                    && info != MaintenancePlan.InvalidLastRun
                     && !info.StartsWith("Bakım aralığı bekleniyor", StringComparison.Ordinal))
                     lines.Add(MonitorLine.Pair("Durum        : ", info, "Gray"));
                 if (task == 4 && background is { NeedMin: > 0, IdleMin: >= 0 })
                 {
-                    var idle = background.IdleMin;
-                    if (background.Updated is { } updated)
-                    {
-                        var ageSeconds = (now - updated).TotalSeconds;
-                        if (ageSeconds is >= 0 and < 65) idle += ageSeconds / 60d;
-                    }
-                    idle = Math.Min(idle, background.NeedMin);
+                    // Idle records are event-driven. Reading Windows here also resets the bar on user input.
+                    var idle = Math.Min(SystemStatus.GetIdleTime().TotalMinutes, background.NeedMin);
                     lines.Add(MonitorLine.Pair("Hareketsiz   : ", $"{idle:N1} / {background.NeedMin} dk", "Gray")
                         with { IdleProgress = idle / background.NeedMin });
                 }
@@ -158,18 +154,25 @@ public static class MonitorStatusReader
         {
             if (restart is { RestartPhase: "RestartCountdown", Until: { } until })
             {
-                var left = Math.Max(0, (until - now).TotalSeconds);
-                lines.Add(MonitorLine.Pair("Yeniden başlatma: ", $"boşta · {Math.Floor(left / 60):0} dk {left % 60:0} sn kaldı (İzleme'den iptal edilebilir)", "Yellow"));
+                lines.Add(MonitorLine.Pair("Yeniden başlatma: ", RestartCountdown(until - now, settings.Language), "Yellow"));
             }
             else lines.Add(MonitorLine.Pair("Yeniden başlatma: ", "güncelleme istedi; bilgisayarın boşta kalması bekleniyor (iptal edilebilir)", "Yellow"));
         }
 
-        if (state.LastRun > DateTime.MinValue)
+        if (settings.InvalidMaintenanceTimestamp || state.LastRun > now ||
+            (task == 4 && background?.Info == MaintenancePlan.InvalidLastRun))
+            lines.Add(MonitorLine.Text(MaintenancePlan.InvalidLastRun, "Yellow"));
+        else if (state.LastRun > DateTime.MinValue)
         {
-            var next = state.LastRun.AddHours(settings.BakimAraligiSaat);
-            lines.Add(MonitorLine.Pair("Son bakım    : ", $"{state.LastRun:dd.MM.yyyy HH:mm}   ({FormatSpan(now - state.LastRun, settings.Language)} önce)", "White"));
-            if (active is null || applicationUpdateOnly)
-                lines.Add(MonitorLine.Pair("Sonraki      : ", next > now ? $"en erken {next:dd.MM.yyyy HH:mm}   ({FormatSpan(next - now, settings.Language)} sonra)" : "zamanı geldi, bilgisayar boşta kalınca başlar", next > now ? "White" : "Yellow"));
+            var last = new DateTimeOffset(state.LastRun.ToUniversalTime());
+            var localNow = new DateTimeOffset(now);
+            if (MaintenancePlan.NextRun(last, settings.BakimAraligiSaat) is { } next)
+            {
+                lines.Add(MonitorLine.Pair("Son bakım    : ", $"{state.LastRun:dd.MM.yyyy HH:mm}   ({FormatSpan(localNow - last, settings.Language)} önce)", "White"));
+                if (active is null || applicationUpdateOnly)
+                    lines.Add(MonitorLine.Pair("Sonraki      : ", next > localNow ? $"en erken {next:dd.MM.yyyy HH:mm}   ({FormatSpan(next - localNow, settings.Language)} sonra)" : "zamanı geldi, bilgisayar boşta kalınca başlar", next > localNow ? "White" : "Yellow"));
+            }
+            else lines.Add(MonitorLine.Text(MaintenancePlan.InvalidLastRun, "Yellow"));
         }
         else lines.Add(MonitorLine.Pair("Son bakım    : ", "henüz tamamlanmadı", "Yellow"));
 
@@ -182,10 +185,13 @@ public static class MonitorStatusReader
         {
             lines.Add(MonitorLine.Blank());
             lines.Add(MonitorLine.Text("Adımlar", "Cyan", true));
-            foreach (var step in steps)
+            var activeIndex = ActiveIndex(steps, active.StepName);
+            for (var i = 0; i < steps.Length; i++)
             {
-                if (done.Contains(step.Name)) lines.Add(new([new("  [x] ", "Green", true), new(step.Short, "Gray")]));
-                else if (active?.StepName == step.Name) lines.Add(new([new("  [>] ", "Cyan", true), new(step.Short, "White", true), new(active.StepStarted is { } started ? "  (" + FormatSpan(now - started, settings.Language) + ")" : string.Empty, "Yellow")]));
+                var step = steps[i];
+                if (activeIndex == i) lines.Add(new([new("  [>] ", "Cyan", true), new(step.Short, "White", true), new(active.StepStarted is { } started ? "  (" + FormatSpan(now - started, settings.Language) + ")" : string.Empty, "Yellow")]));
+                else if (i < activeIndex && !done.Contains(step.Name)) lines.Add(new([new("  [!] ", "Yellow", true), new(step.Short, "Gray")]));
+                else if (i < activeIndex || (activeIndex < 0 && done.Contains(step.Name))) lines.Add(new([new("  [x] ", "Green", true), new(step.Short, "Gray")]));
                 else lines.Add(new([new("  [ ] ", "DarkGray"), new(step.Short, "DarkGray")]));
             }
         }
@@ -202,6 +208,13 @@ public static class MonitorStatusReader
     {
         var blocks = (int)Math.Round(Math.Clamp(value, 0, 1) * width);
         return new string('=', blocks) + new string('-', width - blocks);
+    }
+
+    internal static string RestartCountdown(TimeSpan remaining, string language)
+    {
+        var seconds = Math.Max(0, Math.Ceiling(remaining.TotalSeconds));
+        var duration = FormatSpan(TimeSpan.FromSeconds(seconds), language);
+        return duration + " " + UiTranslations.Translate("kaldı (İzleme'den iptal edilebilir)", language);
     }
 
     private static string FormatSpan(TimeSpan span, string language)
@@ -224,21 +237,34 @@ public static class MonitorStatusReader
         return $"{(int)span.TotalSeconds} sn";
     }
 
-    private sealed record Estimate(int Seconds, int Percent, bool WaitingForCurrent);
+    internal sealed record Estimate(int Seconds, int Percent, bool WaitingForCurrent, int Processed);
 
-    private static Estimate EstimateRemaining(Status active, IReadOnlyList<Step> steps, IReadOnlyCollection<string> done,
+    private static int ActiveIndex(IReadOnlyList<Step> steps, string? name)
+    {
+        for (int i = 0; i < steps.Count; i++)
+            if (steps[i].Name == name) return i;
+        return -1;
+    }
+
+    internal static Estimate EstimateRemaining(Status active, IReadOnlyList<Step> steps, IReadOnlyCollection<string> done,
         IReadOnlyDictionary<string, double> durations, DateTime now)
     {
         var total = 0d;
         var completed = 0d;
         var remaining = 0d;
         var waiting = false;
-        foreach (var step in steps)
+        var activeIndex = ActiveIndex(steps, active.StepName);
+        int processed = 0;
+        for (var i = 0; i < steps.Count; i++)
         {
+            var step = steps[i];
             var expected = GetExpectedSeconds(step, durations);
             total += expected;
-            if (done.Contains(step.Name))
+            // The engine moves forward even if a stage throws. Do not schedule its
+            // time again or treat a stale snapshot as proof the current stage finished.
+            if (i < activeIndex || (activeIndex < 0 && done.Contains(step.Name)))
             {
+                processed++;
                 completed += expected;
                 continue;
             }
@@ -274,7 +300,9 @@ public static class MonitorStatusReader
                     if (!phase.Installing) remaining += expected / 2;
                     elapsed = Math.Max(0, (now - phase.Started.LocalDateTime).TotalSeconds);
                     var predicted = phase.ProjectedSeconds ?? expected / 2;
-                    var atSample = Math.Max(0, ((active.Updated ?? now) - phase.Started.LocalDateTime).TotalSeconds);
+                    // Using the current clock for a missing sample moves the finish time on every refresh.
+                    var atSample = active.Updated is { } sampled
+                        ? Math.Max(0, (sampled - phase.Started.LocalDateTime).TotalSeconds) : 0;
                     budget = atSample + predicted * (1 - share);
                 }
             }
@@ -283,7 +311,7 @@ public static class MonitorStatusReader
             else if (fraction < 1 && (budget > 0 || active.Apps is null)) waiting = true;
         }
         var percent = total > 0 ? Math.Clamp((int)Math.Floor(100 * completed / total), 0, 99) : 0;
-        return new((int)Math.Ceiling(Math.Clamp(remaining, 0, 86400)), percent, waiting || remaining <= 0);
+        return new((int)Math.Ceiling(Math.Clamp(remaining, 0, 86400)), percent, waiting || remaining <= 0, processed);
     }
 
     private static double GetExpectedSeconds(Step step, IReadOnlyDictionary<string, double> durations)
@@ -314,7 +342,8 @@ public static class MonitorStatusReader
             GetDouble(root.Value, "IdleMin", -1), GetInt(root.Value, "NeedMin"), ReadDate(root.Value, "StepStarted"), ReadDate(root.Value, "Updated"),
             GetInt(root.Value, "Pid"), GetBool(root.Value, "Manual"), ReadDate(root.Value, "Until"), GetString(root.Value, "Phase"),
             apps is { IsValid: true } ? apps : null,
-            windows is { Percent: >= 0 and <= 100, ProjectedSeconds: null or (>= 0 and <= 86400) } ? windows : null,
+            windows is { Percent: >= 0 and <= 100, ProjectedSeconds: null or (>= 0 and <= 86400) }
+                && windows.Started != default ? windows : null,
             GetBool(root.Value, "AppsOnly"));
     }
 
@@ -331,7 +360,8 @@ public static class MonitorStatusReader
         {
             try
             {
-                using var document = JsonDocument.Parse(File.ReadAllText(path));
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var document = JsonDocument.Parse(file);
                 if (document.RootElement.ValueKind == JsonValueKind.Object) return document.RootElement.Clone();
             }
             catch (IOException) { }
@@ -353,13 +383,18 @@ public static class MonitorStatusReader
         {
             using var process = Process.GetProcessById(status.Pid);
             // A PID can be assigned to another process after the original worker exits.
-            if (status.Updated is { } written) return process.StartTime.ToUniversalTime() <= written.ToUniversalTime();
-            return process.ProcessName.Equals("IdleCare", StringComparison.OrdinalIgnoreCase) && !process.HasExited;
+            if (!IsWorkerName(process.ProcessName) || process.HasExited) return false;
+            return status.Updated is not { } written || process.StartTime.ToUniversalTime() <= written.ToUniversalTime();
         }
         catch (ArgumentException) { return false; }
         catch (InvalidOperationException) { return false; }
         catch (System.ComponentModel.Win32Exception) { return false; }
     }
+
+    internal static bool IsWorkerName(string name) =>
+        string.Equals(name, "IdleCare", StringComparison.OrdinalIgnoreCase) ||
+        (System.Reflection.Assembly.GetEntryAssembly() == typeof(MonitorStatusReader).Assembly &&
+         string.Equals(name, Path.GetFileNameWithoutExtension(Environment.ProcessPath), StringComparison.OrdinalIgnoreCase));
 
     public static int? GetScheduledTaskState()
     {
@@ -409,10 +444,14 @@ public static class MonitorStatusReader
         return string.IsNullOrWhiteSpace(status!.Info) ? status.Step : status.Info;
     }
 
-    public static bool IsRestartPending()
+    public static bool IsRestartPending() => IsRestartPending(out _);
+
+    internal static bool IsRestartPending(out bool countingDown)
     {
         var restart = ReadStatus("restart.json");
-        return IsLiveRestart(restart);
+        var pending = IsLiveRestart(restart);
+        countingDown = pending && restart?.RestartPhase == "RestartCountdown";
+        return pending;
     }
 
     // Before 4.5.6 only a finished run cleared Done and wrote a full summary.

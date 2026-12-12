@@ -48,6 +48,7 @@ public sealed class MaintenanceResult
     public string? HistoryWarning { get; set; }
     public bool SafetyStopped { get; set; }
     public bool RebootRequired { get; set; }
+    internal bool RestartCancelled { get; set; }
     public DateTimeOffset? LastHeavyMaintenanceAt { get; set; }
     public List<string> Details { get; } = [];
     public List<string> CompletedSteps { get; } = [];
@@ -65,7 +66,9 @@ public sealed class MaintenanceResult
             .Replace("{0}", DeletedFiles.ToString("N0", System.Globalization.CultureInfo.CurrentCulture), StringComparison.Ordinal)
             .Replace("{1}", FormatBytes(ReclaimedBytes), StringComparison.Ordinal)
             + (RecycledFiles > 0 ? $" • {UiTranslations.Translate("Kutuya taşınan", language)}: {RecycledFiles:N0} ({FormatBytes(RecycledBytes)})" : "")
-            + $" • {UiTranslations.Translate("Atlanan dosya", language)}: {SkippedFiles:N0}" + (HistoryWarning is null ? "" : " • " + UiTranslations.Translate(HistoryWarning, language));
+            + $" • {UiTranslations.Translate("Atlanan dosya", language)}: {SkippedFiles:N0}"
+            + (HistoryWarning is null ? "" : " • " + UiTranslations.Translate(HistoryWarning, language))
+            + (RestartCancelled ? " • " + UiTranslations.Translate(SafeRestartService.CancelledMessage, language) : "");
     }
 
     public static string FormatBytes(long bytes)

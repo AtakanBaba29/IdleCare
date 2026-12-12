@@ -1,4 +1,4 @@
-IdleCare 4.5.10
+IdleCare 4.5.11
 Bilgisayar bakım ve izleme uygulaması
 
 BAŞLATMA
@@ -28,6 +28,8 @@ YÖNETİCİ İZNİ
 Bazı bakım adımları Windows Yönetici izni ister. Windows izin penceresi açıldığında yalnızca bu adımı başlatmak için onay verin.
 
 OTOMATİK İZLEME VE POWERSHELL
+IdleCare ayarlar değiştiğinde veya bekleme süresi dolduğunda bakım koşullarını yeniden değerlendirir. Beklerken durum dosyasındaki zaman damgasının sabit kalması normaldir. Hareketsizlik süresini İzleme sekmesinde görebilirsiniz.
+
 Kurulumda otomatik izlemeyi seçerseniz IdleCare, Windows oturum açılışında arka planda çalışır. Ağ bağlantı türünü kontrol ederken PowerShell kullanabilir. Bazı bilgisayarlarda PowerShell penceresi kısa süreliğine görünebilir; bu IdleCare'in bağlantı kontrolüdür ve kendiliğinden kapanır.
 
 UYGULAMA GÜNCELLEME İLERLEMESİ

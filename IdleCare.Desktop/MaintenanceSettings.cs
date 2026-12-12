@@ -61,6 +61,14 @@ public sealed class MaintenanceSettings
     [JsonExtensionData] public Dictionary<string, JsonElement>? AdditionalProperties { get; set; }
     [JsonIgnore] public DateTimeOffset? LastMaintenanceAt { get; set; }
     [JsonIgnore] public DateTimeOffset? LastHeavyMaintenanceAt { get; set; }
+    internal bool InvalidMaintenanceTimestamp { get; set; }
+
+    internal void CopyMaintenanceTimes(MaintenanceSettings current)
+    {
+        LastMaintenanceAt = current.LastMaintenanceAt;
+        LastHeavyMaintenanceAt = current.LastHeavyMaintenanceAt;
+        InvalidMaintenanceTimestamp = current.InvalidMaintenanceTimestamp;
+    }
 
     // Internal C# names used by the first migrated maintenance features.
     [JsonIgnore] public bool AutomaticMaintenanceEnabled { get => BostaDakika > 0; set { if (!value) BostaDakika = 0; else if (BostaDakika <= 0) BostaDakika = 16; } }

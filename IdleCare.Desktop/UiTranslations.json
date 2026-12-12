@@ -1520,11 +1520,7 @@
     "Restart: ",
     "Перезагрузка: "
   ],
-  "boşta · ": [
-    "boşta · ",
-    "idle · ",
-    "простой · "
-  ],
+  "Yeniden başlatmayı iptal etme isteği gönderildi.": ["Yeniden başlatmayı iptal etme isteği gönderildi.", "Restart cancellation requested.", "Отправлен запрос на отмену перезагрузки."],
   "kaldı (İzleme'den iptal edilebilir)": [
     "kaldı (İzleme'den iptal edilebilir)",
     "left (cancel from Monitor)",
@@ -1802,6 +1798,8 @@
   "Bakım koşulları uygun; bakım başlatılıyor.": ["Bakım koşulları uygun; bakım başlatılıyor.", "Maintenance conditions are met; starting maintenance.", "Условия обслуживания соблюдены; запуск обслуживания."],
   "Bilgisayarın boşta kalması bekleniyor.": ["Bilgisayarın boşta kalması bekleniyor.", "Waiting for the computer to become idle.", "Ожидание простоя компьютера."],
   "İşlemci kullanımı ölçülüyor.": ["İşlemci kullanımı ölçülüyor.", "Measuring CPU usage.", "Измеряется загрузка процессора."],
+  "Son bakım tarihi geçersiz. Otomatik bakım bekletiliyor.": ["Son bakım tarihi geçersiz. Otomatik bakım bekletiliyor.", "The last maintenance date is invalid. Automatic maintenance is on hold.", "Некорректная дата последнего обслуживания. Автоматическое обслуживание приостановлено."],
+  "Otomatik bakım ertelendi.": ["Otomatik bakım ertelendi.", "Automatic maintenance was deferred.", "Автоматическое обслуживание отложено."],
   "İşlemci kullanımı yüksek (": ["İşlemci kullanımı yüksek (", "CPU usage is high (", "Высокая загрузка процессора ("],
   "Ağ trafiği yüksek (": ["Ağ trafiği yüksek (", "Network traffic is high (", "Высокий сетевой трафик ("],
   "Bakım aralığı bekleniyor; en erken ": ["Bakım aralığı bekleniyor; en erken ", "Waiting for the maintenance interval; earliest start ", "Ожидание интервала обслуживания; запуск не ранее "],
@@ -1847,9 +1845,9 @@
   "Sürüm 4.2.2": ["Sürüm 4.2.2", "Version 4.2.2", "Версия 4.2.2"],
   "IdleCare 4.2.2 · Hakkında": ["IdleCare 4.2.2 · Hakkında", "IdleCare 4.2.2 · About", "IdleCare 4.2.2 · О программе"],
   "IdleCare 4.2.2\nBilgisayar bakım ve güncelleme uygulaması.": ["IdleCare 4.2.2\nBilgisayar bakım ve güncelleme uygulaması.", "IdleCare 4.2.2\nComputer maintenance and update utility.", "IdleCare 4.2.2\nПрограмма для обслуживания и обновления компьютера."],
-  "Sürüm 4.5.10": ["Sürüm 4.5.10", "Version 4.5.10", "Версия 4.5.10"],
-  "IdleCare 4.5.10 · Hakkında": ["IdleCare 4.5.10 · Hakkında", "IdleCare 4.5.10 · About", "IdleCare 4.5.10 · О программе"],
-  "IdleCare 4.5.10\nBilgisayar bakım ve güncelleme uygulaması.": ["IdleCare 4.5.10\nBilgisayar bakım ve güncelleme uygulaması.", "IdleCare 4.5.10\nComputer maintenance and update utility.", "IdleCare 4.5.10\nПрограмма для обслуживания и обновления компьютера."],
+  "Sürüm 4.5.11": ["Sürüm 4.5.11", "Version 4.5.11", "Версия 4.5.11"],
+  "IdleCare 4.5.11 · Hakkında": ["IdleCare 4.5.11 · Hakkında", "IdleCare 4.5.11 · About", "IdleCare 4.5.11 · О программе"],
+  "IdleCare 4.5.11\nBilgisayar bakım ve güncelleme uygulaması.": ["IdleCare 4.5.11\nBilgisayar bakım ve güncelleme uygulaması.", "IdleCare 4.5.11\nComputer maintenance and update utility.", "IdleCare 4.5.11\nПрограмма для обслуживания и обновления компьютера."],
   "Hazır": ["Hazır", "Ready", "Готово"],
   "BİLGİSAYAR DURUMU": ["BİLGİSAYAR DURUMU", "COMPUTER STATUS", "СОСТОЯНИЕ КОМПЬЮТЕРА"],
   "Canlı izleme ve bakım planı": ["Canlı izleme ve bakım planı", "Live monitoring and maintenance plan", "Мониторинг и план обслуживания"],

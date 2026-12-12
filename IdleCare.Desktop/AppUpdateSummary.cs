@@ -25,6 +25,7 @@ internal sealed class AppUpdateSummary
     internal string Format(string language)
     {
         string T(string text) => UiTranslations.Translate(text, language);
+        if (Latest.Length == 0) return T("Uygulanabilir güncelleme yok.");
         var parts = new List<string> { T("Güncellenen") + " " + AppBatchProgress.Ratio(Updated, Latest.Length, language) };
         void Add(int count, string description)
         {

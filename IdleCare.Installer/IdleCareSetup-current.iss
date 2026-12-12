@@ -1,6 +1,6 @@
 ﻿#define AppName "IdleCare"
-#define AppVersion "4.5.10"
-#define PayloadDir "..\..\outputs\IdleCare-4.5.10-current"
+#define AppVersion "4.5.11"
+#define PayloadDir "..\..\outputs\IdleCare-4.5.11-current"
 
 [Setup]
 AppId={{7F24E73B-BE7D-4E07-9775-A8C45D4D1F5C}
@@ -15,12 +15,12 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-OutputDir=..\..\outputs\IdleCare-4.5.10-current
-OutputBaseFilename=IdleCare-4.5.10-Setup
+OutputDir=..\..\outputs\IdleCare-4.5.11-current
+OutputBaseFilename=IdleCare-4.5.11-Setup
 SetupIconFile=..\IdleCare.Desktop\app.ico
 UninstallDisplayName=IdleCare {#AppVersion}
 UninstallDisplayIcon={app}\IdleCare.exe
-VersionInfoVersion=4.5.10.0
+VersionInfoVersion=4.5.11.0
 VersionInfoCompany=IdleCare
 VersionInfoDescription=IdleCare Setup
 VersionInfoProductName=IdleCare
@@ -75,6 +75,7 @@ Name: "{autoprograms}\{cm:UninstallProgram,IdleCare}"; Filename: "{uninstallexe}
 Name: "{autodesktop}\IdleCare"; Filename: "{app}\IdleCare.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
+Filename: "{app}\IdleCare.exe"; Parameters: "--refresh-stopped-monitor"; WorkingDir: "{app}"; StatusMsg: "{cm:ConfigureMonitor}"; Flags: runhidden waituntilterminated; Check: ShouldRefreshStoppedMonitor
 Filename: "{app}\IdleCare.exe"; Parameters: "--install-monitoring-task"; WorkingDir: "{app}"; StatusMsg: "{cm:ConfigureMonitor}"; Flags: runhidden waituntilterminated; Check: ShouldRegisterMonitor
 Filename: "{app}\IdleCare.exe"; Description: "{cm:LaunchProgram,IdleCare}"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
 
@@ -88,6 +89,11 @@ var
 function ShouldRegisterMonitor: Boolean;
 begin
   Result := WizardIsTaskSelected('autostart') and not KeepIdleMonitor;
+end;
+
+function ShouldRefreshStoppedMonitor: Boolean;
+begin
+  Result := WizardIsTaskSelected('autostart') and KeepIdleMonitor;
 end;
 
 function CreateMutex(lpAttributes: LongWord; InitialOwner: Boolean; Name: String): LongWord;

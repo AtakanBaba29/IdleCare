@@ -9,7 +9,9 @@ internal sealed record AppBatchProgress(int Total, int Processed, int Updated, D
     [JsonIgnore]
     public bool IsValid => Total is > 0 and <= 100000 && Processed >= 0 && Processed <= Total
         && Updated >= 0 && Updated <= Processed && CurrentSeconds is >= 0 and <= 86400
-        && QueuedSeconds is >= 0 and <= 8640000000;
+        && QueuedSeconds is >= 0 and <= 8640000000
+        && (Started is { } start ? start != default && CurrentSeconds > 0 && Processed < Total : CurrentSeconds == 0)
+        && (Processed < Total || QueuedSeconds == 0);
 
     public static string Ratio(int count, int total, string language)
     {

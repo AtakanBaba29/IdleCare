@@ -50,7 +50,19 @@ public sealed class MaintenanceService
             }
         }), cancellationToken);
 
-    private static T ExecuteWithMaintenanceLock<T>(Func<T> operation)
+    // Hold the same mutex as the worker across the last status check and Stop.
+    // This also covers the short interval in which a status file is being updated.
+    internal static bool TryStopMonitor(Func<bool> stop)
+    {
+        try
+        {
+            return ExecuteWithMaintenanceLock(() => !MonitorStatusReader.IsMaintenanceRunning() && stop());
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or UnauthorizedAccessException
+            or IOException or System.Threading.WaitHandleCannotBeOpenedException) { return false; }
+    }
+
+    internal static T ExecuteWithMaintenanceLock<T>(Func<T> operation)
     {
         using var mutex = new Mutex(false, MaintenanceMutexName);
         var ownsMutex = false;
@@ -68,6 +80,10 @@ public sealed class MaintenanceService
 
         try
         {
+            // A restart can become pending while a preview or an elevation prompt
+            // is open. Check after acquiring the same lock used to publish it.
+            if (MonitorStatusReader.IsRestartPending())
+                throw new InvalidOperationException("Yeniden başlatma bekleniyor.");
             return operation();
         }
         finally

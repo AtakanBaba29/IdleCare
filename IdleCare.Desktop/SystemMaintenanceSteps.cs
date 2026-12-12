@@ -808,24 +808,26 @@ internal static class SystemMaintenanceSteps
     }
 
     private static List<WingetUpgradeEntry> SuppressRecentlyCompletedUpdates(IEnumerable<WingetUpgradeEntry> updates)
-    {
-        // WinGet can briefly return a stale listing after a successful install. Use a short cooldown
-        // for verified versions and a longer one when the installed version cannot be verified.
-        var knownCutoff = DateTimeOffset.Now.AddMinutes(-10);
-        var unknownCutoff = DateTimeOffset.Now.AddDays(-7);
-        var completed = AppUpdateHistoryStore.ReadLatest(300)
-            .Where(outcome => outcome.Status == "Updated")
-            .ToArray();
+        => FilterRecentUpdates(updates, AppUpdateHistoryStore.ReadLatest(300), DateTimeOffset.Now);
 
-        return updates
-            .Where(update => !completed.Any(outcome =>
-                outcome.At >= (update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase) ? unknownCutoff : knownCutoff) &&
-                string.Equals(outcome.Source, update.Source, StringComparison.OrdinalIgnoreCase) &&
-                outcome.Id.Equals(update.Id, StringComparison.OrdinalIgnoreCase) &&
-                outcome.AvailableVersion.Equals(update.Available, StringComparison.OrdinalIgnoreCase) &&
-                (update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase) ||
-                    outcome.CurrentVersion.Equals(update.Current, StringComparison.OrdinalIgnoreCase))))
-            .ToList();
+    internal static List<WingetUpgradeEntry> FilterRecentUpdates(IEnumerable<WingetUpgradeEntry> updates,
+        IEnumerable<AppUpdateOutcome> newestFirst, DateTimeOffset now)
+    {
+        // Keep file order even if two attempts have the same timestamp. A newer failure
+        // invalidates the older success. A clock correction must not extend the cooldown.
+        var latest = new Dictionary<PackageKey, AppUpdateOutcome>();
+        foreach (var attempt in newestFirst)
+            if (attempt.At <= now) latest.TryAdd(new(attempt.Id, attempt.Source), attempt);
+
+        return updates.Where(update =>
+        {
+            if (!latest.TryGetValue(new(update.Id, update.Source), out var attempt) || !attempt.IsUpdated)
+                return true;
+            var unknown = update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
+            return now - attempt.At > (unknown ? TimeSpan.FromDays(7) : TimeSpan.FromMinutes(10))
+                || !attempt.AvailableVersion.Equals(update.Available, StringComparison.OrdinalIgnoreCase)
+                || (!unknown && !attempt.CurrentVersion.Equals(update.Current, StringComparison.OrdinalIgnoreCase));
+        }).ToList();
     }
 
     private static string? VerifyKnownVersionUpdate(

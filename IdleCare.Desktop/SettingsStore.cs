@@ -6,7 +6,11 @@ namespace IdleCare.Desktop;
 public sealed class SettingsStore
 {
     private const string SaveMutexName = @"Local\IdleCare.SettingsStore";
-    public static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
+    public static JsonSerializerOptions JsonOptions => Serializer.Options;
+    private static class Serializer
+    {
+        internal static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
+    }
     private readonly string _directoryPath = IdleCarePaths.UserStateDirectory;
     private readonly string _settingsPath;
     private readonly string _previousSettingsPath;
@@ -32,6 +36,49 @@ public sealed class SettingsStore
         {
             _migrationWarning = "Masaüstündeki IdleCare verileri uygulama klasörüne taşınamadı; mevcut ayarlar korunuyor. " + exception.Message;
         }
+    }
+
+    // This projection can only defer work. Always load and validate the complete
+    // settings again before a run. Keep the normal recovery path for invalid files.
+    internal Task<MaintenanceSettings> LoadMonitorAsync()
+    {
+        if (_migrationWarning is null && !File.Exists(_reviewMarkerPath) && File.Exists(_settingsPath))
+        {
+            try
+            {
+                using var stream = File.OpenRead(_settingsPath);
+                if (stream.Length <= 128 * 1024)
+                {
+                    using var doc = JsonDocument.Parse(stream);
+                    var plan = ReadMonitorPlan(doc.RootElement);
+                    LoadRunTime(plan);
+                    LastLoadWarning = null;
+                    return Task.FromResult(plan);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or JsonException or InvalidOperationException or FormatException) { }
+        }
+        return LoadAsync();
+    }
+
+    internal static MaintenanceSettings ReadMonitorPlan(JsonElement root)
+    {
+        var plan = new MaintenanceSettings();
+        foreach (var item in root.EnumerateObject())
+        {
+            var name = item.Name;
+            bool Is(string field) => name.Equals(field, StringComparison.OrdinalIgnoreCase);
+            if (Is(nameof(plan.BostaDakika))) plan.BostaDakika = item.Value.GetInt32();
+            else if (Is(nameof(plan.BakimAraligiSaat))) plan.BakimAraligiSaat = item.Value.GetInt32();
+            else if (Is(nameof(plan.CpuEsigiYuzde))) plan.CpuEsigiYuzde = item.Value.GetInt32();
+            else if (Is(nameof(plan.AgEsigiKBs))) plan.AgEsigiKBs = item.Value.GetInt32();
+            else if (Is(nameof(plan.DusukPildeBakimiErtele))) plan.DusukPildeBakimiErtele = item.Value.GetBoolean();
+            else if (Is(nameof(plan.MinimumPilYuzdesi))) plan.MinimumPilYuzdesi = item.Value.GetInt32();
+            else if (Is(nameof(plan.OyunModuAcikTut))) plan.OyunModuAcikTut = item.Value.GetBoolean();
+        }
+        NormalizeMonitorPlan(plan);
+        return plan;
     }
 
     public async Task<MaintenanceSettings> LoadAsync()
@@ -113,8 +160,10 @@ public sealed class SettingsStore
             throw new IOException("Ayar dosyası okunamadığı için üzerine yazılması engellendi. Dosya erişimini düzeltip IdleCare'i yeniden açın.");
         WithSaveLock(() =>
         {
-            settings.LastMaintenanceAt = Later(settings.LastMaintenanceAt, ReadTimestamp(_lastRunPath));
-            settings.LastHeavyMaintenanceAt = Later(settings.LastHeavyMaintenanceAt, ReadTimestamp(_lastHeavyPath));
+            // The editor does not own these timestamps. A background run may have
+            // finished or repaired a bad timestamp while this window was open.
+            LoadRunTime(settings);
+            settings.LastHeavyMaintenanceAt = ReadTimestamp(_lastHeavyPath);
             PersistSettings(settings);
         });
         return Task.CompletedTask;
@@ -129,8 +178,10 @@ public sealed class SettingsStore
         WithSaveLock(() =>
         {
             var latest = ReadCurrentSettingsForSave();
-            latest.LastMaintenanceAt = Later(Later(latest.LastMaintenanceAt, ReadTimestamp(_lastRunPath)), lastRun);
-            latest.LastHeavyMaintenanceAt = Later(Later(latest.LastHeavyMaintenanceAt, ReadTimestamp(_lastHeavyPath)), lastHeavy);
+            var now = DateTimeOffset.Now;
+            latest.LastMaintenanceAt = MergeCompletion(ReadTimestamp(_lastRunPath), lastRun, now);
+            latest.InvalidMaintenanceTimestamp = false;
+            latest.LastHeavyMaintenanceAt = MergeCompletion(ReadTimestamp(_lastHeavyPath), lastHeavy, now);
             PersistSettings(latest);
             saved = latest;
         });
@@ -171,19 +222,46 @@ public sealed class SettingsStore
     private void PersistSettings(MaintenanceSettings settings)
     {
         Directory.CreateDirectory(_directoryPath);
-        var temporaryPath = _settingsPath + ".tmp";
         var bytes = JsonSerializer.SerializeToUtf8Bytes(settings, JsonOptions);
-        using (var stream = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
+        if (!ContentMatches(_settingsPath, bytes))
         {
-            stream.Write(bytes);
-            stream.Flush(true);
+            var temporaryPath = _settingsPath + ".tmp";
+            using (var stream = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes);
+                stream.Flush(true);
+            }
+            File.Move(temporaryPath, _settingsPath, true);
         }
-        File.Move(temporaryPath, _settingsPath, true);
+        WriteTimestampIfChanged(_lastRunPath, settings.LastMaintenanceAt);
+        WriteTimestampIfChanged(_lastHeavyPath, settings.LastHeavyMaintenanceAt);
+    }
 
-        var stateDirectory = Path.GetDirectoryName(_lastRunPath)!;
-        Directory.CreateDirectory(stateDirectory);
-        if (settings.LastMaintenanceAt is { } lastRun) File.WriteAllText(_lastRunPath, lastRun.ToString("O", CultureInfo.InvariantCulture));
-        if (settings.LastHeavyMaintenanceAt is { } lastHeavy) File.WriteAllText(_lastHeavyPath, lastHeavy.ToString("O", CultureInfo.InvariantCulture));
+    private static bool ContentMatches(string path, byte[] data)
+    {
+        if (data.Length > 128 * 1024 || !File.Exists(path)) return false;
+        using var existing = File.OpenRead(path);
+        if (existing.Length != data.Length) return false;
+        Span<byte> block = stackalloc byte[1024];
+        for (var i = 0; i < data.Length; i += block.Length)
+        {
+            var part = block[..Math.Min(block.Length, data.Length - i)];
+            existing.ReadExactly(part);
+            if (!part.SequenceEqual(data.AsSpan(i, part.Length))) return false;
+        }
+        return true;
+    }
+
+    private static void WriteTimestampIfChanged(string path, DateTimeOffset? time)
+    {
+        if (time is not { } value || ReadTimestamp(path) == value) return;
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, value.ToString("O", CultureInfo.InvariantCulture));
+            File.Move(temp, path, overwrite: true);
+        }
+        finally { File.Delete(temp); }
     }
 
     private static void WithSaveLock(Action action)
@@ -197,16 +275,43 @@ public sealed class SettingsStore
         finally { mutex.ReleaseMutex(); }
     }
 
-    private static DateTimeOffset? ReadTimestamp(string path)
+    private static DateTimeOffset? ReadTimestamp(string path) => ReadTimestamp(path, out _);
+
+    private static DateTimeOffset? ReadTimestamp(string path, out bool invalid)
     {
-        if (!File.Exists(path)) return null;
-        return DateTimeOffset.TryParse(File.ReadAllText(path), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var value)
-            ? value
-            : null;
+        invalid = false;
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (file.Length <= 1024)
+            {
+                using var reader = new StreamReader(file);
+                var value = ParseTimestamp(reader.ReadToEnd().Trim());
+                if (value.HasValue) return value;
+            }
+            invalid = true;
+            return null;
+        }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
     }
 
-    private static DateTimeOffset? Later(DateTimeOffset? first, DateTimeOffset? second)
-        => first is null ? second : second is null || first.Value >= second.Value ? first : second;
+    internal static DateTimeOffset? ParseTimestamp(string text)
+    {
+        if (DateTimeOffset.TryParseExact(text, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value))
+            return value;
+        // Older installations used the local culture. Never infer a missing time or date.
+        if (!text.Contains(':') || !System.Text.RegularExpressions.Regex.IsMatch(text,
+            @"(?<!\d)\d{1,4}([./-])\d{1,2}\1\d{1,4}(?!\d)")) return null;
+        return DateTimeOffset.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out value)
+            || DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out value) ? value : null;
+    }
+
+    internal static DateTimeOffset? MergeCompletion(DateTimeOffset? stored, DateTimeOffset? completed, DateTimeOffset now)
+    {
+        if (completed is null || completed > now) return stored;
+        return stored > completed && stored <= now ? stored : completed;
+    }
 
     public bool AcknowledgeSettingsReview()
     {
@@ -249,18 +354,20 @@ public sealed class SettingsStore
         }
     }
 
+    private void LoadRunTime(MaintenanceSettings settings)
+    {
+        settings.LastMaintenanceAt = ReadTimestamp(_lastRunPath, out var invalid);
+        settings.InvalidMaintenanceTimestamp = invalid;
+    }
+
     private MaintenanceSettings LoadLastRun(MaintenanceSettings settings)
     {
-        try
+        try { LoadRunTime(settings); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            if (DateTimeOffset.TryParse(File.ReadAllText(_lastRunPath), out var lastRun)) settings.LastMaintenanceAt = lastRun;
+            settings.InvalidMaintenanceTimestamp = true;
         }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        try
-        {
-            if (DateTimeOffset.TryParse(File.ReadAllText(_lastHeavyPath), out var lastHeavy)) settings.LastHeavyMaintenanceAt = lastHeavy;
-        }
+        try { settings.LastHeavyMaintenanceAt = ReadTimestamp(_lastHeavyPath); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
         return settings;
@@ -281,19 +388,24 @@ public sealed class SettingsStore
         catch (UnauthorizedAccessException) { return null; }
     }
 
-    private static MaintenanceSettings Normalize(MaintenanceSettings settings)
+    private static void NormalizeMonitorPlan(MaintenanceSettings settings)
     {
         settings.BostaDakika = Math.Clamp(settings.BostaDakika, 1, 240);
         settings.BakimAraligiSaat = Math.Clamp(settings.BakimAraligiSaat, 1, 720);
         settings.CpuEsigiYuzde = Math.Clamp(settings.CpuEsigiYuzde, 5, 100);
         settings.AgEsigiKBs = Math.Clamp(settings.AgEsigiKBs, 50, 100000);
+        settings.MinimumPilYuzdesi = Math.Clamp(settings.MinimumPilYuzdesi, 10, 60);
+    }
+
+    private static MaintenanceSettings Normalize(MaintenanceSettings settings)
+    {
+        NormalizeMonitorPlan(settings);
         settings.TempEskiGun = Math.Clamp(settings.TempEskiGun, 1, 365);
         settings.UygulamaZamanAsimiDakika = Math.Clamp(settings.UygulamaZamanAsimiDakika, 1, 120);
         settings.GeriDonusumGun = Math.Clamp(settings.GeriDonusumGun, 0, 365);
         settings.IndirilenlerGun = Math.Clamp(settings.IndirilenlerGun, 0, 3650);
         settings.GeriYuklemeAraligiGun = Math.Clamp(settings.GeriYuklemeAraligiGun, 1, 90);
         settings.KullanilmayanUygulamaGun = Math.Clamp(settings.KullanilmayanUygulamaGun, 0, 365);
-        settings.MinimumPilYuzdesi = Math.Clamp(settings.MinimumPilYuzdesi, 10, 60);
         settings.WindowsGuncelle = NormalizeMode(settings.WindowsGuncelle);
         settings.SurucuGuncelle = NormalizeMode(settings.SurucuGuncelle);
         settings.UygulamaHaricListesi ??= [];

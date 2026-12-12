@@ -7,6 +7,10 @@ namespace IdleCare.Desktop;
 internal static class SafeRestartService
 {
     private static readonly TimeSpan CancelWindow = TimeSpan.FromMinutes(5);
+    internal const string CancelledMessage = "Yeniden başlatma iptal edildi.";
+
+    internal static bool LostIdle(bool immediate, int idleMinutes, TimeSpan idle) =>
+        !immediate && idle < TimeSpan.FromMinutes(Math.Clamp(idleMinutes, 1, 240));
 
     public static async Task<bool> HandleIfRequiredAsync(MaintenanceSettings settings, MaintenanceResult result, CancellationToken token)
     {
@@ -20,41 +24,53 @@ internal static class SafeRestartService
 
         var stateDirectory = IdleCarePaths.GetWritableStateDirectory();
         var cancelPath = Path.Combine(stateDirectory, "restart.cancel");
-        IdleCarePaths.ClearSignal("restart.cancel");
+        var ownsState = false;
+        var immediate = settings.YenidenBaslatmaHemen;
+        var idleMinutes = settings.BostaDakika;
+
+        bool ShouldCancel(bool countdownStarted) =>
+            token.IsCancellationRequested || File.Exists(cancelPath) ||
+            (countdownStarted && !immediate && LostIdle(immediate, idleMinutes, SystemStatus.GetIdleTime()));
+
+        bool CancelRestart()
+        {
+            result.RestartCancelled = true;
+            result.Details.Add(CancelledMessage);
+            return false;
+        }
 
         try
         {
-            if (!settings.YenidenBaslatmaHemen)
+            token.ThrowIfCancellationRequested();
+            ownsState = MaintenanceService.ExecuteWithMaintenanceLock(() =>
             {
-                WriteRestartState(stateDirectory, "RestartWaiting", null);
-                while (SystemStatus.GetIdleTime() < TimeSpan.FromMinutes(settings.BostaDakika))
+                IdleCarePaths.ClearSignal("restart.cancel");
+                WriteRestartState(stateDirectory, immediate ? "RestartCountdown" : "RestartWaiting",
+                    immediate ? DateTimeOffset.Now.Add(CancelWindow) : null);
+                return true;
+            });
+            if (!immediate)
+            {
+                while (LostIdle(immediate, idleMinutes, SystemStatus.GetIdleTime()))
                 {
-                    token.ThrowIfCancellationRequested();
-                    if (ConsumeCancellation(cancelPath, stateDirectory)) return false;
+                    if (ShouldCancel(false)) return CancelRestart();
                     await Task.Delay(TimeSpan.FromSeconds(3), token);
                 }
             }
 
             var countdown = Stopwatch.StartNew();
-            var until = DateTimeOffset.Now.Add(CancelWindow);
-            WriteRestartState(stateDirectory, "RestartCountdown", until);
+            if (!immediate) WriteRestartState(stateDirectory, "RestartCountdown", DateTimeOffset.Now.Add(CancelWindow));
             result.Details.Add("Windows güncellemesi sonrası yeniden başlatma planlandı. İzleme sekmesinden beş dakika içinde iptal edebilirsin.");
             while (true)
             {
-                token.ThrowIfCancellationRequested();
-                if (ConsumeCancellation(cancelPath, stateDirectory))
-                {
-                    result.Details.Add("Güvenli yeniden başlatma iptal edildi.");
-                    return false;
-                }
+                if (ShouldCancel(true)) return CancelRestart();
                 var remaining = CancelWindow - countdown.Elapsed;
                 if (remaining <= TimeSpan.Zero) break;
                 await Task.Delay(remaining < TimeSpan.FromSeconds(1) ? remaining : TimeSpan.FromSeconds(1), token);
             }
             var start = new ProcessStartInfo("shutdown.exe") { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
             foreach (var argument in new[] { "/r", "/t", "0", "/c", "IdleCare Windows güncellemesi için güvenli yeniden başlatma" }) start.ArgumentList.Add(argument);
-            token.ThrowIfCancellationRequested();
-            if (ConsumeCancellation(cancelPath, stateDirectory)) return false;
+            if (ShouldCancel(true)) return CancelRestart();
             using var process = Process.Start(start);
             var commandFinished = process is not null && process.WaitForExit(5000);
             if (!commandFinished || process!.ExitCode != 0)
@@ -65,28 +81,26 @@ internal static class SafeRestartService
                     catch (InvalidOperationException) { }
                     catch (System.ComponentModel.Win32Exception) { }
                 }
-                ClearRestartState(stateDirectory);
                 result.Details.Add("Windows yeniden başlatma sayacı başlatılamadı. Yeniden başlatmayı kendin yap.");
                 result.SummaryLines.Add("WinUpdate|W|Güvenli yeniden başlatma başlatılamadı.");
                 return false;
             }
 
-            ClearRestartState(stateDirectory);
             return true;
         }
         catch (OperationCanceledException)
         {
-
-            ClearRestartState(stateDirectory);
-            return false;
+            return CancelRestart();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-
-            ClearRestartState(stateDirectory);
             result.Details.Add("Güvenli yeniden başlatma durumu kaydedilemedi veya sayaç başlatılamadı: " + exception.Message);
             result.SummaryLines.Add("WinUpdate|W|Güvenli yeniden başlatma başlatılamadı.");
             return false;
+        }
+        finally
+        {
+            if (ownsState) ClearRestartState(stateDirectory);
         }
     }
 
@@ -99,27 +113,20 @@ internal static class SafeRestartService
             Pid = Environment.ProcessId,
             Updated = DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture)
         };
-        File.WriteAllText(Path.Combine(directory, "restart.json"), JsonSerializer.Serialize(payload));
-    }
-
-    private static bool ConsumeCancellation(string signalPath, string directory)
-    {
-        var sharedSignal = Path.Combine(IdleCarePaths.SharedStateDirectory, "restart.cancel");
-        var signaled = File.Exists(signalPath) || File.Exists(sharedSignal);
-        if (!signaled) return false;
-        try { File.Delete(signalPath); } catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        try { File.Delete(sharedSignal); } catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        ClearRestartState(directory);
-        return true;
+        var path = Path.Combine(directory, "restart.json");
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(payload));
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally { File.Delete(temporary); }
     }
 
     private static void ClearRestartState(string directory)
     {
+        IdleCarePaths.ClearSignal("restart.cancel");
         try { File.Delete(Path.Combine(directory, "restart.json")); } catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        try { File.Delete(Path.Combine(directory, "restart.cancel")); } catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
 
