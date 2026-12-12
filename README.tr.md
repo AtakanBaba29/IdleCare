@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="README.md">🇬🇧 English</a> ·
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10">IdleCare 4.5.10’u indir</a> ·
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10">Sürüm 4.5.10</a> ·
   <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
 </p>
 
@@ -20,25 +20,19 @@
 
 ## Hızlı Kurulum · Windows x64
 
-[IdleCare-4.5.10-Setup.exe dosyasını indir](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe) ve kurulum adımlarını izle. Kurulum yönetici izni ister. İndirme için depoya erişimi olan bir GitHub hesabıyla oturum aç.
+**[Windows x64 için IdleCare 4.5.10’u indir](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe)**
 
-> Kurulum dosyası henüz dijital imzalı değil. Windows bilinmeyen yayıncı uyarısı gösterebilir. SHA-256 doğrulama değeri sürüm notlarında yer alır.
+Varsayılan tarayıcında depoya erişimi olan GitHub hesabınla oturum aç. Kurulumu başlatmak için indirdiğin `IdleCare-4.5.10-Setup.exe` dosyasını aç.
 
 ### PowerShell ile indirme
 
-Bu yöntem için GitHub CLI (`gh`) ile oturum açmış olman gerekir. Komutlar dosyanın SHA-256 değerini doğrulayıp konumunu gösterir. Kurulumu başlatmak için bu dosyayı aç.
+Bu komut aynı indirme bağlantısını varsayılan tarayıcında açar.
 
 ~~~powershell
-$dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
-New-Item -Path $dir -ItemType Directory | Out-Null
-gh release download v4.5.10 --repo AtakanBaba29/IdleCare --pattern "IdleCare-4.5.10-Setup.exe" --dir $dir
-if ($LASTEXITCODE -ne 0) { throw "GitHub indirmesi başarısız." }
-$setup = Join-Path $dir "IdleCare-4.5.10-Setup.exe"
-if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne "756EE15D9BA33891198D21B17CF6A2A90C3087ECFCF54F1F75E6E4CFD53FE11B") {
-    throw "SHA-256 değeri eşleşmiyor."
-}
-Write-Output $setup
+Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe'
 ~~~
+
+Kurulum dosyası dijital imza taşımıyor ve yönetici izni istiyor. Dosyanın SHA-256 değerini [sürüm notlarındaki](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10) değerle karşılaştırabilirsin.
 
 ## IdleCare neler yapar?
 

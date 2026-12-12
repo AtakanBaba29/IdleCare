@@ -20,25 +20,19 @@
 
 ## Quick Install · Windows x64
 
-[Download IdleCare-4.5.10-Setup.exe](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe) and follow the setup prompts. The installer needs administrator privileges. Sign in with a GitHub account that has access to this repository.
+**[Download IdleCare 4.5.10 for Windows x64](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe)**
 
-> The installer is unsigned. Windows may display an unknown-publisher warning. The release notes include the SHA-256 checksum.
+Sign in to GitHub in your default browser with an account that has access to this repository. Open the downloaded `IdleCare-4.5.10-Setup.exe` to start setup.
 
 ### Download with PowerShell
 
-This option requires an authenticated GitHub CLI (`gh`). It checks the downloaded installer and prints its path. Open that file to start setup.
+This command opens the same download in your default browser.
 
 ~~~powershell
-$dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
-New-Item -Path $dir -ItemType Directory | Out-Null
-gh release download v4.5.10 --repo AtakanBaba29/IdleCare --pattern "IdleCare-4.5.10-Setup.exe" --dir $dir
-if ($LASTEXITCODE -ne 0) { throw "GitHub download failed." }
-$setup = Join-Path $dir "IdleCare-4.5.10-Setup.exe"
-if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne "756EE15D9BA33891198D21B17CF6A2A90C3087ECFCF54F1F75E6E4CFD53FE11B") {
-    throw "SHA-256 mismatch."
-}
-Write-Output $setup
+Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.5.10/IdleCare-4.5.10-Setup.exe'
 ~~~
+
+The installer is unsigned and requires administrator privileges. You can compare its SHA-256 checksum with the one in the [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.5.10).
 
 ## What IdleCare does
 
