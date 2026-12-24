@@ -15,6 +15,7 @@ public sealed class MaintenanceSettings
     public bool KucukResimOnbellegiTemizle { get; set; } = true;
     public bool DirectXShaderOnbellegiTemizle { get; set; } = true;
     public bool EkUygulamaOnbellegiTemizle { get; set; } = true;
+    public bool AkilliOnbellek { get; set; } = true;
     public bool WindowsGunlukleriniTemizle { get; set; }
     public bool SonKullanilanlariTemizle { get; set; }
     public bool PanoGecmisiniTemizle { get; set; }

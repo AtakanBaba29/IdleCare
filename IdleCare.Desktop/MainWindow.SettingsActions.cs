@@ -24,6 +24,7 @@ public partial class MainWindow
         "KucukResimOnbellegiTemizle" => "Küçük resimler ve simgeler",
         "DirectXShaderOnbellegiTemizle" => "DirectX gölgelendirici önbelleği",
         "EkUygulamaOnbellegiTemizle" => "Uygulama önbellekleri ve günlükleri",
+        "AkilliOnbellek" => "Akıllı önbellek temizliği",
         "WindowsGunlukleriniTemizle" => "Eski Windows bakım günlükleri (CBS ve DISM)",
         "SonKullanilanlariTemizle" => "Windows Son Kullanılanlar listesi",
         "PanoGecmisiniTemizle" => "Panodaki içerik",

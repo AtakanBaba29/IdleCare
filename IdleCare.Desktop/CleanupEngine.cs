@@ -12,6 +12,7 @@ internal static class CleanupEngine
     {
         internal MaintenanceSettings? AppCachePolicy { get; init; }
         internal bool Cache { get; init; }
+        internal bool Adaptive { get; init; }
         internal bool Running { get; init; }
     }
     private sealed record Browser(string Process, string Label, string ProfileRoot, string Mode);
@@ -83,6 +84,9 @@ internal static class CleanupEngine
 
         Stage("Temp", "Geçici dosyalar", "Geçici dosyalar, tarayıcı önbellekleri ve kullanım izleri temizleniyor.", () =>
         {
+            if (settings.AkilliOnbellek && (settings.EkUygulamaOnbellegiTemizle || settings.DirectXShaderOnbellegiTemizle
+                || settings.TarayiciOnbellegiTemizle || settings.KucukResimOnbellegiTemizle))
+                result.AdaptiveCache = CachePolicy.Load(IdleCarePaths.UserStateDirectory, manual, DateTimeOffset.UtcNow);
             int previousCount = result.DeletedFiles;
             long previousBytes = result.ReclaimedBytes;
             var tempLimit = DateTime.Now.AddDays(-settings.TempEskiGun);
@@ -112,6 +116,10 @@ internal static class CleanupEngine
             if (settings.GeriDonusumGun > 0) CleanRecycleBin(settings.GeriDonusumGun, result, cancellationToken);
             if (settings.PanoGecmisiniTemizle) ClearClipboard(result);
             result.Caches.RecordSummary(result, result.DeletedFiles - previousCount, result.ReclaimedBytes - previousBytes);
+            if (result.DeferredCaches > 0)
+                result.SummaryLines.Add($"Temp|I|Akıllı temizlikte ertelenen klasörler: {result.DeferredCaches}");
+            cancellationToken.ThrowIfCancellationRequested();
+            result.AdaptiveCache?.Save();
         });
 
         Stage("Indirilenler", "İndirilenler temizliği", "İndirilenler klasöründeki eski dosyalar temizleniyor.", () =>
@@ -255,7 +263,7 @@ internal static class CleanupEngine
 
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (settings.KucukResimOnbellegiTemizle)
-            yield return new("Küçük resim ve simge önbellekleri", Path.Combine(localAppData, "Microsoft", "Windows", "Explorer"), DateTime.MinValue, ["thumbcache*.db", "iconcache*.db"]);
+            yield return new("Küçük resim ve simge önbellekleri", Path.Combine(localAppData, "Microsoft", "Windows", "Explorer"), DateTime.MinValue, ["thumbcache*.db", "iconcache*.db"]) { Adaptive = true };
         if (settings.DirectXShaderOnbellegiTemizle)
         {
             yield return new("DirectX shader önbelleği", Path.Combine(localAppData, "D3DSCache"), DateTime.MinValue) { Cache = true };
@@ -275,6 +283,7 @@ internal static class CleanupEngine
 
     internal static bool CleanTarget(Target target, MaintenanceResult result, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!Directory.Exists(target.Path)) return true;
         if (target.Cache && !result.Caches.Visit(target.Path)) return true;
         if (!CleanupScope.CanScan(target.Path))
@@ -282,10 +291,20 @@ internal static class CleanupEngine
             result.Details.Add($"{target.Label}: bağlantılı veya korunan klasör atlandı.");
             return false;
         }
+        var policy = target.Cache || target.Adaptive ? result.AdaptiveCache : null;
+        if (policy?.ShouldDefer(target.Path) == true)
+        {
+            result.DeferredCaches++;
+            result.Details.Add($"{target.Label} · Hızla geri oluştuğu için otomatik temizlik ertelendi.");
+            return true;
+        }
         var count = 0;
         long bytes = 0;
+        var incomplete = false;
         var skippedBefore = result.SkippedFiles;
-        var files = target.Patterns is null ? SafeFiles(target.Path, target.AppCachePolicy) : SafeTopLevelFiles(target.Path).Where(file => target.Patterns.Any(pattern => Matches(file, pattern)));
+        void Incomplete() => incomplete = true;
+        var files = target.Patterns is null ? SafeFiles(target.Path, target.AppCachePolicy, Incomplete)
+            : SafeTopLevelFiles(target.Path, Incomplete).Where(file => target.Patterns.Any(pattern => Matches(file, pattern)));
         var locked = new List<(string Path, long Size, DateTime Modified)>();
         void TryClean(string path, long? expectedSize = null, DateTime? expectedTime = null)
         {
@@ -299,6 +318,7 @@ internal static class CleanupEngine
                     var oldCount = result.DeletedFiles;
                     var oldBytes = result.ReclaimedBytes;
                     result.Caches.Clean(target.Label, info, target.Running, result);
+                    if (result.DeletedFiles == oldCount) incomplete = true;
                     bytes += result.ReclaimedBytes - oldBytes;
                     count += result.DeletedFiles - oldCount;
                     return;
@@ -333,6 +353,9 @@ internal static class CleanupEngine
         {
             result.Details.Add($"{target.Label}: {count:N0} dosya, {MaintenanceResult.FormatBytes(bytes)}");
         }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (policy != null && !incomplete && result.SkippedFiles == skippedBefore)
+            policy.Record(target.Path, bytes);
         return result.SkippedFiles == skippedBefore;
     }
 
@@ -350,7 +373,7 @@ internal static class CleanupEngine
             {
                 var subdirectories = browser.Mode == "Firefox" ? ["cache2", "startupCache", "thumbnails"] : browser.Mode == "Direct" ? BrowserCacheNames : ["Cache\\Cache_Data", .. BrowserCacheNames.Skip(1)];
                 foreach (var sub in subdirectories)
-                    CleanTarget(new($"{browser.Label} önbelleği", Path.Combine(profile.FullName, sub), DateTime.MinValue), result, token);
+                    CleanTarget(new($"{browser.Label} önbelleği", Path.Combine(profile.FullName, sub), DateTime.MinValue) { Adaptive = true }, result, token);
             }
             AddAggregateDetail(result, $"{browser.Label} önbelleği", before, bytesBefore);
         }
@@ -617,47 +640,47 @@ internal static class CleanupEngine
         if (count > 0) result.Details.Add($"{label}: {count:N0} dosya, {MaintenanceResult.FormatBytes(result.ReclaimedBytes - previousBytes)}.");
     }
 
-    private static IEnumerable<string> SafeFiles(string root, MaintenanceSettings? appCachePolicy = null)
+    private static IEnumerable<string> SafeFiles(string root, MaintenanceSettings? appCachePolicy = null, Action? incomplete = null)
     {
         var pending = new Stack<string>();
         pending.Push(root);
         while (pending.Count > 0)
         {
             var current = pending.Pop();
-            foreach (var file in SafeTopLevelFiles(current)) yield return file;
-            foreach (var directory in SafeDirectories(current))
+            foreach (var file in SafeTopLevelFiles(current, incomplete)) yield return file;
+            foreach (var directory in SafeDirectories(current, incomplete))
             {
                 if (appCachePolicy != null && CleanupScope.SkipAppFolder(directory, appCachePolicy)) continue;
                 try
                 {
                     if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) == 0) pending.Push(directory);
                 }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                catch (IOException) { incomplete?.Invoke(); }
+                catch (UnauthorizedAccessException) { incomplete?.Invoke(); }
             }
         }
     }
 
-    private static IEnumerable<string> SafeDirectories(string path)
+    private static IEnumerable<string> SafeDirectories(string path, Action? incomplete = null)
     {
         try
         {
             return Directory.EnumerateDirectories(path).Where(directory =>
             {
                 try { return (File.GetAttributes(directory) & FileAttributes.ReparsePoint) == 0; }
-                catch (IOException) { return false; }
-                catch (UnauthorizedAccessException) { return false; }
+                catch (IOException) { incomplete?.Invoke(); return false; }
+                catch (UnauthorizedAccessException) { incomplete?.Invoke(); return false; }
             }).ToArray();
         }
-        catch (IOException) { return []; }
-        catch (UnauthorizedAccessException) { return []; }
+        catch (IOException) { incomplete?.Invoke(); return []; }
+        catch (UnauthorizedAccessException) { incomplete?.Invoke(); return []; }
     }
 
-    private static IEnumerable<string> SafeTopLevelFiles(string path)
+    private static IEnumerable<string> SafeTopLevelFiles(string path, Action? incomplete = null)
     {
         try { return Directory.EnumerateFiles(path).ToArray(); }
-        catch (IOException) { return []; }
-        catch (UnauthorizedAccessException) { return []; }
+        catch (IOException) { incomplete?.Invoke(); return []; }
+        catch (UnauthorizedAccessException) { incomplete?.Invoke(); return []; }
     }
 
     private static bool Matches(string path, string pattern)

@@ -29,6 +29,9 @@ public partial class MainWindow
             "KucukResimOnbellegiTemizle", "DirectXShaderOnbellegiTemizle", "EkUygulamaOnbellegiTemizle");
         CleaningNote(caches, "Açık uygulamaların uygun önbellekleri temizlenir. Kilitli dosyalar bakım sırasında tekrar denenir. DirectX temizliği oyunların ilk açılışını uzatabilir.");
 
+        CleaningChecks(caches, "AkilliOnbellek");
+        CleaningNote(caches, "Hızla geri oluşan önbellekler otomatik bakımda 7 gün bekletilir. Elle bakımda temizlenir.");
+
         var browsers = CleaningCard(layout, "\uE774", "Tarayıcı verileri");
         CleaningChecks(browsers, "TarayiciOnbellegiTemizle", "TarayiciGecmisiniTemizle", "TarayiciOturumlariniTemizle");
         CleaningNote(browsers, "Yalnızca kapalı tarayıcılar temizlenir. Geçmiş ve sekme silme Chrome, Edge ve Brave için geçerlidir. Silinen sekmeler geri yüklenemez.");

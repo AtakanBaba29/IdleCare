@@ -1,4 +1,8 @@
 {
+  "Akıllı önbellek temizliği": ["Akıllı önbellek temizliği", "Smart cache cleanup", "Умная очистка кэша"],
+  "Hızla geri oluşan önbellekler otomatik bakımda 7 gün bekletilir. Elle bakımda temizlenir.": ["Hızla geri oluşan önbellekler otomatik bakımda 7 gün bekletilir. Elle bakımda temizlenir.", "Automatic cleanup waits 7 days for caches that refill quickly. Manual cleanup still clears them.", "Быстро восстанавливающийся кэш пропускается 7 дней при автоматическом обслуживании. При ручной очистке он удаляется."],
+  "Akıllı temizlikte ertelenen klasörler": ["Akıllı temizlikte ertelenen klasörler", "Folders deferred by smart cleanup", "Папки с отложенной очисткой"],
+  "Hızla geri oluştuğu için otomatik temizlik ertelendi.": ["Hızla geri oluştuğu için otomatik temizlik ertelendi.", "Automatic cleanup deferred because the cache refills quickly.", "Очистка отложена, так как кэш быстро заполняется."],
   "Silinen boyut": ["Silinen boyut", "Size deleted", "Объём удалённых файлов"],
   "Net değişim": ["Net değişim", "Net change", "Изменение"],
   "Net boş alan değişimi": ["Net boş alan değişimi", "Net free space change", "Изменение свободного места"],

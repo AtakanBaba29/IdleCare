@@ -35,6 +35,8 @@ public sealed class MaintenanceResult
     public int SkippedFiles { get; set; }
     internal int SharingRetryBatches { get; set; }
     internal CacheCleanup Caches { get; } = new();
+    internal CachePolicy? AdaptiveCache { get; set; }
+    internal int DeferredCaches { get; set; }
     private readonly Dictionary<(string Target, string Reason), int> _skips = new();
     internal IEnumerable<string> SkipDetails => _skips.Select(pair =>
         $"{pair.Key.Target} · {pair.Key.Reason} ({pair.Value:N0})");
