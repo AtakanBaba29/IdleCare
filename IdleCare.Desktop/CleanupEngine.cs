@@ -199,7 +199,6 @@ internal static class CleanupEngine
         foreach (var message in result.SkipDetails)
             result.SummaryLines.Add("AtlananDosyalar|I|" + message);
         if (result.Details.Count == 0 && result.SkippedFiles == 0) result.Details.Add("Seçili ayarlara göre temizlenecek uygun dosya bulunamadı.");
-        if (settings.Bildirim && !result.SafetyStopped) WindowsNotificationService.ShowMaintenanceComplete(settings, result);
         return result;
     }
 

@@ -31,6 +31,7 @@ public sealed class MaintenanceResult
     public long RecycledBytes { get; set; }
     public int DeletedFiles { get; set; }
     public long ReclaimedBytes { get; set; }
+    public long? NetBytes { get; internal set; }
     public int SkippedFiles { get; set; }
     internal int SharingRetryBatches { get; set; }
     internal CacheCleanup Caches { get; } = new();
@@ -110,9 +111,9 @@ public sealed class MaintenanceResult
 
     public string SummaryForLanguage(string language)
     {
-        return UiTranslations.Translate("{0} dosya kaldırıldı • {1} alan açıldı", language)
-            .Replace("{0}", DeletedFiles.ToString("N0", System.Globalization.CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{1}", FormatBytes(ReclaimedBytes), StringComparison.Ordinal)
+        string T(string key) => UiTranslations.Translate(key, language);
+        return $"{T("Silinen dosya")}: {DeletedFiles:N0} • {T("Silinen boyut")}: {FormatBytes(ReclaimedBytes)}"
+            + $" • {T("Net boş alan değişimi")}: {DiskSpaceSnapshot.Format(NetBytes)}"
             + (RecycledFiles > 0 ? $" • {UiTranslations.Translate("Kutuya taşınan", language)}: {RecycledFiles:N0} ({FormatBytes(RecycledBytes)})" : "")
             + $" • {UiTranslations.Translate("Atlanan dosya", language)}: {SkippedFiles:N0}"
             + (HistoryWarning is null ? "" : " • " + UiTranslations.Translate(HistoryWarning, language))

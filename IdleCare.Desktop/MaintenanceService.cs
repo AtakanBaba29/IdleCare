@@ -38,11 +38,18 @@ public sealed class MaintenanceService
             var result = new MaintenanceResult { Cycle = cycle };
             if (manual) AutomaticCycle.Clear(IdleCarePaths.UserStateDirectory);
             else cycle?.Begin(settings);
+            var before = DiskSpaceSnapshot.Capture();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                try { return CleanupEngine.Run(settings, cancellationToken, progress, manual, result); }
-                finally { result.ActiveSeconds = clock.Elapsed.TotalSeconds; }
+                try { CleanupEngine.Run(settings, cancellationToken, progress, manual, result); }
+                finally
+                {
+                    result.ActiveSeconds = clock.Elapsed.TotalSeconds;
+                    result.NetBytes = DiskSpaceSnapshot.Delta(before, DiskSpaceSnapshot.Capture());
+                }
+                if (settings.Bildirim && !result.SafetyStopped) WindowsNotificationService.ShowMaintenanceComplete(settings, result);
+                return result;
             }
             catch (OperationCanceledException)
             {

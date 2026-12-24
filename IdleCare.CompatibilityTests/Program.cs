@@ -390,5 +390,6 @@ Check((bool)!taskDefinition.Settings.Enabled && (bool)!taskDefinition.Settings.D
     "updating a disabled definition preserves its disabled state");
 CycleTests.Run(Check);
 CacheTests.Run(Check);
+SmartCleanupTests.Run(Check);
 EtaTests.Run(Check);
 Console.WriteLine($"{count} checks passed");

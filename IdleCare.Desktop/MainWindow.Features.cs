@@ -138,7 +138,9 @@ public partial class MainWindow
         records.Children.Add(_historyDetails);
         _historyGrid = CreateGrid(("Tarih / Saat", nameof(MaintenanceHistoryEntry.DateDisplay), 1.25),
             ("Sonuç", nameof(MaintenanceHistoryEntry.Status), 1.65), ("Silinen dosya", nameof(MaintenanceHistoryEntry.DeletedFilesDisplay), 1),
-            ("Açılan alan", nameof(MaintenanceHistoryEntry.ReclaimedSpaceDisplay), 1), ("Atlanan dosya", nameof(MaintenanceHistoryEntry.SkippedFilesDisplay), 1));
+            ("Silinen boyut", nameof(MaintenanceHistoryEntry.ReclaimedSpaceDisplay), 1),
+            ("Net değişim", nameof(MaintenanceHistoryEntry.NetDisplay), 1),
+            ("Atlanan dosya", nameof(MaintenanceHistoryEntry.SkippedFilesDisplay), 1));
         _historyGrid.Columns[1].MinWidth = 184;
         _historyGrid.Columns[4].MinWidth = 114;
         _historyDetails.Padding = new Thickness(10, 8, 10, 8);
@@ -316,7 +318,9 @@ public partial class MainWindow
                 : MonitorStatusReader.FormatSpan(report.Active, _settings.Language)
                   + (report.Measured < report.Sessions ? $" ({report.Measured}/{report.Sessions} {T("oturum")})" : "");
             return T("Son 30 gün") + "    ·    " + T("Tamamlanan bakım") + "  " + report.Completed
-                + "    ·    " + T("Açılan alan") + "  " + MaintenanceResult.FormatBytes(report.Bytes)
+                + "    ·    " + T("Silinen boyut") + "  " + MaintenanceResult.FormatBytes(report.Bytes)
+                + "    ·    " + T("Net boş alan değişimi") + "  " + DiskSpaceSnapshot.Format(report.NetBytes)
+                + (report.NetSessions < report.Sessions ? $" ({report.NetSessions}/{report.Sessions} {T("oturum")})" : "")
                 + "    ·    " + T("Aktif bakım süresi") + "  " + time;
         });
         foreach (var entry in rows.Take(200))
@@ -335,7 +339,9 @@ public partial class MainWindow
     private void ShowSelectedHistoryDetails()
     {
         if (_historyGrid?.SelectedItem is not MaintenanceHistoryEntry entry || _historyDetails is null) return;
-        _historyDetails.Text = entry.Summary + (entry.ActiveSeconds is > 0 and <= 2592000
+        _historyDetails.Text = entry.Summary + (entry.NetBytes.HasValue ? Environment.NewLine
+            + T("Net değişim, bakım sırasında yerel disklerdeki boş alan farkıdır. Güncellemeler ve diğer uygulamalar da bu değeri etkiler.") : "")
+            + (entry.ActiveSeconds is > 0 and <= 2592000
             ? "   ·   " + T("Aktif bakım süresi") + "  " + MonitorStatusReader.FormatSpan(TimeSpan.FromSeconds(entry.ActiveSeconds.Value), _settings.Language) : "")
             + (entry.Details.Count == 0 ? "" :
             Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine, entry.Details.Where(text => !string.IsNullOrWhiteSpace(text)).Select(text =>

@@ -1,4 +1,8 @@
 {
+  "Silinen boyut": ["Silinen boyut", "Size deleted", "Объём удалённых файлов"],
+  "Net değişim": ["Net değişim", "Net change", "Изменение"],
+  "Net boş alan değişimi": ["Net boş alan değişimi", "Net free space change", "Изменение свободного места"],
+  "Net değişim, bakım sırasında yerel disklerdeki boş alan farkıdır. Güncellemeler ve diğer uygulamalar da bu değeri etkiler.": ["Net değişim, bakım sırasında yerel disklerdeki boş alan farkıdır. Güncellemeler ve diğer uygulamalar da bu değeri etkiler.", "Net change measures free space on local drives during maintenance. Updates and other apps also affect it.", "Изменение свободного места на локальных дисках за время обслуживания учитывает также обновления и работу других приложений."],
   "Yeniden başlatma durumu doğrulanamadı.": ["Yeniden başlatma durumu doğrulanamadı.", "Could not verify the restart status.", "Не удалось проверить состояние перезагрузки."],
   "İşlem sürüyor · Kalan süre hesaplanamıyor": ["İşlem sürüyor · Kalan süre hesaplanamıyor", "In progress · Unable to estimate time remaining", "Выполняется · Невозможно оценить оставшееся время"],
   "Önceki bakım oturumunda uyarı veren adımlar var.": ["Önceki bakım oturumunda uyarı veren adımlar var.", "Some steps in the previous session had warnings.", "На некоторых этапах предыдущего сеанса были предупреждения."],
