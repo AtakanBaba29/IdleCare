@@ -21,13 +21,15 @@ internal sealed class AutomaticMaintenancePause(string directory)
         catch (DirectoryNotFoundException) { return null; }
     }
 
-    public void DeferOneHour(DateTimeOffset now)
+    public void DeferOneHour(DateTimeOffset now) => DeferUntil(now.AddHours(1));
+
+    internal void DeferUntil(DateTimeOffset until)
     {
         Directory.CreateDirectory(directory);
         var temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temp, now.ToUniversalTime().AddHours(1).ToString("O", CultureInfo.InvariantCulture));
+            File.WriteAllText(temp, until.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
             File.Move(temp, _path, overwrite: true);
         }
         finally { File.Delete(temp); }

@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace IdleCare.Desktop;
 
-internal sealed record ManualMaintenanceCompletion(bool Succeeded, bool SafetyStopped, string Message, List<string> Details, int SkippedFiles);
+internal sealed record ManualMaintenanceCompletion(bool Succeeded, bool SafetyStopped, string Message, List<string> Details, int SkippedFiles, string? Outcome = null);
 
 /// <summary>Runs an elevated manual maintenance cycle without opening a second IdleCare window.</summary>
 internal static class ManualMaintenanceWorker
@@ -44,7 +44,7 @@ internal static class ManualMaintenanceWorker
             var message = result.SafetyStopped
                 ? "Geri yükleme noktası oluşturulamadı; bakım güvenlik için durduruldu. IdleCare'i Yönetici olarak açıp Sistem Korumasını kontrol edin."
                 : result.SummaryForLanguage(settings.Language);
-            WriteCompletion(new(true, result.SafetyStopped, message, result.Details.ToList(), result.SkippedFiles));
+            WriteCompletion(new(true, result.SafetyStopped, message, result.Details.ToList(), result.SkippedFiles, result.Outcome));
             return 0;
         }
         catch (OperationCanceledException)

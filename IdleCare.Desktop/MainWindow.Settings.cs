@@ -58,7 +58,7 @@ public partial class MainWindow
             foreach (var (element, render) in _statusMessages.ToArray()) SetStatus(element, render);
             RenderDiskHealth();
             AboutLink.Inlines.Clear();
-            AboutLink.Inlines.Add(new Run(T("IdleCare 4.5.11 · Hakkında")));
+            AboutLink.Inlines.Add(new Run(T("IdleCare 4.6.0 · Hakkında")));
         }
         finally
         {

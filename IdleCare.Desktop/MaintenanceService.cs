@@ -29,15 +29,27 @@ public sealed class MaintenanceService
         MaintenanceSettings settings,
         CancellationToken cancellationToken,
         Action<MaintenanceProgress>? progress = null,
-        bool manual = true) =>
+        bool manual = true) => RunCoreAsync(settings, cancellationToken, progress, manual, null);
+
+    internal Task<MaintenanceResult> RunCoreAsync(MaintenanceSettings settings, CancellationToken cancellationToken,
+        Action<MaintenanceProgress>? progress, bool manual, AutomaticCycle? cycle) =>
         Task.Run(() => ExecuteWithMaintenanceLock(() =>
         {
-            var result = new MaintenanceResult();
-            try { return CleanupEngine.Run(settings, cancellationToken, progress, manual, result); }
+            var result = new MaintenanceResult { Cycle = cycle };
+            if (manual) AutomaticCycle.Clear(IdleCarePaths.UserStateDirectory);
+            else cycle?.Begin(settings);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                try { return CleanupEngine.Run(settings, cancellationToken, progress, manual, result); }
+                finally { result.ActiveSeconds = clock.Elapsed.TotalSeconds; }
+            }
             catch (OperationCanceledException)
             {
-                result.Details.Add("Bakım iptal edildi.");
-                MaintenanceHistoryStore.Append(result, "İptal edildi");
+                cycle?.Pause(result);
+                var paused = cycle?.Paused == true;
+                result.Details.Add(paused ? AutomaticCycle.PausedMessage : "Bakım iptal edildi.");
+                MaintenanceHistoryStore.Append(result, paused ? "Duraklatıldı" : "İptal edildi");
                 BackgroundMonitor.RecordInterruption(settings, result, cancelled: true);
                 throw;
             }

@@ -1,3 +1,12 @@
+IdleCare 4.6.0
+
+- Açık uygulamalardaki bağımsız önbellek dosyaları tek tek temizlenir. Kilitli dosyalar bakım içinde yeniden kontrol edilir. NVIDIA DXCache bir kez sayılır.
+- Windows WebCache veritabanı dosyaları korunur. Uygulama ve tarayıcı önbelleği ayarları birlikte açıksa Windows üzerinden normal web önbelleği girdileri temizlenir.
+- Kullanıcı döndüğünde kesilen otomatik bakım, sonraki boşta kalma döneminde tamamlanmamış adımlarla devam eder. Ayar değişikliği, elle iptal veya 24 saatlik sınır eski planı geçersiz kılar.
+- Otomatik bakım, işlem bağımlılıklarını koruyarak kısa adımlara öncelik verir. Kalan süre gerçek sırayı izler.
+- Aynı sürüm için bir haftada iki başarısız deneme olursa otomatik uygulama güncellemesi 48 saat bekler. Elle deneme kullanılabilir.
+- Genel sekmesine onaylı GitHub güncelleme denetimi, Temizlik Geçmişi’ne son 30 günün alan ve süre özeti eklendi.
+
 IdleCare 4.5.11
 
 - Eksik ilerleme kayıtları artık uygulama ve Windows güncellemelerinde kalan süreyi sabitlemez. Tarih içermeyen saat kayıtları son bakım günü olarak kullanılmaz.

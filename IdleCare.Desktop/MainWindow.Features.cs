@@ -13,6 +13,7 @@ public partial class MainWindow
     private readonly ObservableCollection<StartupEntry> _startupEntries = [];
     private DataGrid? _historyGrid;
     private TextBox? _historyDetails;
+    private readonly TextBlock _monthReport = new() { TextWrapping = TextWrapping.Wrap, LineHeight = 22, FontSize = 14 };
     private DataGrid? _startupGrid;
     private DataGrid? _diskGrid;
     private TextBlock? _diskStatus;
@@ -118,6 +119,16 @@ public partial class MainWindow
         toolbar.Children.Add(CreateButton("Kayıt Klasörünü Aç", OpenCleanupHistoryFolder_Click, 145));
         DockPanel.SetDock(toolbar, Dock.Top);
         CleanupHistoryPanel.Children.Add(toolbar);
+
+        var card = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(231, 246, 242)),
+            Padding = new Thickness(14, 8, 14, 8), CornerRadius = new CornerRadius(8),
+            Margin = new Thickness(0, 0, 0, 10), Child = _monthReport
+        };
+        _monthReport.Foreground = new SolidColorBrush(Color.FromRgb(12, 81, 78));
+        DockPanel.SetDock(card, Dock.Top);
+        CleanupHistoryPanel.Children.Add(card);
 
         var records = new Grid();
         records.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star) });
@@ -297,7 +308,18 @@ public partial class MainWindow
     private void RefreshCleanupHistory()
     {
         _cleanupHistory.Clear();
-        foreach (var entry in MaintenanceHistoryStore.ReadLatest())
+        var rows = MaintenanceHistoryStore.ReadLatest(500);
+        var report = MaintenanceReport.Create(rows, DateTimeOffset.Now);
+        SetStatus(_monthReport, () =>
+        {
+            var time = report.Measured == 0 ? T("Henüz ölçülmedi")
+                : MonitorStatusReader.FormatSpan(report.Active, _settings.Language)
+                  + (report.Measured < report.Sessions ? $" ({report.Measured}/{report.Sessions} {T("oturum")})" : "");
+            return T("Son 30 gün") + "    ·    " + T("Tamamlanan bakım") + "  " + report.Completed
+                + "    ·    " + T("Açılan alan") + "  " + MaintenanceResult.FormatBytes(report.Bytes)
+                + "    ·    " + T("Aktif bakım süresi") + "  " + time;
+        });
+        foreach (var entry in rows.Take(200))
             _cleanupHistory.Add(entry with
             {
                 Status = T(entry.Status), Summary = T(entry.Summary), Details = entry.Details.ToArray()
@@ -313,7 +335,9 @@ public partial class MainWindow
     private void ShowSelectedHistoryDetails()
     {
         if (_historyGrid?.SelectedItem is not MaintenanceHistoryEntry entry || _historyDetails is null) return;
-        _historyDetails.Text = entry.Summary + (entry.Details.Count == 0 ? "" :
+        _historyDetails.Text = entry.Summary + (entry.ActiveSeconds is > 0 and <= 2592000
+            ? "   ·   " + T("Aktif bakım süresi") + "  " + MonitorStatusReader.FormatSpan(TimeSpan.FromSeconds(entry.ActiveSeconds.Value), _settings.Language) : "")
+            + (entry.Details.Count == 0 ? "" :
             Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine, entry.Details.Where(text => !string.IsNullOrWhiteSpace(text)).Select(text =>
                 text.StartsWith("Güncellenen ", StringComparison.Ordinal)
                     ? T("Uygulama güncellemeleri") + "  ·  " + T(text)

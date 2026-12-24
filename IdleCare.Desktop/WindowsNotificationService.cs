@@ -14,16 +14,17 @@ internal static class WindowsNotificationService
         var message = result.SummaryForLanguage(settings.Language);
         if (result.SummaryLines.Any(line => line.Split('|', 3) is [_, "W" or "E", _]))
             message += "\n" + UiTranslations.Translate("Bakım notlarını İzleme sekmesinde görebilirsiniz.", settings.Language);
-        _ = ShowWhenNotGamingAsync(app, settings, "IdleCare Bakımı Tamamlandı", message, messageIsLocalized: true);
+        _ = ShowWhenNotGamingAsync(app, settings, result.Outcome == "Completed" ? "IdleCare Bakımı Tamamlandı" :
+            MaintenanceResult.Title(result.Outcome), message, messageIsLocalized: true);
     }
 
-    public static void ShowAppUpdateComplete(MaintenanceSettings settings, AppUpdateSummary summary)
+    public static void ShowAppUpdateComplete(MaintenanceSettings settings, AppUpdateSummary summary, string outcome)
     {
         if (!settings.Bildirim) return;
         var app = Application.Current;
         if (app is null || app.Dispatcher.HasShutdownStarted) return;
         var message = summary.Format(settings.Language);
-        _ = ShowWhenNotGamingAsync(app, settings, "Uygulama Güncellemeleri Tamamlandı", message, messageIsLocalized: true);
+        _ = ShowWhenNotGamingAsync(app, settings, MaintenanceResult.Title(outcome, appsOnly: true), message, messageIsLocalized: true);
     }
 
     private static async Task ShowWhenNotGamingAsync(Application app, MaintenanceSettings settings, string title, string message, bool messageIsLocalized = false)

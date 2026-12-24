@@ -44,7 +44,9 @@ internal static class MaintenancePreviewService
                 : "Yalnızca kapalı tarayıcıların önbelleği temizlenir."));
         }
         if (settings.EkUygulamaOnbellegiTemizle)
-            rows.Add(new("Uygulama önbellekleri ve günlükleri", "—", "Kısmi tarama", "Yalnızca bilinen önbellek ve günlük klasörleri taranır. Açık uygulamalar atlanır."));
+            rows.Add(new("Uygulama önbellekleri ve günlükleri", "—", "Kısmi tarama", "Açık uygulamalarda uygun önbellek dosyaları temizlenir. Etkin günlükler ve veritabanları korunur."));
+        if (settings.EkUygulamaOnbellegiTemizle && settings.TarayiciOnbellegiTemizle)
+            rows.Add(new("Windows WebCache", "—", "Boyut tahmini yok", "Windows web önbelleği temizlenir. Çerezler ve ziyaret geçmişi korunur."));
 
         if (settings.IndirilenlerGun > 0)
         {

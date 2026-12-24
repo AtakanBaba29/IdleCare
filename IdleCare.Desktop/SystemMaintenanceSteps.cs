@@ -26,6 +26,68 @@ internal static class SystemMaintenanceSteps
         "community", "edition", "version", "release", "microsoft", "google", "mozilla", "adobe", "valve"
     };
 
+    internal static bool HasRestorePoint(string description)
+    {
+        if (!description.StartsWith("IdleCare Bakım ", StringComparison.Ordinal) || description.Length > 64) return false;
+        try
+        {
+            dynamic locator = Activator.CreateInstance(Type.GetTypeFromProgID("WbemScripting.SWbemLocator", true)!)!;
+            object services = locator.ConnectServer(".", "root\\default");
+            return ReadSystemRestorePoints(services).Any(p => p.Description == description);
+        }
+        catch (Exception) { return false; } // Fall back to the normal mandatory restore point.
+    }
+
+    internal static bool NeedsUpdatePass(string step, MaintenanceSettings settings, MaintenanceResult result, CancellationToken token)
+    {
+        if (step is not ("WinUpdate" or "Suruculer" or "Uygulamalar")) return false;
+        var label = step switch { "WinUpdate" => "Windows Update", "Suruculer" => "Sürücü", _ => "WinGet uygulamaları" };
+        if (!DownloadsAllowed(settings, label, result)) return false;
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            if (step == "Uygulamalar")
+            {
+                if (!settings.UygulamalariOtomatikGuncelle) return false;
+                var scan = ScanAppUpdates(settings, WindowsContext.FindWinget(), null, token, null);
+                foreach (var warning in scan.Warnings) result.SummaryLines.Add(step + "|W|" + warning);
+                return scan.Updates.Any(app => !app.RequiresExplicitUpgrade && Eligible(settings, app));
+            }
+            if (IsRebootPending())
+            {
+                result.RestartPending = true;
+                result.SummaryLines.Add(step + "|I|Windows yeniden başlatma bekliyor.");
+                return false;
+            }
+            var type = step == "Suruculer" ? "Driver" : "Software";
+            dynamic session = Activator.CreateInstance(Type.GetTypeFromProgID("Microsoft.Update.Session", true)!)!;
+            dynamic searcher = session.CreateUpdateSearcher();
+            searcher.Online = false;
+            dynamic found = searcher.Search($"IsInstalled=0 and IsHidden=0 and Type='{type}'");
+            if ((int)found.ResultCode != 2) return true; // The normal pass does a fresh online search.
+            for (int index = 0; index < found.Updates.Count; ++index)
+            {
+                token.ThrowIfCancellationRequested();
+                if (type == "Driver" || !IsDefenderUpdate((string)found.Updates.Item(index).Title)) return true;
+            }
+            return false;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            result.Details.Add(label + " · " + ex.Message);
+            return true;
+        }
+    }
+
+    private static bool IsDefenderUpdate(string title) =>
+        Regex.IsMatch(title, "Security Intelligence|Güvenlik Zekası|Defender|Antivirus", RegexOptions.IgnoreCase);
+
+    internal static bool Eligible(MaintenanceSettings settings, WingetUpgradeEntry item) =>
+        !item.Matches(settings.UygulamaHaricListesi)
+        && (settings.MicrosoftUygulamalari || (!item.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) && !item.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)))
+        && (settings.BilinmeyenSurumluleriDeGuncelle || !item.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase));
+
     public static bool CreateRestorePoint(MaintenanceResult result, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -50,13 +112,15 @@ internal static class SystemMaintenanceSteps
                 result.Details.Add("Windows'un 24 saatlik geri yükleme noktası kısıtlaması değiştirilemedi: " + exception.Message);
             }
             dynamic input = systemRestore.Methods_.Item("CreateRestorePoint").InParameters.SpawnInstance_();
-            input.Description = $"IdleCare Bakım {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
+            var description = $"IdleCare Bakım {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
+            input.Description = description;
             input.RestorePointType = 12; // MODIFY_SETTINGS
             input.EventType = 100; // BEGIN_SYSTEM_CHANGE
             dynamic output = services.ExecMethod("SystemRestore", "CreateRestorePoint", input);
             var returnValue = Convert.ToInt32(output.ReturnValue, CultureInfo.InvariantCulture);
             if (returnValue != 0) throw new InvalidOperationException($"Windows System Restore returned error {returnValue}.");
             created = true;
+            result.RestorePoint = description;
             result.Details.Add("Bakım öncesinde Windows sistem geri yükleme noktası oluşturuldu.");
             ApplyRestorePointRetention((object)services, result);
         }
@@ -227,7 +291,11 @@ internal static class SystemMaintenanceSteps
             var boot = DateTime.Now - TimeSpan.FromMilliseconds(Environment.TickCount64);
             result.Details.Add($"Windows çalışma süresi: {(int)boot.ElapsedDays():N0} gün.");
             if (boot.ElapsedDays() >= 14) warnings.Add($"Windows {(int)boot.ElapsedDays():N0} gündür yeniden başlatılmadı.");
-            if (IsRebootPending()) warnings.Add("Windows yeniden başlatma bekliyor.");
+            if (IsRebootPending())
+            {
+                result.RestartPending = true;
+                warnings.Add("Windows yeniden başlatma bekliyor.");
+            }
         }
         catch { }
 
@@ -328,7 +396,7 @@ internal static class SystemMaintenanceSteps
                             var sample = elapsed * 100 / value;
                             projection = projection is { } prior ? prior * 0.7 + sample * 0.3 : sample;
                         }
-                        result.WindowsUpdate = new(install, value, phaseStarted, projection);
+                        result.WindowsUpdate = new(install, value, phaseStarted, projection, Environment.TickCount64);
                         progress?.Invoke((install ? "Windows Update · Kurulum" : "Windows Update · İndirme") + $": %{value}");
                     }
                 }
@@ -384,7 +452,7 @@ internal static class SystemMaintenanceSteps
                 token.ThrowIfCancellationRequested();
                 dynamic update = updates.Item(index);
                 var title = Convert.ToString(update.Title, CultureInfo.InvariantCulture) ?? "Windows Update";
-                if (type == "Software" && Regex.IsMatch(title, "Security Intelligence|Güvenlik Zekası|Defender|Antivirus", RegexOptions.IgnoreCase)) continue;
+                if (type == "Software" && IsDefenderUpdate(title)) continue;
                 titles.Add(title);
                 if (mode != "kur") continue;
                 try { if (!(bool)update.EulaAccepted) update.AcceptEula(); }
@@ -583,11 +651,23 @@ internal static class SystemMaintenanceSteps
         foreach (var update in unknownFiltered)
             RecordAppUpdateOutcome(result, update.Source, update.Id, update.Name, update.Current, update.Available, "Skipped", "Kurulu sürüm Unknown olduğu ve bu ayar kapalı olduğu için atlandı.");
 
-        var updates = parsedUpdates.Where(item => !item.Matches(settings.UygulamaHaricListesi))
-            .Where(item => settings.MicrosoftUygulamalari || (!item.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) && !item.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)))
-            .Where(item => settings.BilinmeyenSurumluleriDeGuncelle || !item.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
+        var updates = parsedUpdates.Where(item => Eligible(settings, item))
             .Where(item => requestedIds is null || requestedIds.Contains(new PackageKey(item.Id, item.Source)))
             .ToArray();
+        if (result.Cycle is not null && requestedIds is null && updates.Length > 0)
+        {
+            var backoff = UpdateBackoff.Load();
+            updates = updates.Where(app =>
+            {
+                if (backoff.Until(app.Id, app.Source, app.Current, app.Available) is not { } until) return true;
+                var notice = backoff.Notice(settings.Language, app.Name, until);
+                result.SummaryLines.Add("Uygulamalar|I|" + notice);
+                result.Details.Add(notice);
+                progress?.Invoke(notice);
+                return false;
+            }).ToArray();
+            if (updates.Length == 0) return;
+        }
         if (updates.Length == 0)
         {
             if (requestedIds is not null && result.AppUpdateResults.Count > 0)
@@ -595,7 +675,7 @@ internal static class SystemMaintenanceSteps
                 var resolved = new AppUpdateSummary(result.AppUpdateResults);
                 var message = resolved.Format(settings.Language);
                 result.SummaryLines.Add($"Uygulamalar|{(resolved.Failed > 0 ? "W" : "S")}|{message}");
-                progress?.Invoke("Tamamlandı: " + message);
+                progress?.Invoke(message);
                 return;
             }
             if (scan.Warnings.Any()) return;
@@ -686,9 +766,10 @@ internal static class SystemMaintenanceSteps
             var applicationRunningAfterUpdate = false;
             try
             {
-                updated = RunCaptureWithTransientRetries(winget!, args, timeout, token, progress, update.Name, out updateAttempts);
+                updated = RunCaptureWithTransientRetries(winget!, args, timeout, token, progress, update.Name, out updateAttempts, result.AppBatch);
                 if (UserPackageUpgrade.CanRetry(updated.ExitCode, update) && IsAdministrator())
                 {
+                    result.AppBatch.BeginAttempt(retry: true);
                     progress?.Invoke($"{progressPrefix} {update.Name} · Kullanıcı hesabında yeniden deneniyor.");
                     updated = UserPackageUpgrade.Retry(update, timeout - packageClock.Elapsed, token);
                 }
@@ -796,7 +877,7 @@ internal static class SystemMaintenanceSteps
             batchSummary += $" · {excludedUpdates.Length}" + UiTranslations.Translate(" paket dışlandı", settings.Language);
         var batchWarning = outcomes.Any(item => item.Status is not ("Updated" or "Skipped")) || scan.Warnings.Any();
         result.SummaryLines.Add($"Uygulamalar|{(batchWarning ? "W" : "S")}|{batchSummary}");
-        progress?.Invoke("Tamamlandı: " + batchSummary);
+        progress?.Invoke(batchSummary);
     }
 
     private static void RecordAppUpdateOutcome(MaintenanceResult result, string source, string id, string name, string current, string available, string status, string detail)
@@ -985,7 +1066,7 @@ internal static class SystemMaintenanceSteps
         CancellationToken token,
         Action<string>? progress,
         string operationLabel,
-        out int attempts)
+        out int attempts, AppBatchTracker? batch = null)
     {
         var elapsed = Stopwatch.StartNew();
         const int maximumAttempts = 3;
@@ -996,12 +1077,19 @@ internal static class SystemMaintenanceSteps
             attempts++;
             var remaining = timeout - elapsed.Elapsed;
             if (remaining <= TimeSpan.Zero) throw new TimeoutException(operationLabel);
-            var output = RunCapture(executable, arguments, remaining, token, arguments.Contains("--id") && arguments[0] == "upgrade" && progress is not null ? percent => progress($"{operationLabel} · WinGet: %{percent}") : null);
+            batch?.BeginAttempt();
+            void Report(int percent)
+            {
+                if (batch?.ReportPercent(percent, Environment.TickCount64) == true)
+                    progress?.Invoke($"{operationLabel} · WinGet: %{percent}");
+            }
+            var output = RunCapture(executable, arguments, remaining, token, batch is null ? null : Report);
             var message = string.Join(Environment.NewLine, new[] { output.Error, output.Output }.Where(value => !string.IsNullOrWhiteSpace(value)));
             if (output.ExitCode == 0 || attempts >= maximumAttempts || !WingetFailureDiagnostics.IsTransient(message))
                 return output;
 
             var delaySeconds = attempts == 1 ? 2 : 5;
+            batch?.BeginAttempt(retry: true);
             progress?.Invoke($"WinGet geçici hata ({operationLabel}); {delaySeconds} sn sonra tekrar denenecek.");
             if (timeout - elapsed.Elapsed <= TimeSpan.FromSeconds(delaySeconds)) return output;
             if (token.WaitHandle.WaitOne(TimeSpan.FromSeconds(delaySeconds)))
@@ -1268,9 +1356,13 @@ internal static class SystemMaintenanceSteps
         return success;
     }
 
-    private static bool IsRebootPending() =>
-        Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired") is not null
-        || Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending") is not null;
+    internal static bool IsRebootPending()
+    {
+        using var update = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
+        if (update is not null) return true;
+        using var servicing = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
+        return servicing is not null;
+    }
 
     private static int ReadEventLevel(System.Xml.Linq.XElement item)
     {

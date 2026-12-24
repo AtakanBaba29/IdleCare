@@ -204,9 +204,8 @@ public partial class MainWindow
             if (completion.SkippedFiles > 0)
                 ResultList.Items.Add($"{completion.SkippedFiles:N0} files were skipped because they were unavailable or in use.");
 
-            SetStatus(HeaderStatusText, completion.SafetyStopped
-                ? "Bakım güvenlik için durduruldu"
-                : completion.Succeeded ? "Bakım tamamlandı" : exitCode == 2 ? "Bakım iptal edildi" : "Bakım tamamlanamadı");
+            SetStatus(HeaderStatusText, MaintenanceResult.Title(completion.Outcome ??
+                (completion.SafetyStopped ? "SafetyStopped" : completion.Succeeded ? "Completed" : exitCode == 2 ? "Cancelled" : "Failed")));
             SetStatus(MaintenanceStatusText, completion.Message);
         }
         else
@@ -246,14 +245,17 @@ public partial class MainWindow
             if (_maintenanceStepName != progress.StepName) _maintenanceStepStartedAt = DateTime.Now;
             _maintenanceStepName = progress.StepName;
             _maintenanceStepLabel = progress.StepLabel;
-            BackgroundMonitor.RecordProgress(_settings, progress);
             SetStatus(MaintenanceStatusText, progress.Info);
             if (MainTabs.SelectedItem == MonitoringTab) RefreshMonitoring();
         });
 
         try
         {
-            var result = await _maintenanceService.RunAsync(_settings, _maintenanceCancellation.Token, progress => uiProgress.Report(progress), manual: true);
+            var result = await _maintenanceService.RunAsync(_settings, _maintenanceCancellation.Token, progress =>
+            {
+                BackgroundMonitor.RecordProgress(_settings, progress);
+                uiProgress.Report(progress);
+            }, manual: true);
             if (!result.SafetyStopped)
             {
                 var saved = await _settingsStore.SaveMaintenanceStateAsync(DateTimeOffset.UtcNow, result.LastHeavyMaintenanceAt);
@@ -272,7 +274,7 @@ public partial class MainWindow
             else foreach (var detail in result.Details) ResultList.Items.Add(detail);
             if (result.SkippedFiles > 0) ResultList.Items.Add($"{result.SkippedFiles:N0} files were skipped because they were unavailable or in use.");
 
-            SetStatus(HeaderStatusText, result.SafetyStopped ? "Bakım güvenlik için durduruldu" : "Bakım tamamlandı");
+            SetStatus(HeaderStatusText, MaintenanceResult.Title(result.Outcome));
             SetStatus(MaintenanceStatusText, () => result.SafetyStopped
                 ? T("Geri yükleme noktası oluşturulamadı; güvenlik için bakım durduruldu. IdleCare'i Yönetici olarak açıp Sistem Korumasını kontrol edin.")
                 : result.SummaryForLanguage(_settings.Language));
@@ -315,6 +317,7 @@ public partial class MainWindow
             _maintenanceStepLabel = "Geçici dosyalar";
             RunNowButton.IsEnabled = true;
             CancelButton.IsEnabled = false;
+            RefreshMonitoring();
             UpdateStatusPolling();
         }
     }
@@ -328,6 +331,14 @@ public partial class MainWindow
             else if (_maintenanceCancellation is { } local) local.Cancel();
             else if (HasElevatedMaintenanceWorker || MonitorStatusReader.IsManualMaintenanceRunning()) IdleCarePaths.WriteSignal("manual.cancel.request");
             else if (MonitorStatusReader.IsMaintenanceRunning()) IdleCarePaths.WriteSignal("cancel.request");
+            else if (AutomaticCycle.Pending(IdleCarePaths.UserStateDirectory, _settings) is not null)
+            {
+                AutomaticCycle.CancelPlan(IdleCarePaths.UserStateDirectory, _settings, DateTimeOffset.Now);
+                SetStatus(MaintenanceStatusText, "Duraklatılan bakım iptal edildi.");
+                RefreshMonitoring();
+                RefreshMonitoringControls();
+                return;
+            }
             else
             {
                 RefreshMonitoringControls();

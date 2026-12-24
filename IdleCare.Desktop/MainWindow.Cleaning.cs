@@ -27,7 +27,7 @@ public partial class MainWindow
         var caches = CleaningCard(layout, "\uE950", "Sistem ve uygulama önbellekleri");
         CleaningChecks(caches, "DnsOnbellegiTemizle", "StoreOnbellegiTemizle", "TeslimOptimizasyonuTemizle",
             "KucukResimOnbellegiTemizle", "DirectXShaderOnbellegiTemizle", "EkUygulamaOnbellegiTemizle");
-        CleaningNote(caches, "Çalışan uygulamalar atlanır. DirectX temizliğinden sonra oyunların ilk açılışı uzayabilir.");
+        CleaningNote(caches, "Açık uygulamaların uygun önbellekleri temizlenir. Kilitli dosyalar bakım sırasında tekrar denenir. DirectX temizliği oyunların ilk açılışını uzatabilir.");
 
         var browsers = CleaningCard(layout, "\uE774", "Tarayıcı verileri");
         CleaningChecks(browsers, "TarayiciOnbellegiTemizle", "TarayiciGecmisiniTemizle", "TarayiciOturumlariniTemizle");

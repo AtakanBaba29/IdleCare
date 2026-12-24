@@ -2,8 +2,12 @@ namespace IdleCare.Desktop;
 
 public sealed record MaintenanceProgress(string StepName, string StepLabel, string Info, IReadOnlyList<string> CompletedSteps)
 {
+    internal long ReportedTick { get; init; } = Environment.TickCount64;
     internal AppBatchProgress? Apps { get; init; }
     internal WindowsUpdateProgress? WindowsUpdate { get; init; }
+    internal string[] StageOrder { get; init; } = [];
+    internal bool ValidatingPlan { get; init; }
+    internal IReadOnlyList<string> MeasuredSteps { get; init; } = CompletedSteps;
     public IReadOnlyList<string> UpdateSummary { get; init; } = [];
 }
 public sealed record PackageKey(string Id, string Source)
@@ -29,15 +33,17 @@ public sealed class MaintenanceResult
     public long ReclaimedBytes { get; set; }
     public int SkippedFiles { get; set; }
     internal int SharingRetryBatches { get; set; }
+    internal CacheCleanup Caches { get; } = new();
     private readonly Dictionary<(string Target, string Reason), int> _skips = new();
     internal IEnumerable<string> SkipDetails => _skips.Select(pair =>
         $"{pair.Key.Target} · {pair.Key.Reason} ({pair.Value:N0})");
 
-    internal void SkipFile(string target, Exception error)
+    internal void SkipFile(string target, Exception error) => SkipFile(target, error.HResult & 0xffff);
+    internal void SkipFile(string target, int windowsError)
     {
-        var reason = (error.HResult & 0xffff) switch
+        var reason = windowsError switch
         {
-            32 or 33 => "Dosya kullanımda",
+            32 or 33 or 1224 => "Dosya kullanımda",
             5 => "Erişim izni yok veya dosya salt okunur",
             2 or 3 => "Dosya artık mevcut değil",
             var code => $"Dosya işlemi tamamlanamadı (Windows {code})"
@@ -47,16 +53,58 @@ public sealed class MaintenanceResult
     }
     public string? HistoryWarning { get; set; }
     public bool SafetyStopped { get; set; }
+    internal AutomaticCycle? Cycle { get; init; }
+    internal string[] StageOrder { get; set; } = [];
+    internal string? RestorePoint { get; set; }
+    internal double ActiveSeconds { get; set; }
     public bool RebootRequired { get; set; }
     internal bool RestartCancelled { get; set; }
     public DateTimeOffset? LastHeavyMaintenanceAt { get; set; }
     public List<string> Details { get; } = [];
     public List<string> CompletedSteps { get; } = [];
+    internal bool RestartPending { get; set; } // Display only. Never request a reboot on behalf of a prior session.
+    internal HashSet<string> WarningSteps { get; } = new(StringComparer.Ordinal);
+    internal IReadOnlyList<string> MeasuredSteps => CompletedSteps.Where(step => !WarningSteps.Contains(step)).ToArray();
+
+    internal void CompleteStep(string name, int summaryStart)
+    {
+        CompletedSteps.Add(name);
+        if (SummaryLines.Skip(summaryStart).Any(line => line.Split('|', 3) is [_, "W" or "E", _]))
+            WarningSteps.Add(name);
+    }
     public List<string> SummaryLines { get; } = [];
     internal AppBatchTracker? AppBatch { get; set; }
     internal WindowsUpdateProgress? WindowsUpdate { get; set; }
     internal bool AppUpdatesCancelled { get; set; }
     public List<AppUpdateOutcome> AppUpdateResults { get; } = [];
+    internal string Outcome => OutcomeWithPrevious([]);
+
+    internal string OutcomeWithPrevious(IReadOnlyList<AppUpdateOutcome> previous)
+    {
+        if (SafetyStopped) return "SafetyStopped";
+        if (AppUpdatesCancelled) return "Cancelled";
+        var apps = new AppUpdateSummary(previous.Concat(AppUpdateResults));
+        if (RebootRequired || RestartPending || apps.Restart > 0) return "RestartRequired";
+        if (SummaryLines.Any(line => line.Contains("|E|", StringComparison.Ordinal)) ||
+            (apps.Failed > 0 && apps.Failed == apps.Latest.Length)) return "Failed";
+        if (apps.Failed + apps.Unverified + apps.Skipped > 0 || WarningSteps.Count > 0 ||
+            SummaryLines.Any(line => line.Contains("|W|", StringComparison.Ordinal))) return "Warnings";
+        return "Completed";
+    }
+
+    internal string StatusPhase => Outcome == "Completed" ? "Tamamlandi" : Outcome;
+
+    internal static string Title(string? outcome, bool appsOnly = false) => outcome switch
+    {
+        "Completed" or "Tamamlandi" => appsOnly ? "Uygulama güncelleme adımı tamamlandı." : "Bakım tamamlandı",
+        "RestartRequired" => "Yeniden başlatma bekleniyor.",
+        "SafetyStopped" => "Bakım güvenlik için durduruldu",
+        "Cancelled" => appsOnly ? "Uygulama güncellemesi iptal edildi." : "Bakım iptal edildi",
+        "PlanClosed" => "Önceki bakım planı kapatıldı.",
+        "Failed" => appsOnly ? "Uygulama güncellemesi başarısız." : "Bakım tamamlanamadı",
+        "Warnings" => appsOnly ? "Uygulama güncellemesi uyarılarla sonuçlandı." : "Bakım uyarılarla sonuçlandı.",
+        _ => "Bakım sonucu doğrulanamadı"
+    };
 
     public string Summary => SummaryForLanguage("tr-TR");
 

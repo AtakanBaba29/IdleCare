@@ -1,0 +1,144 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text.Json;
+using IdleCare.Desktop;
+
+internal static class CycleTests
+{
+    internal static void Run(Action<bool, string> check)
+    {
+        var now = DateTimeOffset.Now;
+        var settings = new MaintenanceSettings { BostaDakika = 16, BakimAraligiSaat = 24, DusukPildeBakimiErtele = false };
+        var signature = AutomaticCycle.Signature(settings);
+        string[] done = ["GeriYukleme", "Temp", "Indirilenler", "Onbellek", "Disk", "Olaylar",
+            "Kullanilmayanlar", "DefenderGuncelle", "DefenderTarama"];
+        var checkpoint = new CycleCheckpoint(now.AddHours(-23), signature, done, null);
+        bool Valid(CycleCheckpoint item) => AutomaticCycle.CanResume(item, signature, now);
+        check(Valid(checkpoint), "resume within 24 hours");
+        check(!Valid(checkpoint with { Created = now.AddHours(-24) }) && !Valid(checkpoint with { Created = now.AddSeconds(1) }),
+            "expired and future plans rejected");
+        check(!Valid(checkpoint with { Completed = ["Disk", "Disk"] }) && !Valid(checkpoint with { Completed = ["fake"] })
+            && !Valid(checkpoint with { Completed = null! }), "invalid step lists rejected");
+        settings.TempEskiGun++;
+        check(!AutomaticCycle.CanResume(checkpoint, AutomaticCycle.Signature(settings), now), "settings invalidate an old plan");
+        settings.TempEskiGun--;
+        var folder = Directory.CreateTempSubdirectory("IdleCareCycleTest-");
+        var path = folder.FullName;
+        var signal = Path.Combine(path, "cancel.request");
+        var defer = new AutomaticMaintenancePause(path);
+        var cost = new Dictionary<string, double> { ["Uygulamalar"] = 4, ["WinUpdate"] = 40, ["Suruculer"] = 8 };
+        var steps = MonitorStatusReader.Steps;
+        var all = steps.Select(s => s.Name).Where(s => s != "GeriYukleme").ToArray();
+        try
+        {
+            var first = new AutomaticCycle(path, cost);
+            first.Begin(settings);
+            var interrupted = new MaintenanceResult();
+            interrupted.CompletedSteps.AddRange(done[..^1]);
+            interrupted.SummaryLines.Add("Defender|W|Tarama başlatılamadı.");
+            interrupted.CompleteStep(done[^1], 0);
+            interrupted.RestartPending = true;
+            check(!interrupted.MeasuredSteps.Contains("DefenderTarama"), "failed scan is processed but cannot train ETA");
+            first.Pause(interrupted);
+            check(AutomaticCycle.Pending(path, settings) is null, "ordinary cancellation does not save a checkpoint");
+            first.UserReturned = true;
+            first.Pause(interrupted);
+            var saved = AutomaticCycle.Pending(path, settings)!;
+            check(saved.Completed.SequenceEqual(done), "nine completed stages persisted");
+            check(saved.RestartReported, "resume checkpoint requests a fresh reboot status check");
+            var second = new AutomaticCycle(path, cost);
+            second.Begin(settings);
+            check(AutomaticCycle.Pending(path, settings) is null, "checkpoint consumed once");
+            var resumed = new MaintenanceResult();
+            resumed.CompletedSteps.Add("GeriYukleme");
+            var rest = second.Prepare(settings, resumed, all, CancellationToken.None);
+            check(rest.SequenceEqual(["Uygulamalar", "WinUpdate", "Suruculer", "AgirIsler"]), "only four pending stages run in learned order");
+            check(resumed.WarningSteps.Contains("DefenderTarama") && resumed.Outcome is "Warnings" or "RestartRequired" && !resumed.RebootRequired,
+                "retained step warning survives resume without authorizing restart");
+            var displayed = MonitorStatusReader.ApplyOrder(steps, resumed.StageOrder);
+            var active = new MonitorStatusReader.Status("Bakim", "", rest[0], "", 16, 16, now.LocalDateTime, now.LocalDateTime, Environment.ProcessId, false, null, null);
+            active = active with { Apps = new(1, 0, 0, now, 4, 0) { HasHistory = true, QueueKnown = true, StartedTick = 1000 } };
+            var eta = MonitorStatusReader.EstimateRemaining(active, displayed, resumed.CompletedSteps, cost, now.LocalDateTime, 1000);
+            var remainingOnly = MonitorStatusReader.EstimateRemaining(active, displayed[9..], [], cost, now.LocalDateTime, 1000);
+            check(eta is { Processed: 9, Seconds: 202, WaitingForCurrent: false } && eta.Seconds == remainingOnly.Seconds,
+                "ETA contains only the four pending stages");
+            second.UserReturned = true;
+            second.Pause(resumed);
+            check(AutomaticCycle.Pending(path, settings)?.Created == saved.Created, "a second pause never extends expiry");
+            AutomaticCycle.CancelPlan(path, settings, now);
+            check(AutomaticCycle.Pending(path, settings) is null && defer.ActiveUntil(now) == now.AddHours(24), "cancel paused run and preserve normal interval");
+            defer.Resume();
+            File.WriteAllText(signal, "cancel");
+            var cancel = new AutomaticCycle(path, cost) { UserReturned = true };
+            cancel.Begin(settings);
+            cancel.Pause(interrupted);
+            check(!cancel.Paused && AutomaticCycle.Pending(path, settings) is null, "explicit cancellation takes priority over keyboard activity");
+            File.WriteAllText(Path.Combine(path, "maintenance-resume.json"), "{");
+            cancel.Begin(settings);
+            check(cancel.InitialOrder().SequenceEqual(["GeriYukleme"]), "unreadable plan triggers normal safety checks");
+        }
+        finally
+        {
+            AutomaticCycle.Clear(path);
+            File.Delete(signal);
+            defer.Resume();
+            folder.Delete();
+        }
+        check(AutomaticCycle.Order(["AgirIsler", "DefenderTarama", "DefenderGuncelle", "WinUpdate", "Disk"],
+            new Dictionary<string,double> { ["DefenderTarama"] = 4, ["DefenderGuncelle"] = 6 })
+            .SequenceEqual(["Disk", "DefenderGuncelle", "DefenderTarama", "WinUpdate", "AgirIsler"]), "dependencies before shortest task preference");
+        check(BackgroundMonitor.WaitBeforeSampling(settings, now, TimeSpan.FromMinutes(15), null, null)?.Delay == TimeSpan.FromMinutes(1)
+            && BackgroundMonitor.WaitBeforeSampling(settings, now, TimeSpan.FromMinutes(16), null, null) is null, "idle threshold preserved");
+
+        var failure = new AppUpdateOutcome(now.AddHours(-2), "Example.App", "Example", "1", "2", "Failed", "", "winget");
+        var prior = failure with { At = now.AddDays(-1), Status = "Unverified" };
+        var backoff = new UpdateBackoff([failure, failure with { Status = "Skipped" }, prior], now);
+        check(backoff.Until("example.app", "WinGet", "1", "2") == failure.At.AddHours(48), "same version held for 48 hours");
+        check(backoff.Until("Example.App", "msstore", "1", "2") is null && backoff.Until("Example.App", "winget", "1", "3") is null
+            && backoff.Until("Example.App", "winget", "1.5", "2") is null, "new version or different source remains eligible");
+        bool Held(params AppUpdateOutcome[] items) => new UpdateBackoff(items, now).Until("Example.App", "winget", "1", "2") is not null;
+        check(!Held(failure) && !Held(failure, failure with { Status = "Updated" }, prior), "one failure or success resets the streak");
+        check(!Held(failure with { At = now.AddHours(-48) }, prior with { At = now.AddDays(-3) })
+            && !Held(failure, prior with { At = now.AddDays(-7) }) && !Held(failure with { At = now.AddHours(2) }, prior), "stale or future attempts never hold updates");
+
+        var entry = new MaintenanceHistoryEntry(now, "Tamamlandı", 2, 150, 0, "", [], ActiveSeconds: 20);
+        var report = MaintenanceReport.Create([entry, entry with { Status = "Duraklatıldı", ActiveSeconds = 3 },
+            entry with { ActiveSeconds = null }, entry with { At = now.AddDays(-30) }, entry with { Legacy = true }, entry with { At = now.AddHours(1) }], now);
+        check(report is { Completed: 2, Bytes: 450, Measured: 2, Sessions: 3 } && report.Active.TotalSeconds == 23,
+            "30-day report uses actual work across sessions and omits missing times");
+        check(MaintenanceReport.Create([], now).Measured == 0, "empty report has no invented time");
+        CheckUpdates(check);
+    }
+
+    private static void CheckUpdates(Action<bool, string> check)
+    {
+        var bytes = new byte[] { 1, 2, 3 };
+        var digest = "sha256:" + Convert.ToHexString(SHA256.HashData(bytes));
+        var asset = new { name = "IdleCare-5.0.0-Setup.exe", size = bytes.Length, digest,
+            browser_download_url = "https://github.com/AtakanBaba29/IdleCare/releases/download/v5.0.0/IdleCare-5.0.0-Setup.exe" };
+        var data = new { tag_name = "v5.0.0", draft = false, prerelease = false, assets = new[] { asset } };
+        IdleCareRelease? Parse(object item) => IdleCareUpdates.Parse(JsonSerializer.Serialize(item), new Version(4,6,0));
+        bool Reject(Action action)
+        {
+            try { action(); return false; }
+            catch (InvalidDataException) { return true; }
+        }
+        var release = Parse(data)!;
+        check(release.Version == new Version(5,0,0) && release.Size == 3, "official release selected");
+        check(Parse(data with { tag_name = "v4.6.0" }) is null && Parse(data with { tag_name = "v4.5.11" }) is null
+            && Parse(data with { draft = true }) is null && Parse(data with { prerelease = true }) is null, "no downgrade, duplicate install, draft or preview");
+        check(Reject(() => Parse(data with { assets = [asset with { browser_download_url = "https://invalid.example/file.exe" }] }))
+            && Reject(() => Parse(data with { assets = [asset with { name = "other.exe" }] })), "wrong download origin or filename refused");
+        check(Reject(() => Parse(data with { assets = [asset with { digest = "" }] }))
+            && Reject(() => Parse(data with { assets = [asset with { size = int.MaxValue }] })), "missing digest or oversized file refused");
+        check(IdleCareUpdates.AllowedRedirect(new Uri("https://release-assets.githubusercontent.com/path"))
+            && !IdleCareUpdates.AllowedRedirect(new Uri("https://github.com.example.org"))
+            && !IdleCareUpdates.AllowedRedirect(new Uri("http://github.com")), "redirect policy");
+        void Verify(byte[] content) => IdleCareUpdates.VerifyAsync(new MemoryStream(content), release, CancellationToken.None).GetAwaiter().GetResult();
+        Verify(bytes);
+        check(Reject(() => Verify([1,2,4])) && Reject(() => Verify([1,2])), "altered and truncated installer refused");
+        void Copy(int size) => IdleCareUpdates.WriteAsync(new MemoryStream(bytes), new MemoryStream(), size, CancellationToken.None).GetAwaiter().GetResult();
+        Copy(3);
+        check(Reject(() => Copy(4)) && Reject(() => Copy(2)), "strict stream size check");
+    }
+}

@@ -11,6 +11,8 @@ internal static class CleanupEngine
     internal sealed record Target(string Label, string Path, DateTime Before, string[]? Patterns = null)
     {
         internal MaintenanceSettings? AppCachePolicy { get; init; }
+        internal bool Cache { get; init; }
+        internal bool Running { get; init; }
     }
     private sealed record Browser(string Process, string Label, string ProfileRoot, string Mode);
 
@@ -40,17 +42,22 @@ internal static class CleanupEngine
         result.LastHeavyMaintenanceAt = settings.LastHeavyMaintenanceAt;
         var heavyDue = MaintenancePlan.HeavyDue(settings, manual, DateTimeOffset.Now, settings.LastHeavyMaintenanceAt);
 
+        var stages = new Dictionary<string, Action>();
         void Stage(string name, string label, string info, Action action)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!MaintenancePlan.Includes(name, settings, heavyDue)) return;
-            RunStage(progress, result, name, label, info, action);
+            stages.Add(name, () => RunStage(progress, result, name, label, info, action));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        ReportProgress(progress, result, "GeriYukleme", "Geri yükleme noktası",
+        result.StageOrder = result.Cycle?.InitialOrder() ?? [];
+        var resuming = result.Cycle?.Resuming == true;
+        ReportProgress(progress, result, "GeriYukleme", resuming ? "Bakım planı doğrulanıyor" : "Geri yükleme noktası",
+            resuming ? "Geri yükleme noktası ve güncellemeler denetleniyor." :
             settings.GeriYuklemeNoktasi ? "Bakım öncesi sistem geri yükleme noktası oluşturuluyor." : "Geri yükleme noktası ayarlardan kapalı; adım atlanıyor.");
-        if (settings.GeriYuklemeNoktasi && !SystemMaintenanceSteps.CreateRestorePoint(result, cancellationToken))
+        if (settings.GeriYuklemeNoktasi && result.Cycle?.ReuseRestorePoint(result) != true
+            && !SystemMaintenanceSteps.CreateRestorePoint(result, cancellationToken))
         {
             result.SafetyStopped = true;
             result.Details.Add("Geri yükleme noktası oluşturulamadı. Güvenlik için diğer bakım adımları başlatılmadı; IdleCare'i Yönetici olarak açıp Sistem Korumasını kontrol edin.");
@@ -76,6 +83,8 @@ internal static class CleanupEngine
 
         Stage("Temp", "Geçici dosyalar", "Geçici dosyalar, tarayıcı önbellekleri ve kullanım izleri temizleniyor.", () =>
         {
+            int previousCount = result.DeletedFiles;
+            long previousBytes = result.ReclaimedBytes;
             var tempLimit = DateTime.Now.AddDays(-settings.TempEskiGun);
             foreach (var target in BuildTargets(settings, tempLimit))
             {
@@ -85,12 +94,24 @@ internal static class CleanupEngine
             if (settings.TarayiciOnbellegiTemizle) CleanBrowserCaches(result, cancellationToken);
             if (settings.TarayiciGecmisiniTemizle) CleanBrowserHistory(result, cancellationToken);
             if (settings.TarayiciOturumlariniTemizle) CleanBrowserSessions(result, cancellationToken);
-            if (settings.EkUygulamaOnbellegiTemizle) CleanDiscoveredAppCaches(settings, result, cancellationToken);
+            if (settings.EkUygulamaOnbellegiTemizle)
+            {
+                CleanDiscoveredAppCaches(settings, result, cancellationToken);
+                if (settings.TarayiciOnbellegiTemizle)
+                {
+                    try { WindowsWebCache.Clean(result, cancellationToken); }
+                    catch (Exception ex) when (ex is IOException or DllNotFoundException or EntryPointNotFoundException)
+                    {
+                        result.Details.Add(ex.Message);
+                        result.SummaryLines.Add("Temp|W|Windows WebCache temizliği tamamlanamadı.");
+                    }
+                }
+            }
             if (settings.SonKullanilanlariTemizle)
                 CleanTarget(new("Windows Son Kullanılanlar", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Recent"), DateTime.MinValue), result, cancellationToken);
             if (settings.GeriDonusumGun > 0) CleanRecycleBin(settings.GeriDonusumGun, result, cancellationToken);
             if (settings.PanoGecmisiniTemizle) ClearClipboard(result);
-            result.SummaryLines.Add($"Temp|S|Dosya ve önbellek temizliği: {result.DeletedFiles:N0} dosya işlendi ({MaintenanceResult.FormatBytes(result.ReclaimedBytes)}).");
+            result.Caches.RecordSummary(result, result.DeletedFiles - previousCount, result.ReclaimedBytes - previousBytes);
         });
 
         Stage("Indirilenler", "İndirilenler temizliği", "İndirilenler klasöründeki eski dosyalar temizleniyor.", () =>
@@ -157,13 +178,24 @@ internal static class CleanupEngine
 
         if (heavyDue)
         {
-            var cleanupSucceeded = false;
             Stage("AgirIsler", "Bileşen temizliği (DISM)", "DISM bileşen deposu taranıyor ve ayarlara göre temizleniyor.",
-                () => cleanupSucceeded = SystemMaintenanceSteps.RunHeavyCleanup(settings, result, cancellationToken));
-            if (cleanupSucceeded) result.LastHeavyMaintenanceAt = DateTimeOffset.Now;
+                () =>
+                {
+                    if (SystemMaintenanceSteps.RunHeavyCleanup(settings, result, cancellationToken))
+                        result.LastHeavyMaintenanceAt = DateTimeOffset.Now;
+                });
+        }
+
+        var order = result.Cycle?.Prepare(settings, result, stages.Keys.ToArray(), cancellationToken) ?? stages.Keys.ToArray();
+        foreach (var name in order)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            stages[name]();
+            result.Caches.Retry(result, cancellationToken, final: false);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        result.Caches.Retry(result, cancellationToken, final: true);
         foreach (var message in result.SkipDetails)
             result.SummaryLines.Add("AtlananDosyalar|I|" + message);
         if (result.Details.Count == 0 && result.SkippedFiles == 0) result.Details.Add("Seçili ayarlara göre temizlenecek uygun dosya bulunamadı.");
@@ -172,9 +204,13 @@ internal static class CleanupEngine
     }
 
     private static void ReportProgress(Action<MaintenanceProgress>? progress, MaintenanceResult result, string stepName, string stepLabel, string info)
-        => progress?.Invoke(new(stepName, stepLabel, info, result.CompletedSteps.ToArray())
+        => progress?.Invoke(new(stepName, stepLabel, info, stepName == "GeriYukleme" && result.Cycle?.Resuming == true
+            ? result.StageOrder[..^1] : result.CompletedSteps.ToArray())
         {
             Apps = stepName == "Uygulamalar" ? result.AppBatch?.Snapshot : null,
+            StageOrder = result.StageOrder,
+            MeasuredSteps = result.MeasuredSteps,
+            ValidatingPlan = stepName == "GeriYukleme" && result.Cycle?.Resuming == true,
             WindowsUpdate = stepName is "WinUpdate" or "Suruculer" ? result.WindowsUpdate : null,
             UpdateSummary = result.SummaryLines.Where(line =>
                 line.StartsWith("WinUpdate|", StringComparison.Ordinal) || line.StartsWith("Suruculer|", StringComparison.Ordinal)
@@ -184,6 +220,7 @@ internal static class CleanupEngine
     private static void RunStage(Action<MaintenanceProgress>? progress, MaintenanceResult result, string stepName, string label, string info, Action action)
     {
         ReportProgress(progress, result, stepName, label, info);
+        var summaryStart = result.SummaryLines.Count;
         var completed = false;
         try
         {
@@ -196,7 +233,7 @@ internal static class CleanupEngine
             result.Details.Add($"{label} adımı tamamlanamadı: {exception.Message}");
             result.SummaryLines.Add($"{stepName}|W|{label} adımı tamamlanamadı; ayrıntılara bakın.");
         }
-        if (completed) result.CompletedSteps.Add(stepName);
+        if (completed) result.CompleteStep(stepName, summaryStart);
     }
 
     internal static IEnumerable<Target> BuildTargets(MaintenanceSettings settings, DateTime tempLimit)
@@ -222,10 +259,10 @@ internal static class CleanupEngine
             yield return new("Küçük resim ve simge önbellekleri", Path.Combine(localAppData, "Microsoft", "Windows", "Explorer"), DateTime.MinValue, ["thumbcache*.db", "iconcache*.db"]);
         if (settings.DirectXShaderOnbellegiTemizle)
         {
-            yield return new("DirectX shader önbelleği", Path.Combine(localAppData, "D3DSCache"), DateTime.MinValue);
-            yield return new("NVIDIA DXCache", Path.Combine(localAppData, "NVIDIA", "DXCache"), DateTime.MinValue);
-            yield return new("NVIDIA GLCache", Path.Combine(localAppData, "NVIDIA", "GLCache"), DateTime.MinValue);
-            yield return new("AMD shader önbelleği", Path.Combine(localAppData, "AMD", "DxCache"), DateTime.MinValue);
+            yield return new("DirectX shader önbelleği", Path.Combine(localAppData, "D3DSCache"), DateTime.MinValue) { Cache = true };
+            yield return new("NVIDIA DXCache", Path.Combine(localAppData, "NVIDIA", "DXCache"), DateTime.MinValue) { Cache = true };
+            yield return new("NVIDIA GLCache", Path.Combine(localAppData, "NVIDIA", "GLCache"), DateTime.MinValue) { Cache = true };
+            yield return new("AMD shader önbelleği", Path.Combine(localAppData, "AMD", "DxCache"), DateTime.MinValue) { Cache = true };
         }
         if (settings.WindowsGunlukleriniTemizle)
         {
@@ -237,9 +274,10 @@ internal static class CleanupEngine
         }
     }
 
-    private static bool CleanTarget(Target target, MaintenanceResult result, CancellationToken cancellationToken)
+    internal static bool CleanTarget(Target target, MaintenanceResult result, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(target.Path)) return true;
+        if (target.Cache && !result.Caches.Visit(target.Path)) return true;
         if (!CleanupScope.CanScan(target.Path))
         {
             result.Details.Add($"{target.Label}: bağlantılı veya korunan klasör atlandı.");
@@ -257,6 +295,15 @@ internal static class CleanupEngine
             {
                 var info = new FileInfo(path);
                 if (!CleanupScope.IsCandidate(info, target.Before)) return;
+                if (target.Cache)
+                {
+                    var oldCount = result.DeletedFiles;
+                    var oldBytes = result.ReclaimedBytes;
+                    result.Caches.Clean(target.Label, info, target.Running, result);
+                    bytes += result.ReclaimedBytes - oldBytes;
+                    count += result.DeletedFiles - oldCount;
+                    return;
+                }
                 if (expectedSize.HasValue && !CleanupScope.CanScan(info.DirectoryName!)) return;
                 var size = info.Length;
                 var modified = info.LastWriteTimeUtc;
@@ -351,7 +398,6 @@ internal static class CleanupEngine
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow")
         }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var watch = Stopwatch.StartNew();
         var processes = ProcessPaths();
         foreach (var root in roots)
@@ -368,10 +414,9 @@ internal static class CleanupEngine
                 var isLog = AppLogNames.Contains(name, StringComparer.Ordinal);
                 if (isCache || isLog)
                 {
-                    if (!seen.Add(path)) continue;
                     var appPath = Directory.GetParent(path)?.FullName ?? path;
-                    if (IsAppInUse(appPath, processes)) { result.Details.Add($"{(isCache ? "Uygulama önbelleği" : "Uygulama günlüğü")} ({Path.GetFileName(appPath)}): uygulama açık olduğu için atlandı."); continue; }
-                    CleanTarget(new($"{(isCache ? "Uygulama önbelleği" : "Uygulama günlüğü")} ({Path.GetFileName(appPath)})", path, DateTime.MinValue) { AppCachePolicy = settings }, result, token);
+                    var running = IsAppInUse(appPath, processes);
+                    CleanAppFolder(path, isCache, running, settings, result, token);
                     continue;
                 }
                 if (depth >= 5) continue;
@@ -379,6 +424,23 @@ internal static class CleanupEngine
             }
             if (watch.Elapsed >= TimeSpan.FromSeconds(4)) break;
         }
+    }
+
+    internal static void CleanAppFolder(string path, bool isCache, bool running, MaintenanceSettings settings,
+        MaintenanceResult result, CancellationToken token)
+    {
+        if (!settings.EkUygulamaOnbellegiTemizle || CleanupScope.SkipAppFolder(path, settings)) return;
+        var app = Directory.GetParent(path)?.Name ?? Path.GetFileName(path);
+        if (!isCache && running)
+        {
+            result.Details.Add($"Uygulama günlüğü ({app}): uygulama açık olduğu için atlandı.");
+            return;
+        }
+        var label = $"{(isCache ? "Uygulama önbelleği" : "Uygulama günlüğü")} ({app})";
+        CleanTarget(new(label, path, DateTime.MinValue)
+        {
+            AppCachePolicy = settings, Cache = isCache, Running = running
+        }, result, token);
     }
 
     private static void CleanDownloads(MaintenanceSettings settings, string downloads, MaintenanceResult result, CancellationToken token)

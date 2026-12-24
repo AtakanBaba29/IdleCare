@@ -39,7 +39,7 @@ public partial class MainWindow
             SnoozeButton.IsEnabled = _pauseShown || (monitorInstalled && !busy);
             SnoozeStatusText.Visibility = _pauseShown ? Visibility.Visible : Visibility.Collapsed;
             SnoozeStatusText.Text = until is { } end
-                ? string.Format(T("Otomatik bakım {0} saatine kadar ertelendi."), end.ToLocalTime().ToString("HH:mm")) : string.Empty;
+                ? string.Format(T("Otomatik bakım {0} saatine kadar ertelendi."), end.ToLocalTime().ToString("g")) : string.Empty;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -86,6 +86,11 @@ public partial class MainWindow
             _maintenanceStepName,
             _maintenanceStepStartedAt,
             _applicationUpdateOnly);
+        RenderMonitoring(lines);
+    }
+
+    internal void RenderMonitoring(IReadOnlyList<MonitorLine> lines)
+    {
         var wasShowingResult = OutcomeCard.IsVisible;
         var keepBottom = MonitorConsoleScroller.VerticalOffset > 0 &&
             MonitorConsoleScroller.ScrollableHeight - MonitorConsoleScroller.VerticalOffset < 36;
@@ -195,7 +200,8 @@ public partial class MainWindow
         MonitorToggleButton.Content = T(state == 4 ? "Otomatik İzlemeyi Durdur" : "Otomatik İzlemeyi Başlat");
         MonitorToggleButton.IsEnabled = !maintenanceActive && !restartPending;
         CancelButton.Content = T(restartPending ? "Yeniden Başlatmayı İptal Et" : "Bakımı İptal Et");
-        CancelButton.IsEnabled = restartPending || maintenanceActive;
+        CancelButton.IsEnabled = restartPending || maintenanceActive
+            || (MainTabs.SelectedItem == MonitoringTab && AutomaticCycle.Pending(IdleCarePaths.UserStateDirectory, _settings) is not null);
         RunNowButton.IsEnabled = !_maintenanceDialogActive && !restartPending && !maintenanceActive;
         UpdateAllAppsButton.IsEnabled = RunNowButton.IsEnabled;
         if (MainTabs.SelectedItem == MonitoringTab) RefreshSnooze(state.HasValue, maintenanceActive || restartPending);

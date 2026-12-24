@@ -12,7 +12,8 @@ internal sealed record MaintenanceHistoryEntry(
     int SkippedFiles,
     string Summary,
     IReadOnlyList<string> Details,
-    bool Legacy = false)
+    bool Legacy = false,
+    double? ActiveSeconds = null)
 {
     [JsonIgnore]
     public string DateDisplay
@@ -29,6 +30,18 @@ internal sealed record MaintenanceHistoryEntry(
     [JsonIgnore] public string DeletedFilesDisplay => Legacy ? "—" : DeletedFiles.ToString("N0");
     [JsonIgnore] public string ReclaimedSpaceDisplay => Legacy ? "—" : MaintenanceResult.FormatBytes(ReclaimedBytes);
     [JsonIgnore] public string SkippedFilesDisplay => Legacy ? "—" : SkippedFiles.ToString("N0");
+}
+
+internal sealed record MaintenanceReport(int Completed, long Bytes, int Measured, int Sessions, TimeSpan Active)
+{
+    internal static MaintenanceReport Create(IEnumerable<MaintenanceHistoryEntry> records, DateTimeOffset now)
+    {
+        var rows = records.Where(r => !r.Legacy && r.At <= now && now - r.At < TimeSpan.FromDays(30)).ToArray();
+        var measured = rows.Where(r => r.ActiveSeconds is > 0 and <= 2592000).ToArray();
+        return new(rows.Count(r => r.Status is "Tamamlandı" or "Uyarılarla tamamlandı"),
+            (long)Math.Min(long.MaxValue, rows.Sum(r => (decimal)Math.Max(0, r.ReclaimedBytes))),
+            measured.Length, rows.Length, TimeSpan.FromSeconds(Math.Round(measured.Sum(r => r.ActiveSeconds!.Value))));
+    }
 }
 
 internal static class MaintenanceHistoryStore
@@ -53,7 +66,8 @@ internal static class MaintenanceHistoryStore
                 result.ReclaimedBytes,
                 result.SkippedFiles,
                 result.SummaryForLanguage("tr-TR"),
-                HistoryFile.LimitDetails(details).ToArray());
+                HistoryFile.LimitDetails(details).ToArray(),
+                ActiveSeconds: result.ActiveSeconds > 0 ? result.ActiveSeconds : null);
             HistoryFile.WithLock(MutexName, () =>
             {
                 var existing = HistoryFile.ReadNewest(HistoryPath)

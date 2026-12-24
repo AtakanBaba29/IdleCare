@@ -21,7 +21,7 @@ dotnet publish .\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained 
 Windows x64, .NET 10 SDK ve Inno Setup 6 gerekir. Aşağıdaki komutları depo kökünde PowerShell ile çalıştırın. Kurulum betiği, dağıtım dosyalarını deponun bir üst dizinindeki outputs klasöründe arar.
 
 ~~~powershell
-$payload = '..\outputs\IdleCare-4.5.11-current'
+$payload = '..\outputs\IdleCare-4.6.0-current'
 dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -p:DebugType=None -o $payload
 if ($LASTEXITCODE -ne 0) { throw "Derleme başarısız." }
 Copy-Item -LiteralPath .\README.txt, .\History.txt -Destination $payload -Force
@@ -67,7 +67,9 @@ Diğer servisler, izleme ve bakım işlerini arayüzden bağımsız tutar. Aray�
 - İzleme sekmesi bakım kontrollerini, ilerleme bilgisini ve rapor düğmesini içerir. Bakım kısayolu Genel sekmesinden oluşturulur. Bellek testi, sistem onarımı ve Defender taraması Tanılama ve Onarım sekmesinden açılır.
 - İzleme çubukları konsol yazı tipiyle uyumlu ASCII karakterleri kullanır; satır yüksekliği taşmayı önleyecek şekilde sabitlenmiştir.
 - Pencere ve Windows `.exe` dosyası yalnızca bilgisayar çiziminden oluşan IdleCare simgesini kullanır.
-- Bakım sürerken İzleme sekmesindeki ETA 2 saniyede bir yeniden hesaplanır. Sekme kapalıyken pencere yenilemesi durur.
+- Bakım sürerken İzleme sekmesindeki kalan süre 2 saniyede bir yeniden hesaplanır. Windows Update indirme ve kurulum yüzdeleri ayrı değerlendirilir. WinGet için paket ilerlemesi, Microsoft Store için doğrulanan paketler ve önceki süreler kullanılır.
+- Yüzde bildirmeyen bir adım için en az iki geçerli süre ölçümü gerekir. Yüzde 30 saniye boyunca ilerlemezse veya tahmin aşılırsa süre belirsiz gösterilir. İşlem devam eder. Sıfır yalnızca bakım motoru başarı bildirdiğinde gösterilir.
+- Duraklatılan bakımda bekleme süresi ölçüme katılmaz. İzleme ekranı yalnızca kalan adımları çalıştırılacakları sırayla hesaba katar.
 - Arka plan izleyicisi beklerken Windows'un iş parçacığı havuzunu ve desteklenen sistemlerde enerji tasarrufu önceliğini kullanır. Bakım öncesinde tüm ayarları yeniden okur ve normal önceliğine döner.
 - İzleme görevi Windows oturumuyla başlar. Pille çalışırken de izleme devam eder. Otomatik bakımın pilde ertelenmesini ve pil eşiğini Genel sekmesinden ayarlayabilirsiniz. Windows'un 72 saatlik görev sınırı izleyiciye uygulanmaz.
 - Bakım veya bekleyen yeniden başlatma sırasında önce İzleme sekmesindeki iptal düğmesini kullanın. İşlem sonlanınca otomatik izlemeyi durdurabilirsiniz.

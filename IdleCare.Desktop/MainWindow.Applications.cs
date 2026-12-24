@@ -81,9 +81,7 @@ public partial class MainWindow
 
         if (PreviewSettingsChanged(previewRevision, AppListStatusText)) return;
         var candidates = scan.Updates
-            .Where(update => !update.Matches(settings.UygulamaHaricListesi))
-            .Where(update => settings.MicrosoftUygulamalari || (!update.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) && !update.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)))
-            .Where(update => settings.BilinmeyenSurumluleriDeGuncelle || !update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
+            .Where(update => SystemMaintenanceSteps.Eligible(settings, update))
             .Select(update => new InstalledAppEntry
             {
                 Name = update.Name,
@@ -105,6 +103,10 @@ public partial class MainWindow
         }
 
         var notices = scan.Warnings.Concat(scan.Notes.Values.Distinct()).Select(T).ToList();
+        var backoff = UpdateBackoff.Load();
+        foreach (var app in candidates)
+            if (backoff.Until(app.Id, app.Source, app.Version, app.Available) is { } until)
+                notices.Add(backoff.Notice(settings.Language, app.Name, until));
         if (candidates.Any(app => app.Source == StoreAppUpdates.Source))
             notices.Add(T("Microsoft Store hedef sürüm numarasını kurulumdan önce bildirmiyor. Kurulu sürüm işlemden sonra denetlenir."));
         if (settings.DusukPildeBakimiErtele && SystemStatus.GetPowerStatus() is { OnBattery: true, BatteryPercent: { } battery } && battery < settings.MinimumPilYuzdesi)
@@ -181,7 +183,7 @@ public partial class MainWindow
         {
             var totals = new AppUpdateSummary(allOutcomes);
             SetStatus(AppListStatusText, () => totals.Format(_settings.Language));
-            WindowsNotificationService.ShowAppUpdateComplete(_settings, totals);
+            WindowsNotificationService.ShowAppUpdateComplete(_settings, totals, latestBatchResult.OutcomeWithPrevious(allOutcomes));
         }
     }
 
@@ -212,11 +214,10 @@ public partial class MainWindow
         CancelButton.IsEnabled = true;
         SetStatus(HeaderStatusText, "Uygulama güncellemeleri çalışıyor.");
         SetStatus(AppListStatusText, "Uygulama güncellemeleri çalışıyor.");
-        IProgress<(string, AppBatchProgress?)> progress = new Progress<(string Message, AppBatchProgress? Apps)>(update =>
+        IProgress<string> progress = new Progress<string>(message =>
         {
             if (_maintenanceCancellation != cancellation || !_applicationUpdateOnly) return;
-            SetStatus(MaintenanceStatusText, update.Message);
-            BackgroundMonitor.RecordActivity(_settings, update.Message, update.Apps);
+            SetStatus(MaintenanceStatusText, message);
             if (MainTabs.SelectedItem == MonitoringTab) RefreshMonitoring();
         });
         var applicationUpdateFinished = false;
@@ -226,14 +227,15 @@ public partial class MainWindow
             await _maintenanceService.RunApplicationBatchAsync(batchResult, operationSettings, cancellation.Token, message =>
             {
                 powerShellProgress?.Report(message);
-                progress.Report((message, batchResult.AppBatch?.Snapshot));
+                BackgroundMonitor.RecordActivity(operationSettings, message, batchResult.AppBatch?.Snapshot);
+                progress.Report(message);
             }, packageIds, approvedVersions);
             applicationUpdateFinished = true;
             var summary = batchResult.SummaryLines.Select(line => line.Split('|', 3)).LastOrDefault(parts => parts.Length == 3)?.ElementAtOrDefault(2);
             if (previous.Count > 0 && batchResult.AppUpdateResults.Count > 0)
                 summary = new AppUpdateSummary(previous.Concat(batchResult.AppUpdateResults)).Format(operationSettings.Language);
-            powerShellFinalMessage = summary ?? "Uygulama güncelleme adımı tamamlandı.";
-            SetStatus(AppListStatusText, summary ?? "Uygulama güncelleme adımı tamamlandı.");
+            powerShellFinalMessage = summary ?? MaintenanceResult.Title(batchResult.Outcome, appsOnly: true);
+            SetStatus(AppListStatusText, powerShellFinalMessage);
         }
         catch (OperationCanceledException)
         {
@@ -249,11 +251,12 @@ public partial class MainWindow
         finally
         {
             powerShellProgress?.Complete(powerShellFinalMessage);
-            if (applicationUpdateFinished)
-                BackgroundMonitor.RecordActivityCompletion(_settings, powerShellFinalMessage);
-            else
-                BackgroundMonitor.ClearManualStatus();
-            SetStatus(HeaderStatusText, applicationUpdateFinished ? "Uygulama güncelleme adımı tamamlandı." : powerShellFinalMessage);
+            var outcome = applicationUpdateFinished ? batchResult.OutcomeWithPrevious(previous)
+                : batchResult.AppUpdatesCancelled ? "Cancelled" : "Failed";
+            var phase = outcome == "Completed" ? "Tamamlandi" : outcome;
+            BackgroundMonitor.RecordActivityCompletion(_settings, powerShellFinalMessage, phase);
+            SetStatus(HeaderStatusText, MaintenanceResult.Title(phase, appsOnly: true));
+            SetStatus(MaintenanceStatusText, powerShellFinalMessage);
             cancellation.Dispose();
             _maintenanceCancellation = null;
             _maintenanceRunning = false;

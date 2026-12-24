@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using IdleCare.Desktop;
 
-// Read-only checks. No maintenance, registry edits, installer launches or account changes.
+// File tests use a private temporary directory. No maintenance, registry edits, installer launches or account changes.
 var count = 0;
 void Check(bool condition, string name)
 {
@@ -182,11 +182,14 @@ Check(BackgroundMonitor.ParseManualStep(ManualRecord(Environment.ProcessId, now.
 MonitorStatusReader.Step[] etaSteps = [new("Disk", "", 10), new("Olaylar", "", 20), new("AgirIsler", "", 30)];
 var activeStage = new MonitorStatusReader.Status("Bakim", "", "Olaylar", "", 0, 16,
     now.LocalDateTime.AddSeconds(-5), now.LocalDateTime, Environment.ProcessId, true, null, null);
-var estimate = MonitorStatusReader.EstimateRemaining(activeStage, etaSteps, [], new Dictionary<string,double>(), now.LocalDateTime);
+var etaHistory = new StepHistory();
+etaHistory.Learn("Olaylar", 20);
+etaHistory.Learn("Olaylar", 20);
+var estimate = MonitorStatusReader.EstimateRemaining(activeStage, etaSteps, [], etaHistory, now.LocalDateTime);
 Check(estimate is { Processed: 1, Seconds: 45, Percent: 25, WaitingForCurrent: false },
     "failed past stages are not counted again in remaining time");
 Check(MonitorStatusReader.EstimateRemaining(activeStage, etaSteps, ["Disk", "Olaylar", "AgirIsler"],
-    new Dictionary<string,double>(), now.LocalDateTime) == estimate, "stale completion data cannot skip the current stage");
+    etaHistory, now.LocalDateTime) == estimate, "stale completion data cannot skip the current stage");
 Check(MonitorStatusReader.EstimateRemaining(activeStage with { StepStarted = now.LocalDateTime.AddMinutes(-1) },
     etaSteps, ["Disk"], new Dictionary<string,double>(), now.LocalDateTime) is { Seconds: 30, WaitingForCurrent: true },
     "overrun reports waiting and time for later stages");
@@ -265,15 +268,15 @@ Check(!BackgroundMonitor.AutomaticProgress.SameSummary(tick, tick with { Complet
     "completed steps are published");
 Check(!BackgroundMonitor.AutomaticProgress.SameSummary(tick, tick with { StepName = "Suruculer" }),
     "stage transitions are published");
-var durations = new Dictionary<string, double> { ["GeriYukleme"] = 10 };
-var automatic = new BackgroundMonitor.AutomaticProgress("test", plan, durations, now);
-automatic.Finish(["GeriYukleme"], now.AddSeconds(20));
-automatic.Finish(["GeriYukleme"], now.AddSeconds(40));
+var durations = new StepHistory { ["GeriYukleme"] = 10 };
+var automatic = new BackgroundMonitor.AutomaticProgress("test", plan, durations, now, 1000);
+automatic.Finish(["GeriYukleme"], 21000);
+automatic.Finish(["GeriYukleme"], 41000);
 Check(Math.Abs(durations["GeriYukleme"] - 13.5) < .001, "ETA learns a completed stage only once");
 foreach(var seconds in new[] { 1, 86401 })
 {
-    var invalid = new BackgroundMonitor.AutomaticProgress("test", plan, durations, now);
-    invalid.Finish(["GeriYukleme"], now.AddSeconds(seconds));
+    var invalid = new BackgroundMonitor.AutomaticProgress("test", plan, durations, now, 1000);
+    invalid.Finish(["GeriYukleme"], 1000L + seconds * 1000L);
     Check(Math.Abs(durations["GeriYukleme"] - 13.5) < .001, "ignore implausible stage duration " + seconds);
 }
 Check(MaintenancePlan.NextRun(now, 24) - now == TimeSpan.FromHours(24), "24-hour interval preserved");
@@ -385,4 +388,7 @@ MonitoringTaskInstaller.SetMonitorPolicy((object)taskDefinition);
 Check((bool)!taskDefinition.Settings.Enabled && (bool)!taskDefinition.Settings.DisallowStartIfOnBatteries &&
     (bool)!taskDefinition.Settings.StopIfGoingOnBatteries && (string)taskDefinition.Settings.ExecutionTimeLimit == "PT0S",
     "updating a disabled definition preserves its disabled state");
+CycleTests.Run(Check);
+CacheTests.Run(Check);
+EtaTests.Run(Check);
 Console.WriteLine($"{count} checks passed");

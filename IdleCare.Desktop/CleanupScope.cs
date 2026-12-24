@@ -49,6 +49,7 @@ internal static class CleanupScope
 
     internal static bool SkipAppFolder(string folder, MaintenanceSettings settings)
     {
+        if (WindowsWebCache.IsDatabase(folder)) return true;
         var name = Path.GetFileName(folder).ToLowerInvariant();
         // Respect the retention period even for a cache or log inside a temporary folder.
         if (name == "temp" || Path.TrimEndingDirectorySeparator(folder).Equals(

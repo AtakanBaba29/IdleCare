@@ -1,4 +1,4 @@
-IdleCare 4.5.11
+IdleCare 4.6.0
 Bilgisayar bakım ve izleme uygulaması
 
 BAŞLATMA
@@ -9,7 +9,13 @@ Yeni profillerde İndirilenler ve Geri Dönüşüm Kutusu temizliği, geçmiş v
 ÖZELLİKLER
 - Türkçe, İngilizce ve Rusça arayüz seçenekleri
 - Boşta kalma koşullarına göre otomatik bakım ve izleme
+- Kullanıcı geri döndüğünde otomatik bakımı duraklatma ve sonraki uygun zamanda kalan işlemlerle devam etme
+- Otomatik bakımda kısa adımlara öncelik verme ve aynı sürümde tekrarlayan hatalar için 48 saat bekleme
+- Genel sekmesinden IdleCare güncellemesi denetimi ve kurulum dosyasının SHA-256 doğrulaması
+- Temizlik Geçmişi sekmesinde son 30 günlük alan ve aktif süre özeti
 - Geçici dosya, önbellek ve gizlilik temizliği
+- Uygulamayı kapatmadan uygun önbellekleri temizleme ve bakım sırasında kilidi açılan dosyaları yeniden deneme
+- Uygulama ve tarayıcı önbelleği birlikte seçildiğinde Windows WebCache içeriği Windows üzerinden temizlenir. Çerezler, çevrimdışı kayıtlar ve ziyaret geçmişi bu işlemin dışındadır.
 - Windows, sürücü, WinGet ve Microsoft Store uygulama güncellemeleri
 - Bakım ilerlemesi, kalan süre tahmini ve rapor dışa aktarma
 - Seçilen uygulamaların güncellenmesi PowerShell penceresinde uygulama sırası ve sonucunu gösterir
