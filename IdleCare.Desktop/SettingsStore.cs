@@ -154,6 +154,21 @@ public sealed class SettingsStore
         return Task.CompletedTask;
     }
 
+    internal List<SkippedVersion> SaveVersionPreferences(IReadOnlyList<InstalledAppEntry> changes)
+    {
+        List<SkippedVersion>? saved = null;
+        WithSaveLock(() =>
+        {
+            if (_settingsReadFailed || LastLoadWarning is not null || File.Exists(_reviewMarkerPath))
+                throw new IOException(LastLoadWarning ?? SettingsReviewWarning);
+            var latest = ReadCurrentSettingsForSave();
+            VersionSkips.Apply(latest, changes);
+            PersistSettings(latest);
+            saved = latest.AtlananSurumler;
+        });
+        return saved!;
+    }
+
     public Task SaveAsync(MaintenanceSettings settings)
     {
         if (_settingsReadFailed)
@@ -409,6 +424,7 @@ public sealed class SettingsStore
         settings.WindowsGuncelle = NormalizeMode(settings.WindowsGuncelle);
         settings.SurucuGuncelle = NormalizeMode(settings.SurucuGuncelle);
         settings.UygulamaHaricListesi ??= [];
+        settings.AtlananSurumler = VersionSkips.Normalize(settings.AtlananSurumler);
         settings.KapatilmayacakUygulamalar ??= [];
         settings.EkOlculuAglar ??= [];
         settings.UygulamaHaricListesi = settings.UygulamaHaricListesi.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();

@@ -53,13 +53,14 @@ public partial class MainWindow
             SetStatus(AppListStatusText, "Yeniden başlatma bekleniyor.");
             return;
         }
-        await _settingsStore.LoadAsync();
+        var latest = await _settingsStore.LoadAsync();
         if (_settingsStore.LastLoadWarning is { } settingsWarning)
         {
             SetStatus(AppListStatusText, settingsWarning);
             return;
         }
         if (!TryReadSettingsFromUi(out var settings)) return;
+        settings.AtlananSurumler = latest.AtlananSurumler;
         if (_maintenanceRunning || MonitorStatusReader.IsMaintenanceRunning())
         {
             SetStatus(AppListStatusText, "IdleCare bakımı zaten çalışıyor.");
@@ -81,7 +82,7 @@ public partial class MainWindow
 
         if (PreviewSettingsChanged(previewRevision, AppListStatusText)) return;
         var candidates = scan.Updates
-            .Where(update => SystemMaintenanceSteps.Eligible(settings, update))
+            .Where(update => SystemMaintenanceSteps.EligibleForPreview(settings, update))
             .Select(update => new InstalledAppEntry
             {
                 Name = update.Name,
@@ -90,6 +91,7 @@ public partial class MainWindow
                 Available = update.Available,
                 Source = update.Source,
                 Update = !update.RequiresExplicitUpgrade,
+                SkipVersion = VersionSkips.IsSkipped(settings, update),
                 Close = !update.Matches(settings.KapatilmayacakUygulamalar)
             })
             .ToArray();
@@ -120,6 +122,20 @@ public partial class MainWindow
                 : source == EpicPreviewUpdates.Source ? Task.FromResult(T(EpicPreviewUpdates.Details))
                 : DiagnosticsService.GetWingetPackageDetailsAsync(id, version, source, token));
         if (preview.ShowDialog() != true) { SetStatus(AppListStatusText, "Güncelleme başlatılmadı."); return; }
+        if (preview.SaveOnly)
+        {
+            try
+            {
+                _settings.AtlananSurumler = _settingsStore.SaveVersionPreferences(preview.VersionChanges);
+                _settingsRevision++;
+                SetStatus(AppListStatusText, "Sürüm tercihleri kaydedildi. Güncelleme başlatılmadı.");
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                SetStatus(AppListStatusText, "Ayarlar kaydedilemedi. Klasör izinlerini kontrol edin.", " " + exception.Message);
+            }
+            return;
+        }
         var selectedIds = preview.SelectedPackageIds
             .Where(id => !settings.UygulamaHaricListesi.Contains(id.Id, StringComparer.OrdinalIgnoreCase))
             .Distinct()
@@ -139,6 +155,7 @@ public partial class MainWindow
             SetStatus(AppListStatusText, "Yeniden başlatma bekleniyor.");
             return;
         }
+        VersionSkips.Apply(settings, preview.VersionChanges);
         var operationSettings = CloneSettings(settings);
         operationSettings.UygulamalariOtomatikGuncelle = true;
         try { await SaveEditorSettingsAsync(settings); }

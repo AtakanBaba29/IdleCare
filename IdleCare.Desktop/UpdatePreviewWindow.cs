@@ -7,8 +7,12 @@ namespace IdleCare.Desktop;
 internal sealed class UpdatePreviewWindow : Window
 {
     private readonly InstalledAppEntry[] _rows;
+    private readonly HashSet<InstalledAppEntry> _initialSkips;
     private DataGrid? _grid;
 
+    public bool SaveOnly { get; private set; }
+    public IReadOnlyList<InstalledAppEntry> VersionChanges =>
+        _rows.Where(row => row.SkipVersion != _initialSkips.Contains(row)).ToArray();
     public IReadOnlyList<PackageKey> SelectedPackageIds => _rows.Where(row => row.Update).Select(row => new PackageKey(row.Id, row.Source)).ToArray();
 
     public UpdatePreviewWindow(Window owner, IEnumerable<InstalledAppEntry> apps, string notice, string language,
@@ -17,7 +21,7 @@ internal sealed class UpdatePreviewWindow : Window
         Owner = owner;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Title = UiTranslations.Translate("Güncelleme Önizlemesi", language);
-        Width = 800;
+        Width = 970;
         Height = 540;
         MinWidth = 650;
         MinHeight = 420;
@@ -29,8 +33,10 @@ internal sealed class UpdatePreviewWindow : Window
             Id = app.Id,
             Version = app.Version,
             Available = app.Available,
-            Source = app.Source
+            Source = app.Source,
+            SkipVersion = app.SkipVersion
         }).ToArray();
+        _initialSkips = _rows.Where(row => row.SkipVersion).ToHashSet();
 
         var layout = new DockPanel { Margin = new Thickness(18) };
         var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
@@ -41,13 +47,22 @@ internal sealed class UpdatePreviewWindow : Window
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap
         });
+        header.Children.Add(new TextBlock
+        {
+            Text = UiTranslations.Translate("Atlanan sürüm bakımda yüklenmez. Geri almak için işareti kaldır. Yeni sürümler otomatik olarak değerlendirilir.", language),
+            Margin = new Thickness(0, 5, 0, 0),
+            TextWrapping = TextWrapping.Wrap
+        });
         if (!string.IsNullOrWhiteSpace(notice))
-            header.Children.Add(new TextBlock
+            header.Children.Add(new ScrollViewer
             {
-                Text = notice,
-                Margin = new Thickness(0, 8, 0, 0),
-                Foreground = System.Windows.Media.Brushes.DarkGoldenrod,
-                TextWrapping = TextWrapping.Wrap
+                MaxHeight = 70, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Margin = new Thickness(0, 6, 0, 0),
+                Content = new TextBlock
+                {
+                    Text = notice, Foreground = System.Windows.Media.Brushes.DarkGoldenrod,
+                    TextWrapping = TextWrapping.Wrap
+                }
             });
         DockPanel.SetDock(header, Dock.Top);
         layout.Children.Add(header);
@@ -94,10 +109,23 @@ internal sealed class UpdatePreviewWindow : Window
             finally { detailsRequest = null; packageInfo.IsEnabled = true; }
         };
         var update = new Button { Content = UiTranslations.Translate("Seçilenleri Güncelle", language), MinHeight = 34, Margin = new Thickness(0, 2, 0, 2), IsDefault = true, Style = (Style)FindResource("PrimaryButton") };
-        void RefreshSelection() => update.IsEnabled = _rows.Any(row => row.Update);
+        var save = new Button { Content = UiTranslations.Translate("Atlamaları Kaydet", language), MinHeight = 34, Margin = new Thickness(0, 2, 8, 2) };
+        void RefreshSelection()
+        {
+            update.IsEnabled = _rows.Any(row => row.Update);
+            save.IsEnabled = _rows.Any(row => row.SkipVersion != _initialSkips.Contains(row));
+        }
         foreach (var row in _rows)
-            row.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(InstalledAppEntry.Update)) RefreshSelection(); };
+            row.PropertyChanged += (_, _) => RefreshSelection();
         RefreshSelection();
+        save.Click += (_, _) =>
+        {
+            _grid?.CommitEdit(DataGridEditingUnit.Cell, true);
+            _grid?.CommitEdit(DataGridEditingUnit.Row, true);
+            if (VersionChanges.Count == 0) return;
+            SaveOnly = true;
+            DialogResult = true;
+        };
         update.Click += (_, _) =>
         {
             _grid?.CommitEdit(DataGridEditingUnit.Cell, true);
@@ -106,6 +134,7 @@ internal sealed class UpdatePreviewWindow : Window
         };
         buttons.Children.Add(cancel);
         buttons.Children.Add(packageInfo);
+        buttons.Children.Add(save);
         buttons.Children.Add(update);
         DockPanel.SetDock(buttons, Dock.Bottom);
         layout.Children.Add(buttons);
@@ -123,6 +152,14 @@ internal sealed class UpdatePreviewWindow : Window
             AlternatingRowBackground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(247, 249, 252))
         };
         _grid.Columns.Add(new DataGridCheckBoxColumn { Header = UiTranslations.Translate("Güncelle", language), Binding = new Binding(nameof(InstalledAppEntry.Update)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged }, Width = DataGridLength.SizeToHeader });
+        var skipCell = new Style(typeof(DataGridCell), TryFindResource(typeof(DataGridCell)) as Style);
+        skipCell.Setters.Add(new Setter(IsEnabledProperty, new Binding(nameof(InstalledAppEntry.CanSkipVersion))));
+        _grid.Columns.Add(new DataGridCheckBoxColumn
+        {
+            Header = UiTranslations.Translate("Bu sürümü atla", language),
+            Binding = new Binding(nameof(InstalledAppEntry.SkipVersion)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged },
+            CellStyle = skipCell, Width = DataGridLength.SizeToHeader
+        });
         _grid.Columns.Add(UpdateTable.Column(UiTranslations.Translate("Uygulama Adı", language), nameof(InstalledAppEntry.Name), new DataGridLength(2, DataGridLengthUnitType.Star), 154));
         _grid.Columns.Add(UpdateTable.Column(UiTranslations.Translate("Mevcut Sürüm", language), nameof(InstalledAppEntry.Version), new DataGridLength(1, DataGridLengthUnitType.Star), 120));
         _grid.Columns.Add(UpdateTable.Column(UiTranslations.Translate("Yeni Sürüm", language), nameof(InstalledAppEntry.Available), new DataGridLength(1, DataGridLengthUnitType.Star), 118));

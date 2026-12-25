@@ -39,6 +39,7 @@ public sealed class MaintenanceSettings
     public bool GuncellemeSonrasiAcilanUygulamalariKapat { get; set; } = true;
     public bool BilinmeyenSurumluleriDeGuncelle { get; set; } = true;
     public List<string> UygulamaHaricListesi { get; set; } = [];
+    public List<SkippedVersion> AtlananSurumler { get; set; } = [];
     public List<string> KapatilmayacakUygulamalar { get; set; } = [];
     public int UygulamaZamanAsimiDakika { get; set; } = 20;
     public bool EskiBilesenleriTemizle { get; set; } = true;

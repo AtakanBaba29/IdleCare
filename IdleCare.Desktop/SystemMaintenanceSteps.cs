@@ -84,6 +84,9 @@ internal static class SystemMaintenanceSteps
         Regex.IsMatch(title, "Security Intelligence|Güvenlik Zekası|Defender|Antivirus", RegexOptions.IgnoreCase);
 
     internal static bool Eligible(MaintenanceSettings settings, WingetUpgradeEntry item) =>
+        EligibleForPreview(settings, item) && !VersionSkips.IsSkipped(settings, item);
+
+    internal static bool EligibleForPreview(MaintenanceSettings settings, WingetUpgradeEntry item) =>
         !item.Matches(settings.UygulamaHaricListesi)
         && (settings.MicrosoftUygulamalari || (!item.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) && !item.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)))
         && (settings.BilinmeyenSurumluleriDeGuncelle || !item.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase));
@@ -651,6 +654,22 @@ internal static class SystemMaintenanceSteps
         foreach (var update in unknownFiltered)
             RecordAppUpdateOutcome(result, update.Source, update.Id, update.Name, update.Current, update.Available, "Skipped", "Kurulu sürüm Unknown olduğu ve bu ayar kapalı olduğu için atlandı.");
 
+        var skippedVersion = false;
+        foreach (var app in parsedUpdates.Where(app => VersionSkips.IsSkipped(settings, app) && EligibleForPreview(settings, app)))
+        {
+            if (requestedIds is not null && !requestedIds.Contains(new PackageKey(app.Id, app.Source))) continue;
+            skippedVersion = true;
+            var reason = UiTranslations.Translate("Bu sürüm tercihinizle atlandı.", settings.Language);
+            if (requestedIds is not null)
+                RecordAppUpdateOutcome(result, app.Source, app.Id, app.Name, app.Current, app.Available, "Skipped", reason);
+            else
+            {
+                var note = $"{app.Name} ({app.Available}) · {reason}";
+                result.Details.Add(note);
+                result.SummaryLines.Add("Uygulamalar|I|" + note);
+                progress?.Invoke(note);
+            }
+        }
         var updates = parsedUpdates.Where(item => Eligible(settings, item))
             .Where(item => requestedIds is null || requestedIds.Contains(new PackageKey(item.Id, item.Source)))
             .ToArray();
@@ -678,7 +697,7 @@ internal static class SystemMaintenanceSteps
                 progress?.Invoke(message);
                 return;
             }
-            if (scan.Warnings.Any()) return;
+            if (skippedVersion || scan.Warnings.Any()) return;
             result.Details.Add("Dışlama ve kaynak ayarlarından sonra güncellenecek uygulama bulunamadı.");
             result.SummaryLines.Add("Uygulamalar|S|Uygulanabilir güncelleme yok.");
             progress?.Invoke("Güncellenecek uygun uygulama bulunamadı.");

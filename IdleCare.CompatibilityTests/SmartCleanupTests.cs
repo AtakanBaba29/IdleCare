@@ -9,6 +9,7 @@ internal static class SmartCleanupTests
         check(JsonSerializer.SerializeToElement(new MaintenanceSettings()).TryGetProperty("AkilliOnbellek", out var setting)
             && setting.GetBoolean(), "adaptive cache setting is on by default");
         CachePolicyChecks(check);
+        VersionChecks(check);
         var result = new MaintenanceResult { ReclaimedBytes = 100, DeletedFiles = 1 };
         check(result.Summary.Contains("Silinen boyut") && !result.Summary.Contains("alan açıldı"),
             "logical file size is not measured free space");
@@ -32,6 +33,42 @@ internal static class SmartCleanupTests
             "old and expired history does not inflate measured sessions");
         check(MaintenanceReport.Create([old], now).NetBytes is null && DiskSpaceSnapshot.Format(long.MinValue).StartsWith("−"),
             "unmeasured history stays unknown and invalid extreme values cannot crash display");
+    }
+
+    private static void VersionChecks(Action<bool, string> check)
+    {
+        var settings = JsonSerializer.Deserialize<MaintenanceSettings>(
+            """{"AtlananSurumler":[{"Id":"Vendor.App","Source":"winget","Version":"5.2"}]}""")!;
+        var candidate = new WingetUpgradeEntry("Vendor.App", "Demo", "5.1", "5.2", "winget");
+        check(!SystemMaintenanceSteps.Eligible(settings, candidate), "skip exact package release in maintenance");
+        check(!SystemMaintenanceSteps.Eligible(settings, candidate with { Id = "vendor.app", Source = "WinGet" })
+            && SystemMaintenanceSteps.EligibleForPreview(settings, candidate), "skipped target remains visible for undo");
+        check(SystemMaintenanceSteps.Eligible(settings, candidate with { Available = "5.3" })
+            && SystemMaintenanceSteps.Eligible(settings, candidate with { Available = "5.20" })
+            && SystemMaintenanceSteps.Eligible(settings, candidate with { Id = "Other.App" })
+            && SystemMaintenanceSteps.Eligible(settings, candidate with { Source = "other" }),
+            "rescan allows only different releases, packages or sources");
+        foreach (var label in new[] { "Latest", "Unknown", "", "5.2…", "1.0...", "<5.2", "—" })
+        {
+            var unknown = new InstalledAppEntry { Id = candidate.Id, Source = "winget", Available = label, SkipVersion = true };
+            check(!unknown.CanSkipVersion && !unknown.SkipVersion && unknown.Update, "no skip for placeholder " + label);
+        }
+        var row = new InstalledAppEntry { Id = candidate.Id, Source = "winget", Available = "5.3", SkipVersion = true };
+        check(!row.Update && row.SkipVersion, "skipping deselects the update");
+        VersionSkips.Apply(settings, [row]);
+        var saved = JsonSerializer.Deserialize<MaintenanceSettings>(JsonSerializer.Serialize(settings, SettingsStore.JsonOptions))!;
+        check(saved.AtlananSurumler.Count == 1 && SystemMaintenanceSteps.Eligible(saved, candidate)
+            && !SystemMaintenanceSteps.Eligible(saved, candidate with { Available = "5.3" }), "skip replacement survives storage");
+        var stale = new InstalledAppEntry { Id = candidate.Id, Source = "winget", Available = "5.2" };
+        VersionSkips.Apply(saved, [stale]);
+        check(saved.AtlananSurumler.Count == 1, "stale undo cannot clear another release");
+        row.Update = true;
+        VersionSkips.Apply(saved, [row]);
+        check(!row.SkipVersion && saved.AtlananSurumler.Count == 0
+            && SystemMaintenanceSteps.Eligible(saved, candidate with { Available = "5.3" }), "updating undoes the skip");
+        saved.UygulamaHaricListesi.Add(candidate.Id);
+        check(!SystemMaintenanceSteps.EligibleForPreview(saved, candidate)
+            && !SystemMaintenanceSteps.Eligible(saved, candidate), "permanent exclusions are preserved");
     }
 
     private static void CachePolicyChecks(Action<bool, string> check)
