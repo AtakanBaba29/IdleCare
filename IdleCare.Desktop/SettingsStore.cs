@@ -11,14 +11,12 @@ public sealed class SettingsStore
     {
         internal static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
     }
-    private readonly string _directoryPath = IdleCarePaths.UserStateDirectory;
+    private readonly string _directoryPath;
     private readonly string _settingsPath;
     private readonly string _previousSettingsPath;
-    private readonly string _legacyDesktopSettingsPath = Path.Combine(IdleCarePaths.LegacyDesktopDirectory, "ayarlar.json");
-    private readonly string _lastRunPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IdleCare", "last-maintenance.txt");
-    private readonly string _lastHeavyPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IdleCare", "last-heavy-maintenance.txt");
+    private readonly string _legacyDesktopSettingsPath;
+    private readonly string _lastRunPath;
+    private readonly string _lastHeavyPath;
     private readonly string _reviewMarkerPath;
     private string? _pathBeingRead;
     private bool _settingsReadFailed;
@@ -26,11 +24,18 @@ public sealed class SettingsStore
 
     public string? LastLoadWarning { get; private set; }
 
-    public SettingsStore()
+    public SettingsStore() : this(null) { }
+
+    internal SettingsStore(string? directory)
     {
+        _directoryPath = directory ?? IdleCarePaths.UserStateDirectory;
+        _lastRunPath = Path.Combine(_directoryPath, "last-maintenance.txt");
+        _lastHeavyPath = Path.Combine(_directoryPath, "last-heavy-maintenance.txt");
+        _legacyDesktopSettingsPath = Path.Combine(directory ?? IdleCarePaths.LegacyDesktopDirectory, "ayarlar.json");
         _settingsPath = Path.Combine(_directoryPath, "settings.json");
-        _previousSettingsPath = Path.Combine(IdleCarePaths.LogDirectory, "ayarlar.json");
+        _previousSettingsPath = Path.Combine(directory ?? IdleCarePaths.LogDirectory, "ayarlar.json");
         _reviewMarkerPath = _settingsPath + ".needs-review";
+        if (directory is not null) return;
         try { IdleCarePaths.MigrateLegacyDesktopData(); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -169,12 +174,17 @@ public sealed class SettingsStore
         return saved!;
     }
 
-    public Task SaveAsync(MaintenanceSettings settings)
+    public Task SaveAsync(MaintenanceSettings settings, IReadOnlyList<InstalledAppEntry>? versionChanges = null,
+        bool resetVersions = false)
     {
         if (_settingsReadFailed)
             throw new IOException("Ayar dosyası okunamadığı için üzerine yazılması engellendi. Dosya erişimini düzeltip IdleCare'i yeniden açın.");
         WithSaveLock(() =>
         {
+            // Only an explicit change in preview owns a skip. Other windows may have
+            // changed the saved list since this editor loaded.
+            settings.AtlananSurumler = resetVersions ? [] : ReadCurrentSettingsForSave().AtlananSurumler;
+            if (versionChanges is not null) VersionSkips.Apply(settings, versionChanges);
             // The editor does not own these timestamps. A background run may have
             // finished or repaired a bad timestamp while this window was open.
             LoadRunTime(settings);

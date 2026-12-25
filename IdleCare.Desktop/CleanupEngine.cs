@@ -119,7 +119,6 @@ internal static class CleanupEngine
             if (result.DeferredCaches > 0)
                 result.SummaryLines.Add($"Temp|I|Akıllı temizlikte ertelenen klasörler: {result.DeferredCaches}");
             cancellationToken.ThrowIfCancellationRequested();
-            result.AdaptiveCache?.Save();
         });
 
         Stage("Indirilenler", "İndirilenler temizliği", "İndirilenler klasöründeki eski dosyalar temizleniyor.", () =>
@@ -195,6 +194,12 @@ internal static class CleanupEngine
         }
 
         var order = result.Cycle?.Prepare(settings, result, stages.Keys.ToArray(), cancellationToken) ?? stages.Keys.ToArray();
+        return ExecuteStages(order, stages, result, cancellationToken);
+    }
+
+    internal static MaintenanceResult ExecuteStages(IReadOnlyCollection<string> order, IReadOnlyDictionary<string, Action> stages,
+        MaintenanceResult result, CancellationToken cancellationToken)
+    {
         foreach (var name in order)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -207,6 +212,10 @@ internal static class CleanupEngine
         foreach (var message in result.SkipDetails)
             result.SummaryLines.Add("AtlananDosyalar|I|" + message);
         if (result.Details.Count == 0 && result.SkippedFiles == 0) result.Details.Add("Seçili ayarlara göre temizlenecek uygun dosya bulunamadı.");
+        cancellationToken.ThrowIfCancellationRequested();
+        if (result.AdaptiveCache is { } cache && result.CompletedSteps.Contains("Temp")
+            && order.All(result.CompletedSteps.Contains) && result.Outcome is "Completed" or "Warnings" or "RestartRequired")
+            cache.Save();
         return result;
     }
 
@@ -312,7 +321,11 @@ internal static class CleanupEngine
             try
             {
                 var info = new FileInfo(path);
-                if (!CleanupScope.IsCandidate(info, target.Before)) return;
+                if (!CleanupScope.IsCandidate(info, target.Before))
+                {
+                    if (expectedSize.HasValue) incomplete = true;
+                    return;
+                }
                 if (target.Cache)
                 {
                     var oldCount = result.DeletedFiles;
@@ -323,11 +336,15 @@ internal static class CleanupEngine
                     count += result.DeletedFiles - oldCount;
                     return;
                 }
-                if (expectedSize.HasValue && !CleanupScope.CanScan(info.DirectoryName!)) return;
                 var size = info.Length;
                 var modified = info.LastWriteTimeUtc;
                 // Never retry a file replaced or modified by its owner in the meantime.
-                if (expectedSize.HasValue && (expectedSize != size || expectedTime != modified)) return;
+                if (expectedSize.HasValue && (expectedSize != size || expectedTime != modified
+                    || !CleanupScope.CanScan(info.DirectoryName!)))
+                {
+                    incomplete = true;
+                    return;
+                }
                 try { info.Delete(); }
                 catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 && !expectedSize.HasValue
                     && locked.Count < 256 && result.SharingRetryBatches < 8)

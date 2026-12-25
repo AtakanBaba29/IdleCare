@@ -148,9 +148,10 @@ public partial class MainWindow
         _ => throw new InvalidOperationException()
     };
 
-    private async Task SaveEditorSettingsAsync(MaintenanceSettings settings)
+    private async Task SaveEditorSettingsAsync(MaintenanceSettings settings,
+        IReadOnlyList<InstalledAppEntry>? versionChanges = null, bool resetVersions = false)
     {
-        await _settingsStore.SaveAsync(settings);
+        await _settingsStore.SaveAsync(settings, versionChanges, resetVersions);
         _settings = settings;
         _settingsRevision++;
         _languageBeforeChange = null;
@@ -196,7 +197,7 @@ public partial class MainWindow
         try
         {
             var defaults = new MaintenanceSettings();
-            await SaveEditorSettingsAsync(defaults);
+            await SaveEditorSettingsAsync(defaults, resetVersions: true);
             ApplyLanguage();
             if (_settingsStore.LastLoadWarning is not null && !_settingsStore.AcknowledgeSettingsReview())
             {

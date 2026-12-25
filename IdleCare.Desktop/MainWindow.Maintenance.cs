@@ -62,6 +62,7 @@ public partial class MainWindow
             return;
         }
         _settings.CopyMaintenanceTimes(saved);
+        _settings.AtlananSurumler = saved.AtlananSurumler;
         if (!TryReadSettingsFromUi(out var settings)) return;
 
         var previewRevision = _settingsRevision;

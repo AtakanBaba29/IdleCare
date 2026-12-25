@@ -38,7 +38,11 @@ internal sealed class UpdatePreviewWindow : Window
         }).ToArray();
         _initialSkips = _rows.Where(row => row.SkipVersion).ToHashSet();
 
-        var layout = new DockPanel { Margin = new Thickness(18) };
+        var layout = new Grid { Margin = new Thickness(18) };
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MaxHeight = string.IsNullOrWhiteSpace(notice) ? 72 : 150 });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star), MinHeight = 98 });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
         header.Children.Add(new TextBlock
         {
@@ -54,18 +58,13 @@ internal sealed class UpdatePreviewWindow : Window
             TextWrapping = TextWrapping.Wrap
         });
         if (!string.IsNullOrWhiteSpace(notice))
-            header.Children.Add(new ScrollViewer
+            header.Children.Add(new TextBlock
             {
-                MaxHeight = 70, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Margin = new Thickness(0, 6, 0, 0),
-                Content = new TextBlock
-                {
-                    Text = notice, Foreground = System.Windows.Media.Brushes.DarkGoldenrod,
-                    TextWrapping = TextWrapping.Wrap
-                }
+                Text = notice, Foreground = System.Windows.Media.Brushes.DarkGoldenrod,
+                TextWrapping = TextWrapping.Wrap
             });
-        DockPanel.SetDock(header, Dock.Top);
-        layout.Children.Add(header);
+        layout.Children.Add(new ScrollViewer { Content = header, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
         var details = new TextBox
         {
@@ -76,7 +75,11 @@ internal sealed class UpdatePreviewWindow : Window
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Text = UiTranslations.Translate("Paket bilgisi için satır seçip ‘Paket Bilgisini Gör’ düğmesine bas.", language)
         };
-        DockPanel.SetDock(details, Dock.Bottom);
+        Grid.SetRow(details, 2);
+        bool showingDetails = false;
+        void RefreshDetails() => details.Visibility = showingDetails || layout.ActualHeight >= 390
+            ? Visibility.Visible : Visibility.Collapsed;
+        RefreshDetails();
 
         var buttons = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         var cancel = new Button { Content = UiTranslations.Translate("İptal", language), MinWidth = 78, MinHeight = 34, Margin = new Thickness(0, 2, 8, 2), IsCancel = true };
@@ -87,6 +90,8 @@ internal sealed class UpdatePreviewWindow : Window
         packageInfo.Click += async (_, _) =>
         {
             _grid?.CommitEdit(DataGridEditingUnit.Cell, true);
+            showingDetails = true;
+            RefreshDetails();
             if (_grid?.SelectedItem is not InstalledAppEntry selected)
             {
                 details.Text = UiTranslations.Translate("Önce bir paket satırı seç.", language);
@@ -136,7 +141,7 @@ internal sealed class UpdatePreviewWindow : Window
         buttons.Children.Add(packageInfo);
         buttons.Children.Add(save);
         buttons.Children.Add(update);
-        DockPanel.SetDock(buttons, Dock.Bottom);
+        Grid.SetRow(buttons, 3);
         layout.Children.Add(buttons);
         layout.Children.Add(details);
 
@@ -168,13 +173,17 @@ internal sealed class UpdatePreviewWindow : Window
         _grid.SelectionChanged += (_, _) =>
         {
             detailsRequest?.Cancel();
+            showingDetails = false;
+            RefreshDetails();
             details.Text = UiTranslations.Translate("Paket bilgisi için satır seçip ‘Paket Bilgisini Gör’ düğmesine bas.", language);
         };
+        Grid.SetRow(_grid, 1);
         layout.Children.Add(_grid);
-        SizeChanged += (_, e) =>
+        layout.SizeChanged += (_, e) =>
         {
-            layout.Margin = e.NewSize.Height < 450 ? new Thickness(12, 8, 12, 8) : new Thickness(18);
-            details.Height = Math.Clamp(44 + (e.NewSize.Height - 340) * 0.3, 44, 82);
+            layout.Margin = ActualHeight < 450 ? new Thickness(12, 8, 12, 8) : new Thickness(18);
+            details.Height = Math.Clamp(44 + (e.NewSize.Height - 300) * 0.3, 44, 82);
+            RefreshDetails();
         };
         Content = layout;
         MainWindow.FitWindow(this);

@@ -4,6 +4,7 @@
   "Akıllı temizlikte ertelenen klasörler": ["Akıllı temizlikte ertelenen klasörler", "Folders deferred by smart cleanup", "Папки с отложенной очисткой"],
   "Hızla geri oluştuğu için otomatik temizlik ertelendi.": ["Hızla geri oluştuğu için otomatik temizlik ertelendi.", "Automatic cleanup deferred because the cache refills quickly.", "Очистка отложена, так как кэш быстро заполняется."],
   "Silinen boyut": ["Silinen boyut", "Size deleted", "Объём удалённых файлов"],
+  "Silinen dosya": ["Silinen dosya", "Files deleted", "Удалено файлов"],
   "Net değişim": ["Net değişim", "Net change", "Изменение"],
   "Net boş alan değişimi": ["Net boş alan değişimi", "Net free space change", "Изменение свободного места"],
   "Net değişim, bakım sırasında yerel disklerdeki boş alan farkıdır. Güncellemeler ve diğer uygulamalar da bu değeri etkiler.": ["Net değişim, bakım sırasında yerel disklerdeki boş alan farkıdır. Güncellemeler ve diğer uygulamalar da bu değeri etkiler.", "Net change measures free space on local drives during maintenance. Updates and other apps also affect it.", "Изменение свободного места на локальных дисках за время обслуживания учитывает также обновления и работу других приложений."],

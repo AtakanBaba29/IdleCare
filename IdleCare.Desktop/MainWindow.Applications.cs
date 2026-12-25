@@ -155,16 +155,15 @@ public partial class MainWindow
             SetStatus(AppListStatusText, "Yeniden başlatma bekleniyor.");
             return;
         }
-        VersionSkips.Apply(settings, preview.VersionChanges);
-        var operationSettings = CloneSettings(settings);
-        operationSettings.UygulamalariOtomatikGuncelle = true;
-        try { await SaveEditorSettingsAsync(settings); }
+        try { await SaveEditorSettingsAsync(settings, preview.VersionChanges); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             SetStatus(AppListStatusText, "Ayarlar kaydedilemedi. Klasör izinlerini kontrol edin.", " " + exception.Message);
             return;
         }
 
+        var operationSettings = CloneSettings(settings);
+        operationSettings.UygulamalariOtomatikGuncelle = true;
         var allOutcomes = new List<AppUpdateOutcome>();
         MaintenanceResult? latestBatchResult = null;
         var pendingIds = selectedIds;

@@ -12,6 +12,9 @@ internal static class SmartCleanupTests
             && setting.GetBoolean(), "adaptive cache setting is on by default");
         CachePolicyChecks(check);
         VersionChecks(check);
+        SettingsChecks(check);
+        StageChecks(check);
+        RetryChecks(check);
         var result = new MaintenanceResult { ReclaimedBytes = 100, DeletedFiles = 1 };
         check(result.Summary.Contains("Silinen boyut") && !result.Summary.Contains("alan açıldı"),
             "logical file size is not measured free space");
@@ -24,6 +27,8 @@ internal static class SmartCleanupTests
         check(DiskSpaceSnapshot.Delta(before, before) == 0 && DiskSpaceSnapshot.Format(0) != "—", "zero is a measured value");
         check(DiskSpaceSnapshot.Capture() is { Count: > 0 }, "Windows local fixed disk reading available");
         result.NetBytes = -50;
+        check(result.SummaryForLanguage("en-US").StartsWith("Files deleted")
+            && result.SummaryForLanguage("ru-RU").StartsWith("Удалено файлов"), "file count label uses active language");
         foreach (var language in new[] { "tr-TR", "en-US", "ru-RU" })
             check(result.SummaryForLanguage(language).Contains("−50") && result.SummaryForLanguage(language).Contains("100"),
                 "signed net and deleted size shown in " + language);
@@ -61,8 +66,21 @@ internal static class SmartCleanupTests
         foreach (var language in new[] { "tr-TR", "en-US", "ru-RU" })
         {
             string T(string text) => UiTranslations.Translate(text, language);
-            var preview = new UpdatePreviewWindow(owner, [skipped, unknown], "", language, (_, _, _, _) => Task.FromResult(""));
+            var preview = new UpdatePreviewWindow(owner, [skipped, unknown], string.Join("\n", Enumerable.Repeat("Warning", 20)),
+                language, (_, _, _, _) => Task.FromResult(""));
             var grid = Controls(preview).OfType<DataGrid>().Single();
+            var layout = (FrameworkElement)preview.Content;
+            layout.Measure(new Size(400, 300));
+            layout.Arrange(new Rect(0, 0, 400, 300));
+            layout.UpdateLayout();
+            check(grid.ActualHeight >= 90, "compact preview keeps rows visible " + language + " " + grid.ActualHeight);
+            layout.Measure(new Size(950, 495));
+            layout.Arrange(new Rect(0, 0, 950, 495));
+            layout.UpdateLayout();
+            var skipColumn = grid.Columns[1];
+            check(skipColumn.GetCellContent(grid.Items[0]) is { IsEnabled: true }
+                && skipColumn.GetCellContent(grid.Items[1]) is { IsEnabled: false },
+                "WPF disables skip for unknown targets only " + language);
             var save = Controls(preview).OfType<Button>().Single(b => b.Content.ToString() == T("Atlamaları Kaydet"));
             check(grid.Columns[1].Header.ToString() == T("Bu sürümü atla") && !save.IsEnabled
                 && preview.SelectedPackageIds.Single().Id == unknown.Id, "WPF version preview " + language);
@@ -77,6 +95,97 @@ internal static class SmartCleanupTests
             preview.Close();
         }
         owner.Close();
+    }
+
+    private static void SettingsChecks(Action<bool, string> check)
+    {
+        var temp = Directory.CreateTempSubdirectory("IdleCareSettings");
+        try
+        {
+            var first = new SettingsStore(temp.FullName);
+            var second = new SettingsStore(temp.FullName);
+            var stale = second.LoadAsync().GetAwaiter().GetResult();
+            var row = new InstalledAppEntry { Id = "Vendor.App", Source = "winget", Available = "5.2", SkipVersion = true };
+            first.SaveVersionPreferences([row]);
+            stale.BostaDakika = 19;
+            second.SaveAsync(stale).GetAwaiter().GetResult();
+            var latest = first.LoadAsync().GetAwaiter().GetResult();
+            check(latest.AtlananSurumler.Count == 1 && stale.AtlananSurumler.Count == 1 && latest.BostaDakika == 19,
+                "stale editor preserves a skip in saved settings and execution snapshot");
+            row.SkipVersion = false;
+            first.SaveVersionPreferences([row]);
+            second.SaveAsync(stale).GetAwaiter().GetResult();
+            check(stale.AtlananSurumler.Count == 0 && first.LoadAsync().GetAwaiter().GetResult().AtlananSurumler.Count == 0,
+                "stale editor cannot restore a release after undo");
+            row.SkipVersion = true;
+            second.SaveAsync(stale, [row]).GetAwaiter().GetResult();
+            check(stale.AtlananSurumler.Count == 1 && first.LoadAsync().GetAwaiter().GetResult().AtlananSurumler.Count == 1,
+                "update and save uses the same merged preferences");
+            second.SaveAsync(stale, resetVersions: true).GetAwaiter().GetResult();
+            check(first.LoadAsync().GetAwaiter().GetResult().AtlananSurumler.Count == 0, "intentional reset clears skips");
+        }
+        finally { temp.Delete(true); }
+    }
+
+    private static void StageChecks(Action<bool, string> check)
+    {
+        var temp = Directory.CreateTempSubdirectory("IdleCareStage");
+        try
+        {
+            var time = DateTimeOffset.UtcNow;
+            var path = temp.FullName;
+            CachePolicy Policy(int day) => CachePolicy.Load(path, false, time.AddDays(day));
+            for (int day = 0; day < 2; day++)
+            {
+                var policy = Policy(day);
+                policy.Record(path, 20 << 20);
+                policy.Save();
+            }
+            foreach (var scenario in new[] { "cancelled", "failed", "incomplete", "completed" })
+            {
+                using var cancellation = new CancellationTokenSource();
+                var result = new MaintenanceResult { AdaptiveCache = Policy(2) };
+                var stages = new Dictionary<string, Action>
+                {
+                    ["Temp"] = () =>
+                    {
+                        result.AdaptiveCache.Record(path, 20 << 20);
+                        if (scenario != "incomplete") result.CompletedSteps.Add("Temp");
+                    },
+                    ["Next"] = () =>
+                    {
+                        if (scenario == "cancelled") cancellation.Cancel();
+                        if (scenario == "failed") result.SummaryLines.Add("Next|E|Failed");
+                        result.CompletedSteps.Add("Next");
+                    }
+                };
+                try { CleanupEngine.ExecuteStages(stages.Keys, stages, result, cancellation.Token); }
+                catch (OperationCanceledException) when (scenario == "cancelled") { }
+                check(Policy(3).ShouldDefer(path) == (scenario == "completed"), "defer cache only after valid run " + scenario);
+            }
+        }
+        finally { temp.Delete(true); }
+    }
+
+    private static void RetryChecks(Action<bool, string> check)
+    {
+        var temp = Directory.CreateTempSubdirectory("IdleCareRetry");
+        try
+        {
+            var folder = temp.CreateSubdirectory("browser").FullName;
+            using (var large = File.Create(Path.Combine(folder, "large"))) large.SetLength(15 << 20);
+            using var locked = new FileStream(Path.Combine(folder, "busy"), FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+            var result = new MaintenanceResult { AdaptiveCache = CachePolicy.Load(temp.FullName, false, DateTimeOffset.UtcNow) };
+            var target = new CleanupEngine.Target("browser", folder, DateTime.MinValue) { Adaptive = true };
+            var task = Task.Run(() => CleanupEngine.CleanTarget(target, result, CancellationToken.None));
+            var retrying = SpinWait.SpinUntil(() => result.SharingRetryBatches > 0 || task.IsCompleted, 3000);
+            locked.SetLength(32);
+            task.GetAwaiter().GetResult();
+            result.AdaptiveCache.Save();
+            check(retrying && result.SharingRetryBatches == 1 && result.DeletedFiles == 1
+                && !File.Exists(Path.Combine(temp.FullName, "cache-activity.json")), "changed retry never trains a partial browser cache");
+        }
+        finally { temp.Delete(true); }
     }
 
     private static void VersionChecks(Action<bool, string> check)
