@@ -110,7 +110,7 @@ public partial class MainWindow
         StartupPanel.Children.Add(CreateSection("Başlangıç Uygulamaları · yalnızca geçerli kullanıcı girdileri değiştirilebilir", startupButtons, startupPanel));
     }
 
-    private void BuildCleanupHistoryPanel()
+    internal void BuildCleanupHistoryPanel()
     {
         CleanupHistoryPanel.Children.Clear();
         var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };

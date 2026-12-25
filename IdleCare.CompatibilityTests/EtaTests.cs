@@ -208,6 +208,7 @@ internal static class EtaTests
                 var app = new App();
                 app.InitializeComponent();
                 var window = new MainWindow();
+                SmartCleanupTests.CheckControls(window, check);
                 var settings = new MaintenanceSettings();
                 string T(string text) => UiTranslations.Translate(text, settings.Language);
                 static string Text(System.Windows.Controls.Panel panel) => string.Join(" ",

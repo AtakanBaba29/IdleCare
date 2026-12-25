@@ -6,7 +6,7 @@ namespace IdleCare.Desktop;
 
 public partial class MainWindow
 {
-    private void BuildCleaningSettings()
+    internal void BuildCleaningSettings()
     {
         var layout = new Grid();
         CleaningSettingsPanel.Children.Add(layout);

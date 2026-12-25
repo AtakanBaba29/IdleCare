@@ -1,6 +1,8 @@
 using IdleCare.Desktop;
 using System.IO;
 using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
 
 internal static class SmartCleanupTests
 {
@@ -33,6 +35,48 @@ internal static class SmartCleanupTests
             "old and expired history does not inflate measured sessions");
         check(MaintenanceReport.Create([old], now).NetBytes is null && DiskSpaceSnapshot.Format(long.MinValue).StartsWith("−"),
             "unmeasured history stays unknown and invalid extreme values cannot crash display");
+    }
+
+    internal static void CheckControls(MainWindow window, Action<bool, string> check)
+    {
+        static IEnumerable<DependencyObject> Controls(DependencyObject parent)
+        {
+            foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+            {
+                yield return child;
+                foreach (var next in Controls(child)) yield return next;
+            }
+        }
+        window.BuildCleaningSettings();
+        window.BuildCleanupHistoryPanel();
+        check(Controls(window.CleaningSettingsPanel).OfType<CheckBox>().Any(c => c.Content?.ToString() == "Akıllı önbellek temizliği"),
+            "WPF adaptive cleanup setting is in cleaning");
+        var history = Controls(window.CleanupHistoryPanel).OfType<DataGrid>().Single();
+        var columns = history.Columns.Select(c => c.Header.ToString()).ToArray();
+        check(columns.Contains("Silinen boyut") && columns.Contains("Net değişim"), "WPF history has both storage metrics");
+        var owner = new Window();
+        new System.Windows.Interop.WindowInteropHelper(owner).EnsureHandle();
+        var skipped = new InstalledAppEntry { Id = "Vendor.App", Source = "winget", Available = "5.2", SkipVersion = true };
+        var unknown = new InstalledAppEntry { Id = "Other.App", Source = "msstore", Available = "Latest" };
+        foreach (var language in new[] { "tr-TR", "en-US", "ru-RU" })
+        {
+            string T(string text) => UiTranslations.Translate(text, language);
+            var preview = new UpdatePreviewWindow(owner, [skipped, unknown], "", language, (_, _, _, _) => Task.FromResult(""));
+            var grid = Controls(preview).OfType<DataGrid>().Single();
+            var save = Controls(preview).OfType<Button>().Single(b => b.Content.ToString() == T("Atlamaları Kaydet"));
+            check(grid.Columns[1].Header.ToString() == T("Bu sürümü atla") && !save.IsEnabled
+                && preview.SelectedPackageIds.Single().Id == unknown.Id, "WPF version preview " + language);
+            var copy = (InstalledAppEntry)grid.Items[0];
+            copy.SkipVersion = false;
+            check(save.IsEnabled && preview.VersionChanges.Single() == copy && !copy.Update && skipped.SkipVersion,
+                "WPF undo is isolated and does not opt into an update " + language);
+            copy.SkipVersion = true;
+            check(!save.IsEnabled && preview.VersionChanges.Count == 0, "WPF restores initial choice " + language);
+            check(language == "tr-TR" || new[] { "Bu sürümü atla", "Atlamaları Kaydet", "Akıllı önbellek temizliği",
+                "Silinen boyut", "Net değişim" }.All(key => T(key) != key), "translated controls " + language);
+            preview.Close();
+        }
+        owner.Close();
     }
 
     private static void VersionChecks(Action<bool, string> check)

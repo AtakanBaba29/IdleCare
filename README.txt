@@ -1,5 +1,10 @@
-IdleCare 4.6.0
+IdleCare 4.7.0
 Bilgisayar bakım ve izleme uygulaması
+
+BAKIM TERCİHLERİ
+Temizlik sekmesindeki Akıllı önbellek temizliği, hızla yeniden dolan klasörleri otomatik bakımda yedi gün erteler. Elle başlatılan bakım bu klasörleri normal şekilde temizler.
+Güncelleme Önizlemesi'nde Bu sürümü atla kutusunu işaretleyip Atlamaları Kaydet düğmesine basın. Geri almak için işareti kaldırıp tekrar kaydedin. Sürüm numarası bilinmeyen güncellemeler için bu seçenek kapalıdır.
+Temizlik Geçmişi'nde Silinen boyut kaldırılan dosyaların toplamını, Net değişim ise bakım sırasındaki boş alan farkını gösterir. Diğer uygulamaların yazdığı veriler ve indirilen güncellemeler bu farkı azaltabilir. Ölçüm yoksa çizgi gösterilir.
 
 BAŞLATMA
 IdleCare.exe dosyasına çift tıklayın. Bu paket Windows 10 ve 11 x64 için hazırlanmıştır. .NET çalışma ortamı pakete dahildir.
