@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.6.0/IdleCare-4.6.0-Setup.exe"><img src="docs/images/download-en.png" width="290" alt="Download IdleCare for Windows x64"></a>
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.0/IdleCare-4.7.0-Setup.exe"><img src="docs/images/download-en.png" width="290" alt="Download IdleCare for Windows x64"></a>
 </p>
 
 <p align="center">
-  <strong>v4.6.0</strong> · 42.1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.6.0">Release notes</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
+  <strong>v4.7.0</strong> · 42.1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.0">Release notes</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
 </p>
 
 <details>
@@ -25,22 +25,22 @@
 This opens the installer link in your default browser. No GitHub account or GitHub CLI is required.
 
 ~~~powershell
-Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.6.0/IdleCare-4.6.0-Setup.exe'
+Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.0/IdleCare-4.7.0-Setup.exe'
 ~~~
 
 </details>
 
-## What’s new in 4.6.0
+## What’s new in 4.7.0
 
-- **Live time remaining.** Monitor tracks Windows downloads and installations separately and accounts for the app queue. If progress stalls or the estimate runs out, the timer switches to “In progress · Unable to estimate time remaining”. Only a successful run shows zero.
-- **Resume automatic maintenance.** If you return to your PC, IdleCare rechecks the plan the next time the PC is idle and runs the remaining steps. Manual cancellation, changed settings or a 24-hour timeout discard the plan.
-- **Check for IdleCare updates** in **General**. IdleCare verifies the installer against the SHA-256 checksum on GitHub. **Cleanup History** now summarizes space freed and time spent over the last 30 days.
+- **Smart cache cleanup** gives fast-refilling caches a seven-day break from automatic cleanup. You can still clear them manually or turn the feature off in **Cleanup**.
+- **Skip this version** in the update preview lets you skip a specific release without blocking future versions. Select **Save skips** to save your choices without installing anything. Clear the box and save again to undo.
+- **Cleanup History** shows both the size of deleted files and the net change in free disk space. Updates and other apps can use space during maintenance, so the figures can differ.
 
 ## Your first cleanup
 
-Open [`IdleCare-4.6.0-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.6.0/IdleCare-4.6.0-Setup.exe) to install IdleCare. Setup needs administrator privileges and includes the .NET 10 runtime. Choose English, Turkish or Russian.
+Open [`IdleCare-4.7.0-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.0/IdleCare-4.7.0-Setup.exe) to install IdleCare. Setup needs administrator privileges and includes the .NET 10 runtime. Choose English, Turkish or Russian.
 
-The installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.6.0) include the SHA-256 checksum.
+The installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.0) include the SHA-256 checksum.
 
 1. In **Cleanup**, choose which caches to clear and how long to keep old files.
 2. Select **Save**, then open **Monitor → Start Maintenance** to review the proposed changes.
@@ -58,7 +58,7 @@ On a new profile, **0 days** keeps cleanup off for Downloads and the Recycle Bin
 | Choose which apps to update | **Apps** previews available updates and lets you exclude packages by ID. WinGet, Microsoft Store and supported vendor tools are checked separately. |
 | Manage Windows updates | **System and Updates** lets you set Windows and driver update preferences. |
 | Check system health | **Diagnostics and Repair** includes drive health checks, battery information when available and Windows repair tools. |
-| Review a run | **Monitor** shows the share of verified updates. **Cleanup History** records how many files were removed, how much space was freed and which steps need attention. |
+| Review a run | **Monitor** shows the share of verified updates. **Cleanup History** records deleted files, net disk space changes and steps that need attention. |
 
 ## Installation and data
 
@@ -86,6 +86,6 @@ In Windows, open **Settings → Apps → Installed apps → IdleCare → Uninsta
 
 ## Source and development
 
-[Source for v4.6.0](https://github.com/AtakanBaba29/IdleCare/tree/v4.6.0) · [Build guide](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new)
+[Source for v4.7.0](https://github.com/AtakanBaba29/IdleCare/tree/v4.7.0) · [Build guide](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new)
 
 IdleCare is a C# and WPF app developed with AI-generated code and released under the [MIT License](LICENSE).
