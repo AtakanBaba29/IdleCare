@@ -42,11 +42,15 @@ Kurulum için [`IdleCare-4.7.0-Setup.exe`](https://github.com/AtakanBaba29/IdleC
 
 Kurulum dosyası dijital imzalı olmadığı için Windows bilinmeyen yayıncı uyarısı gösterebilir. Dosyanın SHA-256 değerini [sürüm notlarında belirtilen değerle](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.0) karşılaştırabilirsin.
 
-1. **Temizlik** sekmesinde hangi önbelleklerin temizleneceğini ve dosyaların kaç gün saklanacağını seç.
-2. **Kaydet** düğmesine bas. **İzleme → Bakımı Başlat** yoluyla önizlemeyi aç.
+IdleCare zaten kuruluysa değişikliklerini kaydet. Devam eden bakım veya bekleyen yeniden başlatma varsa tamamlanmasını bekle. **Genel → IdleCare Güncellemelerini Denetle** seçeneğini kullan. IdleCare, kurulumu açmadan önce indirilen dosyanın SHA-256 değerini doğrular.
+
+1. **Temizlik** sekmesinde hangi önbelleklerin temizleneceğini ve dosyaların kaç gün saklanacağını seç. Bir ayarı değiştirdiysen **Kaydet** düğmesine bas.
+2. **İzleme → Bakımı Başlat** yoluyla önizlemeyi aç.
 3. İşlemleri inceleyip onayla. Etkin adımı ve tahmini kalan süreyi **İzleme** sekmesinden, sonuçları **Temizlik Geçmişi** sekmesinden takip et.
 
-![IdleCare Temizlik sekmesinde İndirilenler ve Geri Dönüşüm Kutusu temizliği kapalı](docs/images/cleanup-tr.png)
+Tam bakımın ilk adımında IdleCare bir Windows geri yükleme noktası oluşturur. Sistem Koruması kapalıysa veya Windows bu noktayı oluşturamazsa temizlik başlamadan bakım durur.
+
+![IdleCare 4.7.0’da akıllı önbellek temizliği açık, İndirilenler ve Geri Dönüşüm Kutusu temizliği kapalı](docs/images/cleanup-tr.png)
 
 Yeni profilde **0 gün**, İndirilenler ve Geri Dönüşüm Kutusu temizliğini kapalı tutar. Tarayıcı geçmişi ve kayıtlı sekmeler de varsayılan olarak korunur.
 

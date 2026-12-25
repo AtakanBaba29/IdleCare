@@ -42,11 +42,15 @@ Open [`IdleCare-4.7.0-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/relea
 
 The installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.0) include the SHA-256 checksum.
 
-1. In **Cleanup**, choose which caches to clear and how long to keep old files.
-2. Select **Save**, then open **Monitor → Start Maintenance** to review the proposed changes.
+If you already have IdleCare, save any changes and wait for maintenance or a pending restart to finish. Choose **General → Check for IdleCare updates**. IdleCare checks the download against the published SHA-256 checksum before opening setup.
+
+1. In **Cleanup**, choose which caches to clear and how long to keep old files. Select **Save** if you changed a setting.
+2. Open **Monitor → Start Maintenance** to review the proposed changes.
 3. Confirm the preview to start. Follow the active step and time estimate in **Monitor**, then open **Cleanup History** for results.
 
-![IdleCare cleanup settings with Downloads and Recycle Bin cleanup disabled](docs/images/cleanup-en.png)
+Full maintenance starts by creating a Windows restore point. If System Protection is off or Windows cannot create the restore point, IdleCare stops before cleanup.
+
+![IdleCare 4.7.0 with smart cache cleanup enabled and Downloads and Recycle Bin cleanup disabled](docs/images/cleanup-en.png)
 
 On a new profile, **0 days** keeps cleanup off for Downloads and the Recycle Bin. Browsing history and saved tabs are also preserved by default.
 

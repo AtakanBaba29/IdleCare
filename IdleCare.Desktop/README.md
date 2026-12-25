@@ -2,7 +2,7 @@
 
 Windows masaüstü bakım uygulamasının C# / .NET 10 / WPF sürümü. Eski IdleCare `ayarlar.json` ayarları ilk açılışta korunarak yeni kullanıcı verisi klasörüne taşınır. Arayüzde yedi sekme bulunur. Genel, İzleme, Temizlik, Sistem ve Güncellemeler, Uygulamalar, Tanılama ve Onarım, Temizlik Geçmişi.
 
-## Bakım tercihleri
+## 4.7.0 ile gelenler
 
 - **Akıllı önbellek temizliği** varsayılan olarak açıktır. En az 10 MiB temizlenen bir önbellek, art arda iki ölçümde 48 saat içinde önceki boyutunun en az %75’ine dönerse otomatik temizliği yedi gün ertelenir. Elle bakım ve dosya kilidi korumaları normal şekilde çalışır. Klasör kimlikleri yerel olarak özetlenir. Ek bir arka plan taraması yapılmaz.
 - **Bu sürümü atla** seçimi uygulama kimliği, kaynak ve hedef sürümle sınırlıdır. **Atlamaları Kaydet** kurulum başlatmadan tercihleri kaydeder. Geri almak için işareti kaldırıp yeniden kaydedin. Hedef sürüm bilinmiyorsa bu seçenek kapalıdır.
@@ -10,21 +10,21 @@ Windows masaüstü bakım uygulamasının C# / .NET 10 / WPF sürümü. Eski Idl
 
 ## Derleme
 
-Windows üzerinde .NET 10 SDK ile:
+Derleme için Windows ve .NET 10 SDK gerekir. Aşağıdaki tüm komutları depo kökünde çalıştırın.
 
 ```powershell
-dotnet build .\IdleCare.Desktop.csproj -c Release
+dotnet build .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release
 ```
 
-Kendi kendine çalışan tek dosyalı Windows x64 paketi:
+Çalışma ortamını içeren tek dosyalı Windows x64 paketi için şu komutu kullanın.
 
 ```powershell
-dotnet publish .\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o .\publish
+dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.7.0-current
 ```
 
 ### Kurulum paketini oluşturma
 
-Windows x64, .NET 10 SDK ve Inno Setup 6 gerekir. Aşağıdaki komutları depo kökünde PowerShell ile çalıştırın. Kurulum betiği, dağıtım dosyalarını deponun bir üst dizinindeki outputs klasöründe arar.
+Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.7.0-current\IdleCare-4.7.0-Setup.exe` konumuna yazılır.
 
 ~~~powershell
 $payload = '..\outputs\IdleCare-4.7.0-current'
@@ -40,10 +40,10 @@ ISCC.exe komutu bulunamazsa Inno Setup derleyicisinin tam yolunu kullanın.
 
 Derleme için .NET 10 SDK gerekir. Tek dosyalı x64 dağıtımına çalışma ortamı dahildir. WinGet veya Store aracı her Windows sürümünde kurulu olmayabilir. Bir aracın eksik olması diğer kaynakları engellemez.
 
-Her iki Windows sürümünde de proje klasöründen aşağıdaki kontroller çalıştırılabilir. Komut test verilerini kullanır. Bakım, uygulama güncellemesi veya disk temizliği başlatmaz.
+Uyumluluk kontrollerini depo kökünden çalıştırın. Testler geçici dosyalar ve örnek güncelleme verileri kullanır. Gerçek bakım veya paket kurulumu başlatılmaz.
 
 ```powershell
-dotnet run -c Release --project ..\IdleCare.CompatibilityTests\IdleCare.CompatibilityTests.csproj
+dotnet run -c Release --project .\IdleCare.CompatibilityTests\IdleCare.CompatibilityTests.csproj
 ```
 
 ## Kaynak dosyaların düzeni
@@ -55,7 +55,11 @@ dotnet run -c Release --project ..\IdleCare.CompatibilityTests\IdleCare.Compatib
 | `MainWindow.Settings.cs` | Ayarlar ekranını kurar, dil ve arayüz metinlerini uygular. |
 | `MainWindow.SettingsActions.cs` | Ayarları okur, doğrular, kaydeder ve varsayılana döndürür. |
 | `MainWindow.Monitoring.cs` | İzleme görünümünü ve arka plan izleme görevini yönetir. |
-| `MainWindow.Applications.cs` | WinGet uygulama listesini gösterir; önizleme, seçili güncelleme ve yeniden denemeyi yönetir. |
+| `MainWindow.Applications.cs` | Güncelleme önizlemesini, sürüm tercihlerini, seçili paketleri ve yeniden denemeyi yönetir. |
+| `MainWindow.Updates.cs` | IdleCare sürüm denetimini ve doğrulanan kurulum paketinin açılmasını yönetir. |
+| `CachePolicy.cs` | Hızla yeniden dolan önbelleklerin otomatik temizlikte ertelenmesine karar verir. |
+| `VersionSkips.cs` | Atlanan sürümleri paket kimliği ve kaynakla eşleştirir. |
+| `DiskSpaceSnapshot.cs` | Bakım başında ve sonunda aynı disklerin boş alanını karşılaştırır. |
 | `MainWindow.Maintenance.cs` | Bakımı başlatır, ilerlemeyi gösterir ve iptali yönetir. |
 | `MainWindow.Tools.cs` | Tamir, Defender taraması, kısayol ve rapor araçlarını içerir. |
 | `WingetTableParser.cs` | WinGet tablolarını sabit sütun genişliklerine güvenmeden okur, güncelleme satırlarını paket kimliği ve sürüm biçimine göre doğrular. |
@@ -66,7 +70,7 @@ Diğer servisler, izleme ve bakım işlerini arayüzden bağımsız tutar. Aray�
 ## Arayüz ve ayarlar
 
 - Ayarlar `%LOCALAPPDATA%\IdleCare\settings.json` konumunda saklanır. Önceki `%USERPROFILE%\Desktop\temizle geçmişi` verileri ilk açılışta buraya taşınır; masaüstü klasörü boş kalırsa kaldırılır.
-- Temizlik geçmişi ve günlükler `%LOCALAPPDATA%\IdleCare\temizle geçmişi` altında yerel tutulur ve uygulamanın Temizlik Geçmişi sekmesinden görüntülenebilir. En fazla 500 bakım kaydı saklanır.
+- Temizlik geçmişi ve günlükler `%LOCALAPPDATA%\IdleCare\temizle geçmişi` altında tutulur. En fazla 500 bakım kaydı saklanır. Temizlik Geçmişi sekmesinde en son 200 kayıt listelenir. Son 30 günün özeti saklanan kayıtların tamamını dikkate alır.
 - Ayarlar JSON biçimi bozuksa dosya `.corrupt-...bak` adıyla korunur ve kullanıcı bilgilendirilir; dosya okunamıyorsa üzerine yazma engellenir.
 - Dil seçenekleri Türkçe, tek İngilizce ve Rusçadır.
 - Düşük pil koruması otomatik bakımı ayarlanabilir pil düzeyine kadar erteler. Tam bakım elle başlatılırsa pil uyarısı gösterilir.
