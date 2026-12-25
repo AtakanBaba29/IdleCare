@@ -6,7 +6,7 @@ namespace IdleCare.Desktop;
 
 public partial class MainWindow
 {
-    private void BuildCleaningSettings()
+    internal void BuildCleaningSettings()
     {
         var layout = new Grid();
         CleaningSettingsPanel.Children.Add(layout);
@@ -28,6 +28,9 @@ public partial class MainWindow
         CleaningChecks(caches, "DnsOnbellegiTemizle", "StoreOnbellegiTemizle", "TeslimOptimizasyonuTemizle",
             "KucukResimOnbellegiTemizle", "DirectXShaderOnbellegiTemizle", "EkUygulamaOnbellegiTemizle");
         CleaningNote(caches, "Açık uygulamaların uygun önbellekleri temizlenir. Kilitli dosyalar bakım sırasında tekrar denenir. DirectX temizliği oyunların ilk açılışını uzatabilir.");
+
+        CleaningChecks(caches, "AkilliOnbellek");
+        CleaningNote(caches, "Hızla geri oluşan önbellekler otomatik bakımda 7 gün bekletilir. Elle bakımda temizlenir.");
 
         var browsers = CleaningCard(layout, "\uE774", "Tarayıcı verileri");
         CleaningChecks(browsers, "TarayiciOnbellegiTemizle", "TarayiciGecmisiniTemizle", "TarayiciOturumlariniTemizle");

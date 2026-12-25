@@ -2,6 +2,12 @@
 
 Windows masaüstü bakım uygulamasının C# / .NET 10 / WPF sürümü. Eski IdleCare `ayarlar.json` ayarları ilk açılışta korunarak yeni kullanıcı verisi klasörüne taşınır. Arayüzde yedi sekme bulunur. Genel, İzleme, Temizlik, Sistem ve Güncellemeler, Uygulamalar, Tanılama ve Onarım, Temizlik Geçmişi.
 
+## Bakım tercihleri
+
+- **Akıllı önbellek temizliği** varsayılan olarak açıktır. En az 10 MiB temizlenen bir önbellek, art arda iki ölçümde 48 saat içinde önceki boyutunun en az %75’ine dönerse otomatik temizliği yedi gün ertelenir. Elle bakım ve dosya kilidi korumaları normal şekilde çalışır. Klasör kimlikleri yerel olarak özetlenir. Ek bir arka plan taraması yapılmaz.
+- **Bu sürümü atla** seçimi uygulama kimliği, kaynak ve hedef sürümle sınırlıdır. **Atlamaları Kaydet** kurulum başlatmadan tercihleri kaydeder. Geri almak için işareti kaldırıp yeniden kaydedin. Hedef sürüm bilinmiyorsa bu seçenek kapalıdır.
+- **Silinen boyut** kaldırılan dosyaların toplamıdır. **Net değişim** bakımın etkin olduğu süre boyunca yerel sabit disklerdeki boş alan farkıdır. Güncellemeler ve eş zamanlı çalışan diğer programlar bu farkı etkiler. Diskler eşleşmiyorsa veya eski kayıtta ölçüm yoksa çizgi gösterilir.
+
 ## Derleme
 
 Windows üzerinde .NET 10 SDK ile:
@@ -21,7 +27,7 @@ dotnet publish .\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained 
 Windows x64, .NET 10 SDK ve Inno Setup 6 gerekir. Aşağıdaki komutları depo kökünde PowerShell ile çalıştırın. Kurulum betiği, dağıtım dosyalarını deponun bir üst dizinindeki outputs klasöründe arar.
 
 ~~~powershell
-$payload = '..\outputs\IdleCare-4.6.0-current'
+$payload = '..\outputs\IdleCare-4.7.0-current'
 dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -p:DebugType=None -o $payload
 if ($LASTEXITCODE -ne 0) { throw "Derleme başarısız." }
 Copy-Item -LiteralPath .\README.txt, .\History.txt -Destination $payload -Force
@@ -87,7 +93,7 @@ Kurulu uygulamayı güncellemek için yeni sürümün kurulum dosyasını bakım
 
 Temizlik seçenekleri geçici dosyaları, tarayıcı önbelleklerini/geçmişini/oturum kurtarma verilerini, küçük resim ve shader önbelleklerini, uygulama günlüklerini, eski Windows bakım günlüklerini, Son Kullanılanlar listesini ve panoyu kapsar. DNS, Store ve Teslim İyileştirme önbellekleri ayrı ayarlardan yönetilir. Eski İndirilenler öğeleri ayara göre Geri Dönüşüm Kutusu'na taşınır veya kalıcı silinir; kutudaki belirlenen yaştan eski öğeler temizlenebilir.
 
-Windows Update ve sürücüler Windows Update Agent üzerinden denetlenir; uygulama güncellemeleri WinGet, Microsoft Store ve kuruluysa Epic Games Launcher Preview kaynaklarını ayrı ayrı denetler. Güncelleme başlamadan önce seçili paket ve sürümler önizlenebilir. İşlem sonrasında her uygulamanın sonucu gösterilir, başarısızlar tekrar denenebilir ve son 300 sonuç geçmişte saklanır. Tanınan geçici ağ/kaynak ve Windows Installer meşgul hatalarında WinGet en fazla iki ek deneme yapar; zaman aşımı ve kullanıcı müdahalesi gereken hatalar tekrarlanmaz. Hata sonuçları yönetici izni, uygulama kilidi, yeniden başlatma, kaynak onayı ve imza denetimi gibi olası nedenleri ve çözüm adımlarını gösterir. Sistem sürücüsünde 10 GB'dan az alan varsa uyarı gösterilir; bu uyarı güncellemeyi engellemez. Güncelleme önizlemesinde paket kimliği, kurulu sürüm ve hedef sürüm gösterilir. Dışlama listesi, Microsoft/Store seçeneği, bilinmeyen sürümler, zaman aşımı, korunan uygulamalar, kapanan uygulamayı yeniden açma ve zorla kapatma ayarları uygulanır. Zorla kapatma yalnızca IdleCare'in paket kimliğine bağlı bilinen süreç eşleşmelerinde kullanılır.
+Windows Update ve sürücüler Windows Update Agent üzerinden denetlenir; uygulama güncellemeleri WinGet, Microsoft Store ve kuruluysa Epic Games Launcher Preview kaynaklarını ayrı ayrı denetler. Güncelleme başlamadan önce seçili paket ve sürümler önizlenebilir. İşlem sonrasında her uygulamanın sonucu gösterilir, başarısız işlemler tekrar denenebilir. Son denemeler yerel güncelleme geçmişine kaydedilir. Tanınan geçici ağ/kaynak ve Windows Installer meşgul hatalarında WinGet en fazla iki ek deneme yapar; zaman aşımı ve kullanıcı müdahalesi gereken hatalar tekrarlanmaz. Hata sonuçları yönetici izni, uygulama kilidi, yeniden başlatma, kaynak onayı ve imza denetimi gibi olası nedenleri ve çözüm adımlarını gösterir. Sistem sürücüsünde 10 GB'dan az alan varsa uyarı gösterilir; bu uyarı güncellemeyi engellemez. Güncelleme önizlemesinde paket kimliği, kurulu sürüm ve hedef sürüm gösterilir. Dışlama listesi, Microsoft/Store seçeneği, bilinmeyen sürümler, zaman aşımı, korunan uygulamalar, kapanan uygulamayı yeniden açma ve zorla kapatma ayarları uygulanır. Zorla kapatma yalnızca IdleCare'in paket kimliğine bağlı bilinen süreç eşleşmelerinde kullanılır.
 
 Diğer adımlar sistem olay günlüğünü tarar, Windows Defender tanımlarını günceller ve isteğe göre hızlı tarama başlatır, kullanılmayan uygulamalar için kullanıcı onayı ister, haftalık DISM bileşen bakımı yapar, Windows Oyun Modu ayarını uygular ve güncelleme yeniden başlatma isterse iptal edilebilir sayaç başlatır. Otomatik bakım boşta kalma, CPU, ağ trafiği, pil eşiği ve iki bakım arasındaki süre koşullarını izler.
 

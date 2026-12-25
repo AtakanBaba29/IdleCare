@@ -15,6 +15,7 @@ public sealed class MaintenanceSettings
     public bool KucukResimOnbellegiTemizle { get; set; } = true;
     public bool DirectXShaderOnbellegiTemizle { get; set; } = true;
     public bool EkUygulamaOnbellegiTemizle { get; set; } = true;
+    public bool AkilliOnbellek { get; set; } = true;
     public bool WindowsGunlukleriniTemizle { get; set; }
     public bool SonKullanilanlariTemizle { get; set; }
     public bool PanoGecmisiniTemizle { get; set; }
@@ -38,6 +39,7 @@ public sealed class MaintenanceSettings
     public bool GuncellemeSonrasiAcilanUygulamalariKapat { get; set; } = true;
     public bool BilinmeyenSurumluleriDeGuncelle { get; set; } = true;
     public List<string> UygulamaHaricListesi { get; set; } = [];
+    public List<SkippedVersion> AtlananSurumler { get; set; } = [];
     public List<string> KapatilmayacakUygulamalar { get; set; } = [];
     public int UygulamaZamanAsimiDakika { get; set; } = 20;
     public bool EskiBilesenleriTemizle { get; set; } = true;

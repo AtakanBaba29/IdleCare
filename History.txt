@@ -1,3 +1,9 @@
+IdleCare 4.7.0
+
+- Hızla yeniden dolan önbelleklerin otomatik temizliği yedi gün ertelenebilir. Elle başlatılan bakım bu bekleme süresini dikkate almaz.
+- Güncelleme önizlemesinde tek bir sürüm atlanabilir. Daha yeni sürümler normal şekilde değerlendirilir.
+- Bakım sonuçları ve Temizlik Geçmişi, silinen dosyaların toplam boyutunu ve yerel disklerdeki net boş alan değişimini ayrı gösterir.
+
 IdleCare 4.6.0
 
 - Açık uygulamalardaki bağımsız önbellek dosyaları tek tek temizlenir. Kilitli dosyalar bakım içinde yeniden kontrol edilir. NVIDIA DXCache bir kez sayılır.
