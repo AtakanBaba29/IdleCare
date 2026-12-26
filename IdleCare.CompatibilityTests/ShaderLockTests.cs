@@ -170,6 +170,39 @@ internal static class ShaderLockTests
                     RunFolder(low);
                 check(queue.Process(settings, DateTimeOffset.UtcNow, CancellationToken.None).Removed == 1
                     && !File.Exists(shaderLow), "LocalLow locked shader removed after release");
+
+                QueueOne();
+                File.WriteAllText(shaderLow, "second");
+                using (File.Open(shaderLow, FileMode.Open, FileAccess.Write, FileShare.None))
+                    RunFolder(low);
+                var both = reopened.Process(settings, DateTimeOffset.UtcNow, CancellationToken.None);
+                check(both.Removed == 2 && !File.Exists(gpu) && !File.Exists(shaderLow),
+                    "adding a different shader in another run preserves pending cleanup");
+
+                var now = DateTimeOffset.UtcNow;
+                void AgeLegacyQueue()
+                {
+                    var oldBatch = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(queueFile))!;
+                    oldBatch["Created"] = now.AddHours(-23);
+                    foreach (var item in oldBatch["Tickets"]!.AsArray()) item!.AsObject().Remove("QueuedAt");
+                    File.WriteAllText(queueFile, oldBatch.ToJsonString());
+                }
+                QueueOne();
+                AgeLegacyQueue();
+                File.WriteAllText(shaderLow, "newer");
+                using (File.Open(shaderLow, FileMode.Open, FileAccess.Write, FileShare.None))
+                    RunFolder(low);
+                var aged = reopened.Process(settings, now.AddHours(2), CancellationToken.None);
+                check(aged.Removed == 1 && File.Exists(gpu) && !File.Exists(shaderLow) && !File.Exists(queueFile),
+                    "each pending shader expires independently including entries from older versions");
+                using (File.Open(gpu, FileMode.Open, FileAccess.Write, FileShare.None))
+                    RunFolder(nvidia);
+                AgeLegacyQueue();
+                using (File.Open(gpu, FileMode.Open, FileAccess.Write, FileShare.None))
+                    RunFolder(nvidia);
+                var duplicate = reopened.Process(settings, now.AddHours(2), CancellationToken.None);
+                check(duplicate.Removed == 0 && File.Exists(gpu) && !File.Exists(queueFile),
+                    "seeing the same locked shader twice cannot extend its retry deadline");
             }
             finally
             {

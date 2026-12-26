@@ -661,10 +661,7 @@ internal static class SystemMaintenanceSteps
         {
             if (requestedIds is not null && result.AppUpdateResults.Count > 0)
             {
-                var resolved = new AppUpdateSummary(result.AppUpdateResults);
-                var message = resolved.Format(settings.Language);
-                result.SummaryLines.Add($"Uygulamalar|{(resolved.Failed > 0 ? "W" : "S")}|{message}");
-                progress?.Invoke(message);
+                ReportAppSummary(result, settings.Language, progress, scan.Warnings.Any());
                 return;
             }
             if (skippedVersion || scan.Warnings.Any()) return;
@@ -872,11 +869,18 @@ internal static class SystemMaintenanceSteps
                 progress?.Invoke($"{progressPrefix} Güncellenemedi: {update.Name}. {diagnosis}");
             }
         }
-        var outcomes = result.AppUpdateResults.Skip(firstResult).ToArray();
-        var batchSummary = new AppUpdateSummary(outcomes).Format(settings.Language);
-        if (requestedIds is null && excludedCount > 0)
-            batchSummary += $" · {excludedCount}" + UiTranslations.Translate(" paket dışlandı", settings.Language);
-        var batchWarning = outcomes.Any(item => item.Status is not ("Updated" or "Skipped")) || scan.Warnings.Any();
+        ReportAppSummary(result, settings.Language, progress, scan.Warnings.Any(), firstResult,
+            requestedIds is null ? excludedCount : 0);
+    }
+
+    internal static void ReportAppSummary(MaintenanceResult result, string language, Action<string>? progress,
+        bool scanWarning, int firstResult = 0, int excludedCount = 0)
+    {
+        var summary = new AppUpdateSummary(result.AppUpdateResults.Skip(firstResult));
+        var batchSummary = summary.Format(language);
+        if (excludedCount > 0)
+            batchSummary += $" · {excludedCount}" + UiTranslations.Translate(" paket dışlandı", language);
+        var batchWarning = scanWarning || summary.Latest.Any(item => item.Status != "Updated");
         result.SummaryLines.Add($"Uygulamalar|{(batchWarning ? "W" : "S")}|{batchSummary}");
         progress?.Invoke(batchSummary);
     }

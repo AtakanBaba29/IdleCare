@@ -59,7 +59,7 @@ internal static class MaintenanceHistoryStore
     internal static MaintenanceHistoryEntry CreateEntry(MaintenanceResult result, string? status = null)
     {
         var details = result.SummaryLines
-            .Where(line => line.Contains("|W|") || line.Contains("|E|") || line.StartsWith("Uygulamalar|S|", StringComparison.Ordinal))
+            .Where(line => MaintenanceResult.SummaryLevel(line) is 'W' or 'E' || line.StartsWith("Uygulamalar|S|", StringComparison.Ordinal))
             .Select(line => line.Split('|', 3).Last())
             .Concat(result.SkipDetails).Concat(result.Details).Distinct().Take(250);
         return new MaintenanceHistoryEntry(

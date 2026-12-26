@@ -526,8 +526,8 @@ public static class MonitorStatusReader
         if (state.Summary.Any(s => s.StartsWith("GeriYukleme|W|", StringComparison.Ordinal)
             && s.Contains("bakım güvenlik için durduruldu", StringComparison.Ordinal))) return "SafetyStopped";
         if (state.Done.Count > 0) return "Running";
-        if (state.Summary.Any(s => s.Contains("|E|", StringComparison.Ordinal))) return "Failed";
-        if (state.Summary.Any(s => s.Contains("|W|", StringComparison.Ordinal))) return "Warnings";
+        if (state.Summary.Any(s => MaintenanceResult.SummaryLevel(s) == 'E')) return "Failed";
+        if (state.Summary.Any(s => MaintenanceResult.SummaryLevel(s) == 'W')) return "Warnings";
         return state.LastRun > DateTime.MinValue && state.Summary.Count > 0 ? "Unknown" : null;
     }
 

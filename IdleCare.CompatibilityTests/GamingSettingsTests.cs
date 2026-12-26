@@ -58,6 +58,8 @@ internal static class GamingSettingsTests
                 && registry[gameMode] == 1, "reset restores original Game Bar settings including missing values");
             deny = true;
             var failed = false;
+            settings = store.LoadAsync().GetAwaiter().GetResult();
+            settings.XboxGameBarKapat = true;
             settings.ArkaPlanOyunKaydiniKapat = true;
             try { Save(); } catch (GamingSettingsException) { failed = true; }
             check(failed && registry.Count == 4 && registry[capture] == 1 && registry[manual] == 1
@@ -80,6 +82,28 @@ internal static class GamingSettingsTests
                 "failed profile save restores Windows preferences and backups");
             check(new MaintenanceSettings() is { XboxGameBarKapat: false, ArkaPlanOyunKaydiniKapat: false },
                 "both new gaming options are opt-in on first run");
+
+            var other = new SettingsStore(dir.FullName, games);
+            var stale = other.LoadAsync().GetAwaiter().GetResult();
+            settings.ArkaPlanOyunKaydiniKapat = true;
+            settings.XboxGameBarKapat = true;
+            Save();
+            var writesAfterOptIn = writes;
+            stale.BostaDakika = 21;
+            other.SaveAsync(stale).GetAwaiter().GetResult();
+            check(writes == writesAfterOptIn && registry[capture] == 0 && registry[manual] == 0
+                && store.LoadAsync().GetAwaiter().GetResult() is
+                    { ArkaPlanOyunKaydiniKapat: true, XboxGameBarKapat: true, BostaDakika: 21 },
+                "an unrelated save in another window must not undo gaming preferences");
+            stale.XboxGameBarKapat = false;
+            other.SaveAsync(stale).GetAwaiter().GetResult();
+            check(registry[capture] == 0 && registry[manual] == 1 && registry[controller] == 1,
+                "the merged window can still undo an explicit Game Bar choice independently");
+            var afterRestore = writes;
+            settings.BostaDakika = 25;
+            Save();
+            check(writes == afterRestore && !settings.XboxGameBarKapat && registry[manual] == 1,
+                "an older window cannot silently reapply a restored Game Bar setting");
         }
         finally
         {

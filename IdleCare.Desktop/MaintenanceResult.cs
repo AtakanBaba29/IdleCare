@@ -69,10 +69,17 @@ public sealed class MaintenanceResult
     internal HashSet<string> WarningSteps { get; } = new(StringComparer.Ordinal);
     internal IReadOnlyList<string> MeasuredSteps => CompletedSteps.Where(step => !WarningSteps.Contains(step)).ToArray();
 
+    // Only the second field is a severity. Package names and messages may contain pipes.
+    internal static char SummaryLevel(string line)
+    {
+        var start = line.IndexOf('|');
+        return start > 0 && start + 2 < line.Length && line[start + 2] == '|' ? line[start + 1] : '\0';
+    }
+
     internal void CompleteStep(string name, int summaryStart)
     {
         CompletedSteps.Add(name);
-        if (SummaryLines.Skip(summaryStart).Any(line => line.Split('|', 3) is [_, "W" or "E", _]))
+        if (SummaryLines.Skip(summaryStart).Any(line => SummaryLevel(line) is 'W' or 'E'))
             WarningSteps.Add(name);
     }
     public List<string> SummaryLines { get; } = [];
@@ -88,10 +95,10 @@ public sealed class MaintenanceResult
         if (AppUpdatesCancelled) return "Cancelled";
         var apps = new AppUpdateSummary(previous.Concat(AppUpdateResults));
         if (RebootRequired || RestartPending || apps.Restart > 0) return "RestartRequired";
-        if (SummaryLines.Any(line => line.Contains("|E|", StringComparison.Ordinal)) ||
+        if (SummaryLines.Any(line => SummaryLevel(line) == 'E') ||
             (apps.Failed > 0 && apps.Failed == apps.Latest.Length)) return "Failed";
         if (apps.Failed + apps.Unverified + apps.Skipped + apps.Reopen > 0 || WarningSteps.Count > 0 ||
-            SummaryLines.Any(line => line.Contains("|W|", StringComparison.Ordinal))) return "Warnings";
+            SummaryLines.Any(line => SummaryLevel(line) == 'W')) return "Warnings";
         return "Completed";
     }
 

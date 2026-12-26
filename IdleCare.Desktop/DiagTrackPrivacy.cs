@@ -12,8 +12,13 @@ internal static class DiagTrackPrivacy
     internal readonly record struct State(Startup Mode, bool Running);
     internal readonly record struct Status(State Current, State? Backup, bool Managed)
     {
-        internal bool CanDisable => !Managed && Current.Mode != Startup.Disabled;
-        internal bool CanRestore => !Managed && Current == Disabled && Backup is { Mode: not Startup.Disabled };
+        // Startup can already be disabled if the worker exited before the stop
+        // completed. Only our saved running state permits resuming that change.
+        private bool StopInterrupted => Current is { Mode: Startup.Disabled, Running: true }
+            && Backup is { Mode: not Startup.Disabled, Running: true };
+        internal bool CanDisable => !Managed && (Current.Mode != Startup.Disabled || StopInterrupted);
+        internal bool CanRestore => !Managed && (StopInterrupted ||
+            (Current == Disabled && Backup is { Mode: not Startup.Disabled }));
     }
 
     private static readonly State Disabled = new(Startup.Disabled, false);
@@ -65,7 +70,7 @@ internal static class DiagTrackPrivacy
         }
         try
         {
-            if (!restore)
+            if (!restore && before.Current.Mode != Startup.Disabled)
             {
                 service.Save(before.Current);
                 if (service.Inspect().Backup != before.Current) throw new IOException();

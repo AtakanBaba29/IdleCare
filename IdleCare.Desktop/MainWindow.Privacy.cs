@@ -64,6 +64,8 @@ public partial class MainWindow
                 disable.IsEnabled = status.CanDisable;
                 restore.IsEnabled = status.CanRestore;
                 if (status.Managed) SetStatus(message, "Tanılama ayarları ilkeyle yönetiliyor.");
+                else if (status.Current is { Mode: Startup.Disabled, Running: true })
+                    SetStatus(message, "Otomatik başlatma kapalı. DiagTrack çalışmaya devam ediyor.");
                 else if (!status.CanDisable && !status.CanRestore)
                     SetStatus(message, "Hizmet zaten devre dışı. IdleCare tarafından kaydedilmiş bir ayar yok.");
                 else SetStatus(message, "Hizmet değişikliği tüm kullanıcıları etkiler ve yönetici izni gerektirir.");

@@ -1,4 +1,4 @@
-IdleCare 4.7.4
+IdleCare 4.7.5
 Bilgisayar bakım ve izleme uygulaması
 
 SİSTEM AYARLARI

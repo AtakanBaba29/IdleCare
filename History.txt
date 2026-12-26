@@ -1,3 +1,12 @@
+IdleCare 4.7.5
+
+- Kilitli grafik önbelleği dosyaları yeni bakımda kuyruktan kaybolmaz. Aynı dosyayı tekrar görmek 24 saatlik deneme süresini uzatmaz.
+- Windows ve sürücü güncellemelerinde tanınmayan ayar değerleri otomatik kurulum izni vermez. Türkçe yazılmış kapatma ve listeleme tercihleri korunur.
+- DiagTrack hizmetinin başlatma ayarı değiştikten sonra durdurma işlemi kesilirse, IdleCare’in kaydettiği önceki durumla işleme devam edilebilir veya değişiklik geri alınabilir.
+- Başka bir pencerede yapılan kayıt ve Game Bar değişiklikleri, eski pencereden ilgisiz bir ayar kaydedildiğinde korunur.
+- Güncelleme sırasında atlanan veya artık listelenmeyen uygulamalar başarı işareti almaz. Bu adımlar kalan süre tahminini etkilemez.
+- Uygulama adlarındaki özel karakterler bakım sonucunu hatalı biçimde uyarıya veya başarısızlığa çeviremez.
+
 IdleCare 4.7.4
 
 - Sistem ve Güncellemeler → Windows gizliliği bölümünde DiagTrack hizmetinin durumu ve başlatma türü görüntülenir. Hizmet yalnızca kullanıcı onayı ve yönetici izniyle kapatılır. IdleCare ile yapılan değişiklik aynı bölümden geri alınabilir.

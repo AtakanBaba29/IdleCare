@@ -53,6 +53,15 @@ internal static class PrivacyTests
                 $"privacy restores exactly {before}");
         }
         var active = new State(Startup.Delayed, true);
+        var interrupted = new Fake(new(Startup.Disabled, true));
+        check(Change(interrupted, false) == Result.Unchanged && !interrupted.Inspect().CanRestore
+            && interrupted.Writes == 0, "running service disabled outside IdleCare is left alone");
+        interrupted.Save(active); // The worker exited between changing startup and stopping the service.
+        check(Change(interrupted, false) == Result.Success && interrupted.Current == off && interrupted.Backup == active,
+            "finish interrupted privacy change without overwriting the initial snapshot");
+        interrupted.Current = new(Startup.Disabled, true);
+        check(Change(interrupted, true) == Result.Success && interrupted.Current == active && interrupted.Backup is null,
+            "undo interrupted privacy change without requiring a reboot");
         var managed = new Fake(active) { Managed = true };
         check(Change(managed, false) == Result.Managed && managed.Writes == 0, "privacy respects managed diagnostic preferences");
         var denied = new Fake(active) { FailBackup = true };
@@ -104,6 +113,16 @@ internal static class PrivacyTests
         disabled.Managed = true;
         Refresh();
         check(!disable.IsEnabled && !restore.IsEnabled, "privacy controls locked for managed diagnostics");
+        disabled.Managed = false;
+        disabled.Current = new(Startup.Disabled, true);
+        Refresh();
+        check(disable.IsEnabled && restore.IsEnabled,
+            "privacy offers retry or undo when IdleCare already saved a running service");
+        disabled.Save(null);
+        Refresh();
+        check(!disable.IsEnabled && !restore.IsEnabled && Children(panel).OfType<TextBlock>().Any(text =>
+                text.Text.Contains("çalışmaya devam ediyor")),
+            "privacy explains disabled startup while the service is still running");
         foreach (var language in new[] { "en-US", "ru-RU" })
             check(buttons.All(b => UiTranslations.Translate((string)b.Content, language) != (string)b.Content),
                 "privacy buttons translated " + language);

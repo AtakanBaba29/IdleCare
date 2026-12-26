@@ -189,6 +189,13 @@ public sealed class SettingsStore
             // Only an explicit change in preview owns a skip. Other windows may have
             // changed the saved list since this editor loaded.
             var previous = ReadCurrentSettingsForSave();
+            if (settings.SavedGaming is { } saved)
+            {
+                if (settings.ArkaPlanOyunKaydiniKapat == saved.Recording)
+                    settings.ArkaPlanOyunKaydiniKapat = previous.ArkaPlanOyunKaydiniKapat;
+                if (settings.XboxGameBarKapat == saved.GameBar)
+                    settings.XboxGameBarKapat = previous.XboxGameBarKapat;
+            }
             settings.AtlananSurumler = resetVersions ? [] : previous.AtlananSurumler;
             if (versionChanges is not null) VersionSkips.Apply(settings, versionChanges);
             // The editor does not own these timestamps. A background run may have
@@ -197,6 +204,7 @@ public sealed class SettingsStore
             settings.LastHeavyMaintenanceAt = ReadTimestamp(_lastHeavyPath);
             if (_gaming is null) PersistSettings(settings);
             else _gaming.Save(previous, settings, () => PersistSettings(settings));
+            settings.RememberGaming();
         });
         return Task.CompletedTask;
     }
@@ -394,6 +402,7 @@ public sealed class SettingsStore
 
     private MaintenanceSettings LoadLastRun(MaintenanceSettings settings)
     {
+        settings.RememberGaming();
         try { LoadRunTime(settings); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -464,7 +473,13 @@ public sealed class SettingsStore
 
     private static string NormalizeMode(string? mode)
     {
-        var normalized = mode?.Trim().ToLowerInvariant();
-        return normalized is "kur" or "listele" or "kapali" ? normalized : "kur";
+        // Missing properties keep the profile defaults. An unreadable choice must
+        // never grant installation permission for Windows or driver updates.
+        return mode?.Trim().Replace('İ', 'I').ToLowerInvariant() switch
+        {
+            "kur" => "kur",
+            "listele" or "sadece listele" => "listele",
+            _ => "kapali"
+        };
     }
 }

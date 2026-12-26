@@ -57,7 +57,7 @@ public partial class MainWindow
         {
             if (!_settingEditors.TryGetValue(property.Name, out var editor)) continue;
             if (editor is CheckBox check) property.SetValue(settings, check.IsChecked == true);
-            else if (editor is ComboBox combo) property.SetValue(settings, combo.SelectedValue?.ToString() ?? "kur");
+            else if (editor is ComboBox combo) property.SetValue(settings, combo.SelectedValue?.ToString() ?? "kapali");
             else if (editor is TextBox text)
             {
                 if (property.PropertyType == typeof(int))
@@ -103,6 +103,7 @@ public partial class MainWindow
     {
         var clone = JsonSerializer.Deserialize<MaintenanceSettings>(JsonSerializer.Serialize(source, SettingsStore.JsonOptions), SettingsStore.JsonOptions)!;
         clone.CopyMaintenanceTimes(source);
+        clone.SavedGaming = source.SavedGaming;
         return clone;
     }
 

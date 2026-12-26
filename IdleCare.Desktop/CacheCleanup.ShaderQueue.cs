@@ -9,7 +9,7 @@ internal sealed partial class CacheCleanup
         internal const string FileName = "locked-shaders.json";
         private const int Limit = 256, MaxBytes = 256 * 1024;
         private readonly string _file = Path.Combine(directory, FileName);
-        private sealed record Ticket(bool Low, string Relative, Stamp[] Files);
+        private sealed record Ticket(bool Low, string Relative, Stamp[] Files, DateTimeOffset? QueuedAt = null);
         private sealed record Batch(DateTimeOffset Created, Ticket[] Tickets);
         internal readonly record struct Sweep(int Removed, int OnClose, int Remaining, int Failed);
         private long? _due;
@@ -88,8 +88,24 @@ internal sealed partial class CacheCleanup
         {
             try
             {
-                List<Ticket> tickets = [];
+                var tickets = new Dictionary<string, Ticket>(StringComparer.OrdinalIgnoreCase);
+                var now = DateTimeOffset.UtcNow;
+                var file = new FileInfo(_file);
+                if (!CleanupScope.CanScan(directory) || file.Exists && file.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    return [];
+                // A later run may visit different folders. Keep older requests with their
+                // original deadlines, but never retain two identities for the same path.
+                if (file.Exists && ReadBatch(file, now) is { } previous)
+                {
+                    foreach (var old in previous.Tickets)
+                    {
+                        if (Resolve(old, null) is not { } pending) continue;
+                        var queued = old.QueuedAt ?? previous.Created;
+                        if (Fresh(queued, now)) tickets.TryAdd(pending.Path, old with { QueuedAt = queued });
+                    }
+                }
                 List<Pending> accepted = [];
+                bool changed = false;
                 foreach (var item in candidates.Take(Limit))
                 {
                     if (item.Blocks == null && (item.Original == null || !NvidiaShader(item.Path))) continue;
@@ -97,10 +113,13 @@ internal sealed partial class CacheCleanup
                     var ticket = new Ticket(useLow, Path.GetRelativePath(useLow ? low : local, item.Path),
                         item.Blocks ?? [item.Original!.Value]);
                     if (!string.Equals(Resolve(ticket, null)?.Path, item.Path, StringComparison.OrdinalIgnoreCase)) continue;
-                    tickets.Add(ticket);
+                    if (!tickets.TryGetValue(item.Path, out var prior) && tickets.Count >= Limit) continue;
                     accepted.Add(item);
+                    if (prior != null && prior.Files.SequenceEqual(ticket.Files)) continue;
+                    tickets[item.Path] = ticket;
+                    changed = true;
                 }
-                if (tickets.Count > 0) Write(new(DateTimeOffset.UtcNow, tickets.ToArray()));
+                if (changed) Write(new(now, tickets.Values.ToArray()));
                 return accepted;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return []; }
@@ -120,6 +139,20 @@ internal sealed partial class CacheCleanup
             finally { File.Delete(temporary); }
         }
 
+        private static bool Fresh(DateTimeOffset created, DateTimeOffset now) =>
+            now >= created && now - created < TimeSpan.FromHours(24);
+
+        private static Batch? ReadBatch(FileInfo file, DateTimeOffset now)
+        {
+            if (file.Length > MaxBytes) return null;
+            try
+            {
+                var batch = JsonSerializer.Deserialize<Batch>(File.ReadAllBytes(file.FullName));
+                return batch is { Tickets.Length: > 0 and <= Limit } && Fresh(batch.Created, now) ? batch : null;
+            }
+            catch (JsonException) { return null; }
+        }
+
         // The caller holds IdleCare's maintenance lock. Always revalidate the
         // current preferences, folder scope and exact identity on the open handle.
         internal Sweep Process(MaintenanceSettings settings, DateTimeOffset now, CancellationToken token)
@@ -128,13 +161,8 @@ internal sealed partial class CacheCleanup
             var file = new FileInfo(_file);
             if (!file.Exists || file.Attributes.HasFlag(FileAttributes.ReparsePoint) || !CleanupScope.CanScan(directory))
                 return default;
-            Batch? batch = null;
-            try
-            {
-                if (file.Length <= MaxBytes) batch = JsonSerializer.Deserialize<Batch>(File.ReadAllBytes(_file));
-            }
-            catch (JsonException) { }
-            if (batch is not { Tickets.Length: > 0 and <= Limit } || now < batch.Created || now - batch.Created >= TimeSpan.FromHours(24))
+            var batch = ReadBatch(file, now);
+            if (batch is null)
             {
                 File.Delete(_file);
                 return default;
@@ -146,7 +174,8 @@ internal sealed partial class CacheCleanup
             foreach (var ticket in batch.Tickets)
             {
                 token.ThrowIfCancellationRequested();
-                if (Resolve(ticket, settings) is not { } pending) continue;
+                if (ticket is null || !Fresh(ticket.QueuedAt ?? batch.Created, now)
+                    || Resolve(ticket, settings) is not { } pending) continue;
                 if (result.Caches.TryClean(pending, result, out var error)) continue;
                 if (error is 32 or 33 or 1224) waiting.Add(ticket);
                 else if (error is not (2 or 3)) failed += pending.Count;

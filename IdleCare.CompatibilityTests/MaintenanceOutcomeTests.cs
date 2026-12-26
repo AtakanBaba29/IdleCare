@@ -21,6 +21,27 @@ internal static class MaintenanceOutcomeTests
         var warning = new MaintenanceResult();
         warning.WarningSteps.Add("Temp");
         var cancelled = new MaintenanceResult { AppUpdatesCancelled = true };
+        foreach (var status in new[] { "Skipped", "NotAvailable" })
+        {
+            var skipped = new MaintenanceResult();
+            skipped.AppUpdateResults.Add(Attempt(status));
+            SystemMaintenanceSteps.ReportAppSummary(skipped, "tr-TR", null, false);
+            skipped.CompleteStep("Uygulamalar", 0);
+            Expect(skipped.Outcome == "Warnings" && !skipped.MeasuredSteps.Contains("Uygulamalar")
+                && skipped.SummaryLines.Single().StartsWith("Uygulamalar|W|"),
+                $"a {status} update cannot show a success checkmark or teach ETA");
+        }
+        var success = new MaintenanceResult();
+        success.AppUpdateResults.Add(Attempt("Updated"));
+        SystemMaintenanceSteps.ReportAppSummary(success, "tr-TR", null, false);
+        success.CompleteStep("Uygulamalar", 0);
+        Expect(success.MeasuredSteps.Contains("Uygulamalar") && success.Outcome == "Completed",
+            "a verified update is a usable ETA measurement");
+        var info = new MaintenanceResult();
+        info.SummaryLines.Add("Uygulamalar|I|Demo |E| Test |W| 2.0");
+        info.CompleteStep("Uygulamalar", 0);
+        Expect(info.Outcome == "Completed" && MaintenanceHistoryStore.CreateEntry(info).Status == "Tamamlandı",
+            "a severity marker in an application name is not a maintenance failure");
         var entries = new[] { failed, error, pending, warning, cancelled, new MaintenanceResult() }
             .Select(result => MaintenanceHistoryStore.CreateEntry(result)).ToArray();
         Expect(entries[0].Status == "Başarısız" && entries[1].Status == "Başarısız", "failed runs match engine status in history");

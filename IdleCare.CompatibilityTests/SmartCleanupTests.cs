@@ -123,6 +123,21 @@ internal static class SmartCleanupTests
                 "update and save uses the same merged preferences");
             second.SaveAsync(stale, resetVersions: true).GetAwaiter().GetResult();
             check(first.LoadAsync().GetAwaiter().GetResult().AtlananSurumler.Count == 0, "intentional reset clears skips");
+
+            var path = Path.Combine(temp.FullName, "settings.json");
+            File.WriteAllText(path, """{"WindowsGuncelle":"Kapalı","SurucuGuncelle":"unrecognized"}""");
+            var invalid = first.LoadAsync().GetAwaiter().GetResult();
+            check(!MaintenancePlan.Includes("WinUpdate", invalid, false)
+                && !MaintenancePlan.Includes("Suruculer", invalid, false),
+                "disabled or unknown update modes cannot authorize automatic installs");
+            File.WriteAllText(path, """{"WindowsGuncelle":" KUR ","SurucuGuncelle":"LİSTELE"}""");
+            var explicitModes = first.LoadAsync().GetAwaiter().GetResult();
+            check(explicitModes is { WindowsGuncelle: "kur", SurucuGuncelle: "listele" },
+                "Turkish uppercase list mode stays read-only");
+            File.WriteAllText(path, """{"WindowsGuncelle":null}""");
+            var missing = first.LoadAsync().GetAwaiter().GetResult();
+            check(missing is { WindowsGuncelle: "kapali", SurucuGuncelle: "kur" },
+                "invalid null mode disables only the affected source, absent preferences use the profile default");
         }
         finally { temp.Delete(true); }
     }
