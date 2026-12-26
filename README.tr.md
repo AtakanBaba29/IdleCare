@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.5/IdleCare-4.7.5-Setup.exe"><img src="docs/images/download-tr.png" width="290" alt="Windows x64 için IdleCare indir"></a>
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.8.0/IdleCare-4.8.0-Setup.exe"><img src="docs/images/download-tr.png" width="290" alt="Windows x64 için IdleCare indir"></a>
 </p>
 
 <p align="center">
-  <strong>v4.7.5</strong> · 42,1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.5">Sürüm notları</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
+  <strong>v4.8.0</strong> · 42,2 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.8.0">Sürüm notları</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
 </p>
 
 <details>
@@ -25,17 +25,19 @@
 Bu komut kurulum dosyasının bağlantısını varsayılan tarayıcında açar. GitHub hesabı veya GitHub CLI gerekmez.
 
 ~~~powershell
-Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.5/IdleCare-4.7.5-Setup.exe'
+Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.8.0/IdleCare-4.8.0-Setup.exe'
 ~~~
 
 </details>
 
-## 4.7.5 ile gelenler
+## 4.8.0 ile gelenler
 
-- Kilitli grafik önbelleği dosyaları sonraki bakımda da sırada kalır. Her dosyanın 24 saatlik süresi ilk denemeden itibaren işler.
-- Windows ve sürücü güncellemelerinde Türkçe listeleme ve kapatma tercihleri korunur. IdleCare tanınmayan bir değerle karşılaştığında ilgili güncellemeyi kapalı tutar.
-- Atlanan paketler uyarı olarak gösterilir ve süre tahmininin dışında tutulur. Uygulama adlarındaki özel karakterler bakım sonucunu değiştirmez.
-- Yarıda kalan DiagTrack değişikliklerini tamamlayabilir veya geri alabilirsin. Başka bir pencerede ilgisiz bir ayar kaydettiğinde oyun kaydı ve Game Bar tercihlerin korunur.
+- Temizlik sekmesinde sekiz RAM işlemi ayrı ayrı seçilebilir. RAM temizliği varsayılan olarak kapalıdır.
+- IdleCare geri yükleme noktasını doğrular ve yalnızca kendi oluşturduğu doğrulanmış noktaları saklama sınırına dahil eder.
+- Brave, Firefox ve Opera önbellekleri denetlenir. Oturum verileri ayırt edilemeyen profiller korunur. Kilitli dosya yeniden denenirken tarayıcının açılıp açılmadığı kontrol edilir.
+- Pil raporuna sağlık yüzdesi eklendi. Sürücü sağlığı taraması doğrudan yönetici onayı ister. Yalnızca Ethernet kullanılırken ölçülü ağ bölümü gizlenir.
+- Bakım ve uygulama bildirimlerini Windows gösterir. Tek bir uygulama güncellenemediğinde tamamlanan bakım uyarıyla sonuçlanır.
+- Kilitli ve salt okunur grafik önbellekleri kullanım sonrasında yeniden denenir.
 
 ## Temizlik ve güncelleme tercihleri
 
@@ -45,9 +47,9 @@ Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.5
 
 ## İlk temizlik
 
-Kurulum için [`IdleCare-4.7.5-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.5/IdleCare-4.7.5-Setup.exe) dosyasını aç. Kurulum yönetici izni ister ve .NET 10 çalışma ortamını içerir. Türkçe, İngilizce veya Rusça seçebilirsin.
+Kurulum için [`IdleCare-4.8.0-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.8.0/IdleCare-4.8.0-Setup.exe) dosyasını aç. Kurulum yönetici izni ister ve .NET 10 çalışma ortamını içerir. Türkçe, İngilizce veya Rusça seçebilirsin.
 
-Kurulum dosyası dijital imzalı olmadığı için Windows bilinmeyen yayıncı uyarısı gösterebilir. Dosyanın SHA-256 değerini [sürüm notlarında belirtilen değerle](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.5) karşılaştırabilirsin.
+Kurulum dosyası dijital imzalı olmadığı için Windows bilinmeyen yayıncı uyarısı gösterebilir. Dosyanın SHA-256 değerini [sürüm notlarında belirtilen değerle](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.8.0) karşılaştırabilirsin.
 
 IdleCare zaten kuruluysa değişikliklerini kaydet. Devam eden bakım veya bekleyen yeniden başlatma varsa tamamlanmasını bekle. **Genel → IdleCare Güncellemelerini Denetle** seçeneğini kullan. IdleCare, kurulumu açmadan önce indirilen dosyanın SHA-256 değerini doğrular.
 
@@ -76,7 +78,7 @@ Yeni profilde **0 gün**, İndirilenler ve Geri Dönüşüm Kutusu temizliğini 
 <details>
 <summary>Hangi Windows sürümlerinde denendi?</summary>
 
-Otomatik kontroller Windows 11 x64 üzerinde çalıştırıldı. 4.7.5 sürümüne yükseltme henüz kurulu bir sistemde denenmedi. Windows 10 x64 üzerinde kurulum ve açılış henüz doğrulanmadı. Kullanılabilen güncelleme kaynakları bilgisayarda kurulu araçlara bağlıdır.
+Otomatik kontroller Windows 11 x64 üzerinde çalıştırıldı. 4.8.0 sürümüne yükseltme henüz kurulu bir sistemde denenmedi. Windows 10 x64 üzerinde kurulum ve açılış henüz doğrulanmadı. Kullanılabilen güncelleme kaynakları bilgisayarda kurulu araçlara bağlıdır.
 
 </details>
 
@@ -97,6 +99,6 @@ Windows’ta **Ayarlar → Uygulamalar → Yüklü uygulamalar → IdleCare → 
 
 ## Kaynak kodu ve geliştirme
 
-[v4.7.5 kaynak kodu](https://github.com/AtakanBaba29/IdleCare/tree/v4.7.5) · [Derleme kılavuzu](IdleCare.Desktop/README.md) · [Testler](IdleCare.CompatibilityTests) · [Kurulum betiği](IdleCare.Installer) · [Sürüm geçmişi](History.txt) · [Hata bildir](https://github.com/AtakanBaba29/IdleCare/issues/new)
+[v4.8.0 kaynak kodu](https://github.com/AtakanBaba29/IdleCare/tree/v4.8.0) · [Derleme kılavuzu](IdleCare.Desktop/README.md) · [Testler](IdleCare.CompatibilityTests) · [Kurulum betiği](IdleCare.Installer) · [Sürüm geçmişi](History.txt) · [Hata bildir](https://github.com/AtakanBaba29/IdleCare/issues/new)
 
 IdleCare, yapay zekâ tarafından üretilen kodlarla geliştirilen bir C# ve WPF uygulamasıdır. [MIT Lisansı](LICENSE) ile yayımlanır.
