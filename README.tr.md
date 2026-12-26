@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.4/IdleCare-4.7.4-Setup.exe"><img src="docs/images/download-tr.png" width="290" alt="Windows x64 için IdleCare indir"></a>
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.5/IdleCare-4.7.5-Setup.exe"><img src="docs/images/download-tr.png" width="290" alt="Windows x64 için IdleCare indir"></a>
 </p>
 
 <p align="center">
-  <strong>v4.7.4</strong> · 42,1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.4">Sürüm notları</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
+  <strong>v4.7.5</strong> · 42,1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.5">Sürüm notları</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
 </p>
 
 <details>
@@ -25,16 +25,17 @@
 Bu komut kurulum dosyasının bağlantısını varsayılan tarayıcında açar. GitHub hesabı veya GitHub CLI gerekmez.
 
 ~~~powershell
-Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.4/IdleCare-4.7.4-Setup.exe'
+Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.5/IdleCare-4.7.5-Setup.exe'
 ~~~
 
 </details>
 
-## 4.7.4 ile gelenler
+## 4.7.5 ile gelenler
 
-- **Sistem ve Güncellemeler → Windows gizliliği** bölümünde DiagTrack hizmetinin durumunu ve başlatma türünü görebilirsin. Yönetici onayıyla hizmeti tüm kullanıcılar için kapatabilir, ardından önceki ayarını geri yükleyebilirsin. IdleCare bakım sırasında gizlilik ayarlarını değiştirmez.
-- **Oyun ve kayıt** bölümünden arka plan kaydını veya Xbox Game Bar’ı kapatabilirsin. İki seçenek de başlangıçta işaretsizdir. Değişikliği uygulamak için kaydet. Önceki ayara dönmek için işareti kaldırıp tekrar kaydet. Bazı Windows sürümlerinde Win + G çalışmaya devam edebilir.
-- **Grafik önbelleği temizliği** kilitli dosyaları yeniden denemeden önce güncel tercihlerini kontrol eder. Bir önbelleğin temizliğini kapattığında o önbellek için bekleyen denemeler de durur.
+- Kilitli grafik önbelleği dosyaları sonraki bakımda da sırada kalır. Her dosyanın 24 saatlik süresi ilk denemeden itibaren işler.
+- Windows ve sürücü güncellemelerinde Türkçe listeleme ve kapatma tercihleri korunur. IdleCare tanınmayan bir değerle karşılaştığında ilgili güncellemeyi kapalı tutar.
+- Atlanan paketler uyarı olarak gösterilir ve süre tahmininin dışında tutulur. Uygulama adlarındaki özel karakterler bakım sonucunu değiştirmez.
+- Yarıda kalan DiagTrack değişikliklerini tamamlayabilir veya geri alabilirsin. Başka bir pencerede ilgisiz bir ayar kaydettiğinde oyun kaydı ve Game Bar tercihlerin korunur.
 
 ## Temizlik ve güncelleme tercihleri
 
@@ -44,9 +45,9 @@ Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.4
 
 ## İlk temizlik
 
-Kurulum için [`IdleCare-4.7.4-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.4/IdleCare-4.7.4-Setup.exe) dosyasını aç. Kurulum yönetici izni ister ve .NET 10 çalışma ortamını içerir. Türkçe, İngilizce veya Rusça seçebilirsin.
+Kurulum için [`IdleCare-4.7.5-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.5/IdleCare-4.7.5-Setup.exe) dosyasını aç. Kurulum yönetici izni ister ve .NET 10 çalışma ortamını içerir. Türkçe, İngilizce veya Rusça seçebilirsin.
 
-Kurulum dosyası dijital imzalı olmadığı için Windows bilinmeyen yayıncı uyarısı gösterebilir. Dosyanın SHA-256 değerini [sürüm notlarında belirtilen değerle](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.4) karşılaştırabilirsin.
+Kurulum dosyası dijital imzalı olmadığı için Windows bilinmeyen yayıncı uyarısı gösterebilir. Dosyanın SHA-256 değerini [sürüm notlarında belirtilen değerle](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.5) karşılaştırabilirsin.
 
 IdleCare zaten kuruluysa değişikliklerini kaydet. Devam eden bakım veya bekleyen yeniden başlatma varsa tamamlanmasını bekle. **Genel → IdleCare Güncellemelerini Denetle** seçeneğini kullan. IdleCare, kurulumu açmadan önce indirilen dosyanın SHA-256 değerini doğrular.
 
@@ -75,7 +76,7 @@ Yeni profilde **0 gün**, İndirilenler ve Geri Dönüşüm Kutusu temizliğini 
 <details>
 <summary>Hangi Windows sürümlerinde denendi?</summary>
 
-Otomatik kontroller Windows 11 x64 üzerinde çalıştırıldı. 4.7.4 sürümüne yükseltme henüz kurulu bir sistemde denenmedi. Windows 10 x64 üzerinde kurulum ve açılış henüz doğrulanmadı. Kullanılabilen güncelleme kaynakları bilgisayarda kurulu araçlara bağlıdır.
+Otomatik kontroller Windows 11 x64 üzerinde çalıştırıldı. 4.7.5 sürümüne yükseltme henüz kurulu bir sistemde denenmedi. Windows 10 x64 üzerinde kurulum ve açılış henüz doğrulanmadı. Kullanılabilen güncelleme kaynakları bilgisayarda kurulu araçlara bağlıdır.
 
 </details>
 
@@ -96,6 +97,6 @@ Windows’ta **Ayarlar → Uygulamalar → Yüklü uygulamalar → IdleCare → 
 
 ## Kaynak kodu ve geliştirme
 
-[v4.7.4 kaynak kodu](https://github.com/AtakanBaba29/IdleCare/tree/v4.7.4) · [Derleme kılavuzu](IdleCare.Desktop/README.md) · [Testler](IdleCare.CompatibilityTests) · [Kurulum betiği](IdleCare.Installer) · [Sürüm geçmişi](History.txt) · [Hata bildir](https://github.com/AtakanBaba29/IdleCare/issues/new)
+[v4.7.5 kaynak kodu](https://github.com/AtakanBaba29/IdleCare/tree/v4.7.5) · [Derleme kılavuzu](IdleCare.Desktop/README.md) · [Testler](IdleCare.CompatibilityTests) · [Kurulum betiği](IdleCare.Installer) · [Sürüm geçmişi](History.txt) · [Hata bildir](https://github.com/AtakanBaba29/IdleCare/issues/new)
 
 IdleCare, yapay zekâ tarafından üretilen kodlarla geliştirilen bir C# ve WPF uygulamasıdır. [MIT Lisansı](LICENSE) ile yayımlanır.
