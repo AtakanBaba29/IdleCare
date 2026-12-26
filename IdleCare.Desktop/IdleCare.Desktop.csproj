@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>IdleCare</AssemblyName>
     <RootNamespace>IdleCare.Desktop</RootNamespace>
-    <Version>4.7.0</Version>
+    <Version>4.7.1</Version>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>

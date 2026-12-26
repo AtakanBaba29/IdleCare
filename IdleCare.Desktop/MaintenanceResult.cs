@@ -90,7 +90,7 @@ public sealed class MaintenanceResult
         if (RebootRequired || RestartPending || apps.Restart > 0) return "RestartRequired";
         if (SummaryLines.Any(line => line.Contains("|E|", StringComparison.Ordinal)) ||
             (apps.Failed > 0 && apps.Failed == apps.Latest.Length)) return "Failed";
-        if (apps.Failed + apps.Unverified + apps.Skipped > 0 || WarningSteps.Count > 0 ||
+        if (apps.Failed + apps.Unverified + apps.Skipped + apps.Reopen > 0 || WarningSteps.Count > 0 ||
             SummaryLines.Any(line => line.Contains("|W|", StringComparison.Ordinal))) return "Warnings";
         return "Completed";
     }

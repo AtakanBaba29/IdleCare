@@ -87,9 +87,18 @@ internal static class SystemMaintenanceSteps
         EligibleForPreview(settings, item) && !VersionSkips.IsSkipped(settings, item);
 
     internal static bool EligibleForPreview(MaintenanceSettings settings, WingetUpgradeEntry item) =>
-        !item.Matches(settings.UygulamaHaricListesi)
-        && (settings.MicrosoftUygulamalari || (!item.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) && !item.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)))
-        && (settings.BilinmeyenSurumluleriDeGuncelle || !item.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase));
+        ExclusionReason(settings, item) is null;
+
+    private static string? ExclusionReason(MaintenanceSettings settings, WingetUpgradeEntry item)
+    {
+        if (item.Matches(settings.UygulamaHaricListesi)) return "Paket dışlama listesinde.";
+        if (!settings.MicrosoftUygulamalari && (item.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase)
+            || item.Source == StoreAppUpdates.Source || item.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)))
+            return "Microsoft/Store güncellemeleri ayarlarda kapalı.";
+        if (!settings.BilinmeyenSurumluleriDeGuncelle && item.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
+            return "Kurulu sürüm bilinmediği için ayarlara göre atlandı.";
+        return null;
+    }
 
     public static bool CreateRestorePoint(MaintenanceResult result, CancellationToken token)
     {
@@ -632,47 +641,8 @@ internal static class SystemMaintenanceSteps
                     error ?? "Paket artık güncelleme listesinde görünmüyor.");
             }
 
-        var excludedUpdates = parsedUpdates.Where(item => item.Matches(settings.UygulamaHaricListesi))
-            .Where(item => requestedIds is null || requestedIds.Contains(new PackageKey(item.Id, item.Source))).ToArray();
-        foreach (var update in excludedUpdates)
-            RecordAppUpdateOutcome(result, update.Source, update.Id, update.Name, update.Current, update.Available, "Skipped", "Paket dışlama listesinde.");
-
-        var sourceFiltered = parsedUpdates
-            .Where(item => !item.Matches(settings.UygulamaHaricListesi))
-            .Where(item => requestedIds is null || requestedIds.Contains(new PackageKey(item.Id, item.Source)))
-            .Where(item => !settings.MicrosoftUygulamalari && (item.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) || item.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
-        foreach (var update in sourceFiltered)
-            RecordAppUpdateOutcome(result, update.Source, update.Id, update.Name, update.Current, update.Available, "Skipped", "Microsoft/Store güncellemeleri ayarlarda kapalı.");
-
-        var unknownFiltered = parsedUpdates
-            .Where(item => !item.Matches(settings.UygulamaHaricListesi))
-            .Where(item => settings.MicrosoftUygulamalari || (!item.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) && !item.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)))
-            .Where(item => requestedIds is null || requestedIds.Contains(new PackageKey(item.Id, item.Source)))
-            .Where(item => !settings.BilinmeyenSurumluleriDeGuncelle && item.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        foreach (var update in unknownFiltered)
-            RecordAppUpdateOutcome(result, update.Source, update.Id, update.Name, update.Current, update.Available, "Skipped", "Kurulu sürüm Unknown olduğu ve bu ayar kapalı olduğu için atlandı.");
-
-        var skippedVersion = false;
-        foreach (var app in parsedUpdates.Where(app => VersionSkips.IsSkipped(settings, app) && EligibleForPreview(settings, app)))
-        {
-            if (requestedIds is not null && !requestedIds.Contains(new PackageKey(app.Id, app.Source))) continue;
-            skippedVersion = true;
-            var reason = UiTranslations.Translate("Bu sürüm tercihinizle atlandı.", settings.Language);
-            if (requestedIds is not null)
-                RecordAppUpdateOutcome(result, app.Source, app.Id, app.Name, app.Current, app.Available, "Skipped", reason);
-            else
-            {
-                var note = $"{app.Name} ({app.Available}) · {reason}";
-                result.Details.Add(note);
-                result.SummaryLines.Add("Uygulamalar|I|" + note);
-                progress?.Invoke(note);
-            }
-        }
-        var updates = parsedUpdates.Where(item => Eligible(settings, item))
-            .Where(item => requestedIds is null || requestedIds.Contains(new PackageKey(item.Id, item.Source)))
-            .ToArray();
+        var (updates, excludedCount, skippedVersion) = SelectCandidates(settings, parsedUpdates, requestedIds, result, progress,
+            (app, reason) => RecordAppUpdateOutcome(result, app.Source, app.Id, app.Name, app.Current, app.Available, "Skipped", reason));
         if (result.Cycle is not null && requestedIds is null && updates.Length > 0)
         {
             var backoff = UpdateBackoff.Load();
@@ -734,14 +704,15 @@ internal static class SystemMaintenanceSteps
                 progress?.Invoke($"{progressPrefix} {update.Name}: {outcome.Detail}");
                 continue;
             }
-            var processNames = GetPackageProcessNames(update.Id, update.Name);
-            var openProcesses = GetMatchingProcesses(processNames, null);
+            var policy = ProcessPolicy(settings, update);
+            var processNames = GetPackageProcessNames(update.Id);
+            var openProcesses = GetMatchingProcesses(processNames);
             var wasOpenBeforeUpdate = openProcesses.Length > 0;
             var originalProcessIds = openProcesses.Select(process => process.Id).ToHashSet();
             var reopenPaths = openProcesses.Select(GetProcessPath).Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if (openProcesses.Length > 0)
             {
-                if (settings.KapatilmayacakUygulamalar.Contains(update.Id, StringComparer.OrdinalIgnoreCase))
+                if (update.Matches(settings.KapatilmayacakUygulamalar))
                 {
                     const string reason = "Uygulama açık ve korunan uygulamalar listesinde.";
                     result.Details.Add($"{update.Name}: açık ve kapatılmayacak uygulamalar listesinde olduğu için atlandı.");
@@ -758,7 +729,16 @@ internal static class SystemMaintenanceSteps
                     progress?.Invoke($"{progressPrefix} Atlandı: {update.Name} (uygulama açık)");
                     continue;
                 }
-                CloseProcesses(openProcesses, settings.ZorlaKapat);
+                if (!policy.Close)
+                {
+                    const string reason = "Uygulama eşleşmesi kesin olmadığı için kapatılmadı. Uygulamayı kapatıp yeniden deneyin.";
+                    result.Details.Add($"{update.Name}: {reason}");
+                    RecordAppUpdateOutcome(result, update.Source, update.Id, update.Name, update.Current, update.Available, "Skipped", reason);
+                    DisposeProcesses(openProcesses);
+                    progress?.Invoke($"{progressPrefix} {update.Name}: {reason}");
+                    continue;
+                }
+                CloseProcesses(openProcesses, policy.Force);
                 var stillOpen = openProcesses.Count(process => IsRunning(process));
                 DisposeProcesses(openProcesses);
                 if (stillOpen > 0)
@@ -807,7 +787,7 @@ internal static class SystemMaintenanceSteps
                     processNames,
                     originalProcessIds,
                     reopenPaths,
-                    settings.ZorlaKapat,
+                    policy.CloseAfter,
                     result);
             }
 
@@ -842,9 +822,9 @@ internal static class SystemMaintenanceSteps
                 result.Details.Add(update.Name + ": " + verificationFailure);
                 progress?.Invoke($"{progressPrefix} {update.Name}: {verificationFailure}");
             }
-            else if (applicationRestartRequired && verificationFailure is null)
+            else if (updated.ExitCode == 0 && !reportedFailure && (applicationRestartRequired || (wasOpenBeforeUpdate && !applicationRunningAfterUpdate)))
             {
-                if (!wasOpenBeforeUpdate)
+                if (!wasOpenBeforeUpdate && !applicationRunningAfterUpdate)
                 {
                     var detail = "Güncelleme yüklendi. Uygulama önceden kapalıydı; kapalı bırakıldı ve yeni sürüm bir sonraki açılışta kullanılacak. Bilgisayarı yeniden başlatmanız gerekmiyor.";
                     result.Details.Add($"{update.Name}: {detail}");
@@ -853,10 +833,12 @@ internal static class SystemMaintenanceSteps
                 }
                 else if (applicationRunningAfterUpdate)
                 {
-                    var detail = "Güncelleme yüklendi ve uygulama otomatik olarak yeniden açıldı. Bilgisayarı yeniden başlatmanız gerekmiyor.";
+                    var detail = wasOpenBeforeUpdate
+                        ? "Güncelleme yüklendi ve uygulama otomatik olarak yeniden açıldı. Bilgisayarı yeniden başlatmanız gerekmiyor."
+                        : "Güncelleme yüklendi. Uygulama şu anda açık.";
                     result.Details.Add($"{update.Name}: {detail}");
                     RecordAppUpdateOutcome(result, update.Source, update.Id, update.Name, update.Current, update.Available, "Updated", detail);
-                    progress?.Invoke($"{progressPrefix} Güncellendi ve yeniden açıldı: {update.Name}");
+                    progress?.Invoke($"{progressPrefix} Güncellendi: {update.Name}. {detail}");
                 }
                 else
                 {
@@ -892,11 +874,48 @@ internal static class SystemMaintenanceSteps
         }
         var outcomes = result.AppUpdateResults.Skip(firstResult).ToArray();
         var batchSummary = new AppUpdateSummary(outcomes).Format(settings.Language);
-        if (requestedIds is null && excludedUpdates.Length > 0)
-            batchSummary += $" · {excludedUpdates.Length}" + UiTranslations.Translate(" paket dışlandı", settings.Language);
+        if (requestedIds is null && excludedCount > 0)
+            batchSummary += $" · {excludedCount}" + UiTranslations.Translate(" paket dışlandı", settings.Language);
         var batchWarning = outcomes.Any(item => item.Status is not ("Updated" or "Skipped")) || scan.Warnings.Any();
         result.SummaryLines.Add($"Uygulamalar|{(batchWarning ? "W" : "S")}|{batchSummary}");
         progress?.Invoke(batchSummary);
+    }
+
+    internal static (WingetUpgradeEntry[] Updates, int Excluded, bool SkippedVersion) SelectCandidates(
+        MaintenanceSettings settings, List<WingetUpgradeEntry> parsedUpdates, HashSet<PackageKey>? requestedIds,
+        MaintenanceResult result, Action<string>? progress, Action<WingetUpgradeEntry, string> recordSkip)
+    {
+        var updates = new List<WingetUpgradeEntry>();
+        int excluded = 0;
+        bool skippedVersion = false;
+        foreach (var app in parsedUpdates)
+        {
+            if (requestedIds is not null && !requestedIds.Contains(new PackageKey(app.Id, app.Source))) continue;
+            var reason = ExclusionReason(settings, app);
+            var versionOnly = reason is null && VersionSkips.IsSkipped(settings, app);
+            if (reason is null && !versionOnly)
+            {
+                updates.Add(app);
+                continue;
+            }
+
+            reason = UiTranslations.Translate(reason ?? "Bu sürüm tercihinizle atlandı.", settings.Language);
+            if (requestedIds is not null)
+            {
+                // Explicitly selected packages need a result even if the rescan ruled them out.
+                recordSkip(app, reason);
+                continue;
+            }
+
+            // Preferences are not attempts. Keep them out of batch percentages and retry history.
+            var note = $"{app.Name} ({app.Available}) · {reason}";
+            result.Details.Add(note);
+            if (!versionOnly) { excluded++; continue; }
+            skippedVersion = true;
+            result.SummaryLines.Add("Uygulamalar|I|" + note);
+            progress?.Invoke(note);
+        }
+        return (updates.ToArray(), excluded, skippedVersion);
     }
 
     private static void RecordAppUpdateOutcome(MaintenanceResult result, string source, string id, string name, string current, string available, string status, string detail)
@@ -1444,47 +1463,49 @@ internal static class SystemMaintenanceSteps
         }
     }
 
-    private static HashSet<string> GetPackageProcessNames(string packageId, string name)
+    private static readonly Dictionary<string, string[]> KnownProcessNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        var known = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["OBSProject.OBSStudio"] = ["obs64", "obs32", "obs"], ["Roblox.Roblox"] = ["RobloxPlayerBeta", "RobloxPlayerLauncher", "RobloxStudioBeta"],
-            ["Microsoft.Teams"] = ["ms-teams", "teams"], ["Spotify.Spotify"] = ["spotify"], ["Discord.Discord"] = ["discord"],
-            ["EpicGames.EpicGamesLauncher"] = ["epicgameslauncher", "epicwebhelper"], ["Valve.Steam"] = ["steam", "steamwebhelper"],
-            ["Google.Chrome"] = ["chrome"], ["Mozilla.Firefox"] = ["firefox"], ["BraveSoftware.BraveBrowser"] = ["brave"],
-            ["Microsoft.Edge"] = ["msedge"], ["Telegram.TelegramDesktop"] = ["telegram"], ["WhatsApp.WhatsApp"] = ["whatsapp"],
-            ["Microsoft.VisualStudioCode"] = ["code"], ["Notepad++.Notepad++"] = ["notepad++"], ["VideoLAN.VLC"] = ["vlc"],
-            ["AnyDeskSoftwareGmbH.AnyDesk"] = ["anydesk"], ["TeamViewer.TeamViewer"] = ["teamviewer"], ["qBittorrent.qBittorrent"] = ["qbittorrent"],
-            ["7zip.7zip"] = ["7zfm", "7zg"], ["RARLab.WinRAR"] = ["winrar"], ["Oracle.JavaRuntimeEnvironment"] = ["java", "javaw", "javaws"],
-            ["Gyan.FFmpeg"] = ["ffmpeg", "ffplay", "ffprobe"]
-        };
-        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (known.TryGetValue(packageId, out var mapped)) result.UnionWith(mapped);
+        ["OBSProject.OBSStudio"] = ["obs64", "obs32", "obs"], ["Roblox.Roblox"] = ["RobloxPlayerBeta", "RobloxPlayerLauncher"],
+        ["Microsoft.Teams"] = ["ms-teams", "teams"], ["Spotify.Spotify"] = ["spotify"], ["Discord.Discord"] = ["discord"],
+        ["EpicGames.EpicGamesLauncher"] = ["epicgameslauncher", "epicwebhelper"], ["Valve.Steam"] = ["steam", "steamwebhelper"],
+        ["Google.Chrome"] = ["chrome"], ["Mozilla.Firefox"] = ["firefox"], ["BraveSoftware.BraveBrowser"] = ["brave"],
+        ["Microsoft.Edge"] = ["msedge"], ["Telegram.TelegramDesktop"] = ["telegram"], ["WhatsApp.WhatsApp"] = ["whatsapp"],
+        ["Microsoft.VisualStudioCode"] = ["code"], ["Notepad++.Notepad++"] = ["notepad++"], ["VideoLAN.VLC"] = ["vlc"],
+        ["AnyDeskSoftwareGmbH.AnyDesk"] = ["anydesk"], ["TeamViewer.TeamViewer"] = ["teamviewer"], ["qBittorrent.qBittorrent"] = ["qbittorrent"],
+        ["7zip.7zip"] = ["7zfm", "7zg"], ["RARLab.WinRAR"] = ["winrar"],
+        ["OpenAI.ChatGPT"] = ["ChatGPT"]
+    };
 
-        var idParts = packageId.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (idParts.Length > 0) AddProcessNameCandidate(result, idParts[^1]);
-
-        var publisher = idParts.Length > 1 ? Regex.Replace(idParts[0], "[^A-Za-z0-9]", "") : string.Empty;
-        var nameTokens = Regex.Matches(name, "[A-Za-z0-9]+")
-            .Select(match => match.Value)
-            .ToArray();
-        for (var index = nameTokens.Length - 1; index >= 0; index--)
+    // Guesses may defer an update but must never grant permission to close or launch an app.
+    internal static HashSet<string> GetPackageProcessNames(string packageId)
+    {
+        if (KnownProcessNames.TryGetValue(packageId, out var mapped))
+            return new(mapped, StringComparer.OrdinalIgnoreCase);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (packageId.Equals("Oracle.JavaRuntimeEnvironment", StringComparison.OrdinalIgnoreCase))
+            names.UnionWith(["java", "javaw", "javaws"]);
+        else if (packageId.Equals("Gyan.FFmpeg", StringComparison.OrdinalIgnoreCase))
+            names.UnionWith(["ffmpeg", "ffplay", "ffprobe"]);
+        else
         {
-            var token = nameTokens[index];
-            if (Regex.Replace(token, "[^A-Za-z0-9]", "").Equals(publisher, StringComparison.OrdinalIgnoreCase)) continue;
-            if (GenericProcessNameTokens.Contains(token)) continue;
-            if (AddProcessNameCandidate(result, token)) break;
+            var suffix = packageId[(packageId.LastIndexOf('.') + 1)..];
+            if (suffix.Length >= 3 && !GenericProcessNameTokens.Contains(suffix)) names.Add(suffix);
         }
-        return result;
+        return names;
     }
 
-    private static bool AddProcessNameCandidate(HashSet<string> candidates, string value)
+    internal static (bool Close, bool Force, bool CloseAfter) ProcessPolicy(MaintenanceSettings settings, WingetUpgradeEntry update)
     {
-        var normalized = Regex.Replace(value, "[^A-Za-z0-9]", "");
-        if (normalized.Length < 3 || GenericProcessNameTokens.Contains(normalized)) return false;
-        candidates.Add(normalized);
-        return true;
+        if (!KnownProcessNames.ContainsKey(update.Id) || update.Matches(settings.KapatilmayacakUygulamalar))
+            return (false, false, false);
+        return (settings.AcikUygulamalariKapat, settings.AcikUygulamalariKapat && settings.ZorlaKapat,
+            settings.GuncellemeSonrasiAcilanUygulamalariKapat);
     }
+
+    internal static bool MatchesLaunchName(string displayName, string appName, string packageName) =>
+        !string.IsNullOrWhiteSpace(displayName) &&
+        (displayName.Equals(appName, StringComparison.OrdinalIgnoreCase)
+         || (packageName.Length >= 5 && displayName.Equals(packageName, StringComparison.OrdinalIgnoreCase)));
 
     private static bool RestoreApplicationState(
         string packageId,
@@ -1493,7 +1514,7 @@ internal static class SystemMaintenanceSteps
         HashSet<string> processNames,
         HashSet<int> originalProcessIds,
         string?[] reopenPaths,
-        bool forceClose,
+        bool closeAfter,
         MaintenanceResult result)
     {
         if (processNames.Count == 0)
@@ -1502,7 +1523,7 @@ internal static class SystemMaintenanceSteps
             return false;
         }
 
-        var matchingProcesses = GetMatchingProcesses(processNames, null);
+        var matchingProcesses = GetMatchingProcesses(processNames);
         if (wasOpenBeforeUpdate)
         {
             var alreadyOpen = matchingProcesses.Length > 0;
@@ -1513,9 +1534,11 @@ internal static class SystemMaintenanceSteps
                 return true;
             }
 
-            var orderedPaths = reopenPaths
-                .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
-                .OrderByDescending(path => processNames.Contains(NormalizeProcessName(Path.GetFileNameWithoutExtension(path ?? string.Empty))))
+            var orderedPaths = KnownProcessNames[packageId]
+                .Where(name => name is not ("steamwebhelper" or "epicwebhelper"))
+                .SelectMany(name => reopenPaths.Where(path =>
+                    string.Equals(name, Path.GetFileNameWithoutExtension(path), StringComparison.OrdinalIgnoreCase)))
+                .Where(File.Exists)
                 .Distinct(StringComparer.OrdinalIgnoreCase);
             foreach (var path in orderedPaths)
             {
@@ -1540,7 +1563,7 @@ internal static class SystemMaintenanceSteps
                 return true;
             }
 
-            result.Details.Add($"{appName}: güncelleme yüklendi ancak uygulama otomatik açılamadı; yalnızca uygulamayı elle açın. Bilgisayarı yeniden başlatmanız gerekmiyor.");
+            result.Details.Add($"{appName}: uygulama otomatik olarak yeniden açılamadı.");
             return false;
         }
 
@@ -1552,7 +1575,13 @@ internal static class SystemMaintenanceSteps
         }
 
         if (newlyStarted.Count == 0) return false;
-        CloseProcesses(newlyStarted.ToArray(), forceClose);
+        // The user may have launched it while the installer was running. Never force it to exit.
+        if (!closeAfter)
+        {
+            DisposeProcesses(newlyStarted);
+            return true;
+        }
+        CloseProcesses(newlyStarted.ToArray(), force: false);
         var stillOpen = newlyStarted.Count(IsRunning);
         DisposeProcesses(newlyStarted);
         result.Details.Add(stillOpen == 0
@@ -1580,24 +1609,13 @@ internal static class SystemMaintenanceSteps
             if (items is not System.Collections.IEnumerable appItems) return false;
 
             var packageName = packageId.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? string.Empty;
-            var candidates = new[] { NormalizeProcessName(appName), NormalizeProcessName(packageName) }
-                .Where(value => value.Length >= 5)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
             foreach (var appItem in appItems)
             {
                 try
                 {
                     dynamic item = appItem;
                     var displayName = Convert.ToString(item.Name, CultureInfo.InvariantCulture) ?? string.Empty;
-                    var itemPath = Convert.ToString(item.Path, CultureInfo.InvariantCulture) ?? string.Empty;
-                    var normalizedName = NormalizeProcessName(displayName);
-                    var normalizedPath = NormalizeProcessName(itemPath);
-                    if (!candidates.Any(candidate =>
-                            normalizedName.Equals(candidate, StringComparison.OrdinalIgnoreCase)
-                            || normalizedName.EndsWith(candidate, StringComparison.OrdinalIgnoreCase)
-                            || normalizedPath.Contains(candidate, StringComparison.OrdinalIgnoreCase)))
-                        continue;
+                    if (!MatchesLaunchName(displayName, appName, packageName)) continue;
 
                     item.InvokeVerb("open");
                     return true;
@@ -1621,8 +1639,6 @@ internal static class SystemMaintenanceSteps
         return false;
     }
 
-    private static string NormalizeProcessName(string value) => Regex.Replace(value, "[^A-Za-z0-9]", "");
-
     private static void ReleaseComObject(object? value)
     {
         if (value is null || !Marshal.IsComObject(value)) return;
@@ -1630,8 +1646,9 @@ internal static class SystemMaintenanceSteps
         catch (COMException) { }
     }
 
-    private static Process[] GetMatchingProcesses(HashSet<string> candidates, HashSet<int>? excludedIds)
+    private static Process[] GetMatchingProcesses(HashSet<string> candidates)
     {
+        if (candidates.Count == 0) return [];
         var matches = new List<Process>();
         using var self = Process.GetCurrentProcess();
         var session = self.SessionId;
@@ -1642,13 +1659,12 @@ internal static class SystemMaintenanceSteps
         {
             try
             {
-                if (process.Id == Environment.ProcessId || process.SessionId == 0 || process.SessionId != session || (excludedIds?.Contains(process.Id) ?? false))
+                if (process.Id == Environment.ProcessId || process.SessionId == 0 || process.SessionId != session)
                 {
                     process.Dispose();
                     continue;
                 }
-                var processName = Regex.Replace(process.ProcessName, "[^A-Za-z0-9]", "");
-                if (candidates.Contains(processName)) matches.Add(process);
+                if (candidates.Contains(process.ProcessName)) matches.Add(process);
                 else process.Dispose();
             }
             catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
@@ -1657,14 +1673,6 @@ internal static class SystemMaintenanceSteps
             }
         }
         return matches.DistinctBy(process => process.Id).ToArray();
-    }
-
-    private static bool HasMatchingProcesses(HashSet<string> names)
-    {
-        var processes = GetMatchingProcesses(names, null);
-        var found = processes.Length > 0;
-        DisposeProcesses(processes);
-        return found;
     }
 
     private static string? GetProcessPath(Process process)
@@ -1676,12 +1684,12 @@ internal static class SystemMaintenanceSteps
     private static void CloseProcesses(Process[] processes, bool force)
     {
         foreach (var process in processes) { try { process.CloseMainWindow(); } catch (InvalidOperationException) { } }
-        var stopAt = DateTime.UtcNow.AddSeconds(8);
-        while (DateTime.UtcNow < stopAt && processes.Any(IsRunning)) Thread.Sleep(300);
+        var waitStarted = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(waitStarted) < TimeSpan.FromSeconds(8) && processes.Any(IsRunning)) Thread.Sleep(300);
         if (!force) return;
         foreach (var process in processes)
         {
-            try { if (!process.HasExited) process.Kill(true); }
+            try { if (!process.HasExited) process.Kill(); }
             catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
         }
         foreach (var process in processes) { try { process.WaitForExit(3000); } catch (InvalidOperationException) { } }

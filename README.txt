@@ -1,4 +1,4 @@
-IdleCare 4.7.0
+IdleCare 4.7.1
 Bilgisayar bakım ve izleme uygulaması
 
 BAKIM TERCİHLERİ

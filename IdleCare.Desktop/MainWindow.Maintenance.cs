@@ -92,9 +92,7 @@ public partial class MainWindow
         if (settings.EskiBilesenleriTemizle && settings.ResetBase)
             confirmations.Add(T("ResetBase eski Windows güncellemelerini geri alınamaz hale getirir. Bu bakımda DISM /ResetBase çalıştırılsın mı?"));
         if (settings.UygulamalariOtomatikGuncelle && settings.AcikUygulamalariKapat)
-            confirmations.Add(T(settings.ZorlaKapat
-                ? "Açık uygulamalar güncelleme sırasında önce normal kapatılacak; yanıt vermezlerse zorla kapatılabilir. Açık çalışmalarını kaydet. Devam edilsin mi?"
-                : "Açık uygulamalar güncelleme sırasında kapatılabilir. Açık çalışmalarını kaydet. Devam edilsin mi?"));
+            confirmations.Add(UpdateConfirmation(settings));
         if (confirmations.Count > 0)
         {
             var answer = MessageBox.Show(this, string.Join(Environment.NewLine + Environment.NewLine, confirmations), T("IdleCare · Bakım Uyarısı"), MessageBoxButton.YesNo, MessageBoxImage.Warning);

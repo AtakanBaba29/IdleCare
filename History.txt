@@ -1,3 +1,10 @@
+IdleCare 4.7.1
+
+- Temizlik Geçmişi ve son 30 günün özeti artık başarısız, iptal edilen veya yeniden başlatma bekleyen bakımları tamamlanmış saymıyor. Eksik İngilizce ve Rusça durum metinleri eklendi.
+- Bakım ayarlarında dışlanan paketler güncelleme denemesi sayılmıyor. Elle seçildikten sonra atlanan paketlerin nedeni sonuçlarda gösteriliyor.
+- WinGet güncellemelerinde benzer adlı uygulamaların karıştırılması önlendi. Korunan paketler güncellemeden sonra da açık bırakılıyor. Uygulama kapatma onayı ayarlara göre gösteriliyor.
+- Güncellemesi doğrulanan fakat yeniden açılamayan uygulamalar için elle açma uyarısı gösteriliyor.
+
 IdleCare 4.7.0
 
 - Hızla yeniden dolan önbelleklerin otomatik temizliği yedi gün ertelenebilir. Elle başlatılan bakım bu bekleme süresini dikkate almaz.

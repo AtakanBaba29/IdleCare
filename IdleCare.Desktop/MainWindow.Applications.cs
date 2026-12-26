@@ -46,6 +46,16 @@ public partial class MainWindow
         await WithMaintenanceControlsLockedAsync(ReviewAppUpdatesAsync);
     }
 
+    internal static string UpdateConfirmation(MaintenanceSettings settings)
+    {
+        var message = !settings.AcikUygulamalariKapat
+            ? "Uygulama güncellemeleri başlatılacak. IdleCare açık olduğunu algıladığı uygulamaları atlar. Devam edilsin mi?"
+            : settings.ZorlaKapat
+                ? "Güncelleme sırasında açık uygulamalar kapanabilir. Kapanmayan uygulamalar zorla kapatılabilir. Çalışmalarını kaydet. Devam edilsin mi?"
+                : "Güncelleme sırasında açık uygulamalar kapanabilir. Çalışmalarını kaydet. Devam edilsin mi?";
+        return UiTranslations.Translate(message, settings.Language);
+    }
+
     private async Task ReviewAppUpdatesAsync()
     {
         if (MonitorStatusReader.IsRestartPending())
@@ -147,7 +157,7 @@ public partial class MainWindow
         }
 
         var approvedVersions = candidates.ToDictionary(app => new PackageKey(app.Id, app.Source), app => app.Source == StoreAppUpdates.Source ? app.Version : app.Available);
-        var warning = T("Seçilen uygulamalar güncellenecek. Açık uygulamalar ayarlara göre kapatılıp yeniden açılabilir; kapanmazlarsa zorla kapatılabilir. Önce çalışmalarınızı kaydedin. Devam edilsin mi?");
+        var warning = UpdateConfirmation(settings);
         if (MessageBox.Show(this, warning, T("Seçili Uygulamaları Güncelle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) { SetStatus(AppListStatusText, "Güncelleme başlatılmadı."); return; }
 
         if (MonitorStatusReader.IsRestartPending())

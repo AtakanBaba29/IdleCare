@@ -56,24 +56,38 @@ internal static class MaintenanceHistoryStore
     private const string MutexName = @"Local\IdleCare.MaintenanceHistory";
     private static string HistoryPath => Path.Combine(IdleCarePaths.LogDirectory, "temizlik-gecmisi.jsonl");
 
+    internal static MaintenanceHistoryEntry CreateEntry(MaintenanceResult result, string? status = null)
+    {
+        var details = result.SummaryLines
+            .Where(line => line.Contains("|W|") || line.Contains("|E|") || line.StartsWith("Uygulamalar|S|", StringComparison.Ordinal))
+            .Select(line => line.Split('|', 3).Last())
+            .Concat(result.SkipDetails).Concat(result.Details).Distinct().Take(250);
+        return new MaintenanceHistoryEntry(
+            DateTimeOffset.Now,
+            status ?? (result.Outcome switch
+            {
+                "Completed" => "Tamamlandı",
+                "Warnings" => "Uyarılarla tamamlandı",
+                "Failed" => "Başarısız",
+                "Cancelled" => "İptal edildi",
+                "SafetyStopped" => "Güvenlik için durduruldu",
+                "RestartRequired" => "Yeniden başlatma bekleniyor.",
+                _ => "Durum belirlenemedi"
+            }),
+            result.DeletedFiles,
+            result.ReclaimedBytes,
+            result.SkippedFiles,
+            result.SummaryForLanguage("tr-TR"),
+            HistoryFile.LimitDetails(details).ToArray(),
+            ActiveSeconds: result.ActiveSeconds > 0 ? result.ActiveSeconds : null, NetBytes: result.NetBytes);
+    }
+
     public static void Append(MaintenanceResult result, string? status = null)
     {
         try
         {
             Directory.CreateDirectory(IdleCarePaths.LogDirectory);
-            var details = result.SummaryLines
-                .Where(line => line.Contains("|W|") || line.Contains("|E|") || line.StartsWith("Uygulamalar|S|", StringComparison.Ordinal))
-                .Select(line => line.Split('|', 3).Last())
-                .Concat(result.SkipDetails).Concat(result.Details).Distinct().Take(250);
-            var entry = new MaintenanceHistoryEntry(
-                DateTimeOffset.Now,
-                status ?? (result.SafetyStopped ? "Güvenlik için durduruldu" : result.SummaryLines.Any(line => line.Contains("|W|") || line.Contains("|E|")) ? "Uyarılarla tamamlandı" : "Tamamlandı"),
-                result.DeletedFiles,
-                result.ReclaimedBytes,
-                result.SkippedFiles,
-                result.SummaryForLanguage("tr-TR"),
-                HistoryFile.LimitDetails(details).ToArray(),
-                ActiveSeconds: result.ActiveSeconds > 0 ? result.ActiveSeconds : null, NetBytes: result.NetBytes);
+            var entry = CreateEntry(result, status);
             HistoryFile.WithLock(MutexName, () =>
             {
                 var existing = HistoryFile.ReadNewest(HistoryPath)

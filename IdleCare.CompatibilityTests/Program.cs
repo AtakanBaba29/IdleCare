@@ -391,5 +391,6 @@ Check((bool)!taskDefinition.Settings.Enabled && (bool)!taskDefinition.Settings.D
 CycleTests.Run(Check);
 CacheTests.Run(Check);
 SmartCleanupTests.Run(Check);
+MaintenanceOutcomeTests.Run(Check);
 EtaTests.Run(Check);
 Console.WriteLine($"{count} checks passed");
