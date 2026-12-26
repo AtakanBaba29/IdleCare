@@ -1,5 +1,7 @@
 using IdleCare.Desktop;
 using System.IO;
+using System.Diagnostics;
+using System.Text;
 using System.Net.NetworkInformation;
 using System.Xml.Linq;
 using static System.Net.NetworkInformation.NetworkInterfaceType;
@@ -20,12 +22,27 @@ internal static class MaintenanceOptionsTests
             "only exact registered restore point is managed, never another point with identical name or sequence");
         check(!SystemMaintenanceSteps.OwnedPoints([point], []).Any(), "missing ownership record keeps all restore points");
 
+        var attempts = 0;
+        var restored = SystemMaintenanceSteps.VerifyNewRestorePoint(point.Description,
+            () => ++attempts == 1 ? [] : [point], default, 0);
+        check(restored?.Single() == point && attempts == 2, "delayed restore point becomes visible on retry");
+        check(SystemMaintenanceSteps.VerifyNewRestorePoint(point.Description,
+            () => [point with { Description = "IdleCare Bakım elle" }], default, 0) == null &&
+            SystemMaintenanceSteps.VerifyNewRestorePoint(point.Description,
+                () => [point, point with { SequenceNumber = 46 }], default, 0) == null,
+            "an absent or ambiguous restore point cannot confirm a successful WMI return code");
+        check(!SystemMaintenanceSteps.CanReuseRestorePoint(point.Description, [point], []) &&
+              SystemMaintenanceSteps.CanReuseRestorePoint(point.Description, [point], [point.Ticket]),
+            "resume requires an owned restore point, not just a matching display name");
+
         static XElement Battery(long design, long full) => new("Battery", new XElement("DesignCapacity", design),
             new XElement("FullChargeCapacity", full));
         static double? Health(params XElement[] cells) => DiagnosticsService.BatteryCapacity(
             new XDocument(new XElement("BatteryReport", new XElement("Batteries", cells))))?.Percent;
         check(Health(Battery(70070, 50400)) == 71.9 && Health(Battery(10000, 10000), Battery(30000, 15000)) == 62.5,
             "battery health uses rated capacity weighting and one decimal place");
+        check(Health(Battery(70000, 90000)) == null && Health(Battery(70000, 0)) == null,
+            "an implausible full charge is never reported as a perfect battery");
         check(Health() == null && Health(Battery(0, 10)) == null && Health(Battery(20000, uint.MaxValue)) == null
             && Health(Battery(10000, 10000), new XElement("Battery")) == null && Health(Battery(50000, 51000)) == 100,
             "unreported or partial capacities show no guessed health and slight excess caps at 100");
@@ -52,10 +69,33 @@ internal static class MaintenanceOptionsTests
         catch (OperationCanceledException) { }
         check(ran.Count == 1, "memory maintenance stops between operations");
 
+        DiskWorker(check);
         BrowserProfiles(check);
         var toast = XElement.Parse(WindowsNotificationService.ToastXml("A & B", "<message>"));
         check(toast.Descendants("text").Select(t => t.Value).SequenceEqual(["A & B", "<message>"]),
             "native Windows toast escapes user text");
+    }
+
+    private static void DiskWorker(Action<bool, string> check)
+    {
+        // Exercise the same Windows pipe and PowerShell transport without UAC or a disk scan.
+        static Process Start(string command)
+        {
+            var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                ArgumentList = { "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(command)) }
+            };
+            return Process.Start(info)!;
+        }
+        var output = DiagnosticsService.ReadDiskWorkerAsync(command => Start(command),
+            "'[{\"Name\":\"Sürücü ☑\"}]'", default).GetAwaiter().GetResult();
+        check(output.ExitCode == 0 && output.Output.Trim() == "[{\"Name\":\"Sürücü ☑\"}]",
+            "disk worker accepts Unicode JSON from the launched process");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var failed = DiagnosticsService.ReadDiskWorkerAsync(_ => Start("exit 7"), "''", deadline.Token)
+            .GetAwaiter().GetResult();
+        check(failed.ExitCode != 0, "a disk worker exiting before connecting does not stall until timeout");
     }
 
     private static void BrowserProfiles(Action<bool, string> check)
@@ -106,6 +146,31 @@ internal static class MaintenanceOptionsTests
             Put(local, opera + @"Default\Network\Cookies");
             Run(false);
             check(File.Exists(opRoam), "Opera profile protection applies in both directions");
+
+            var closed = true;
+            var reopened = new MaintenanceResult();
+            var inUse = Put(local, brave + @"Default\Cache\Cache_Data\test.cache");
+            using (File.Open(inUse, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                CleanupEngine.CleanBrowserCaches(reopened, default, local, roaming, _ => !closed);
+            closed = false;
+            reopened.Caches.Retry(reopened, default, true);
+            check(File.Exists(inUse) && reopened.Caches.OnCloseCount == 0 && reopened.Caches.PendingCount == 0,
+                "running browser prevents retries even if its file allowed shared deletion");
+            var allowed = new MaintenanceResult();
+            using (File.Open(inUse, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                CleanupEngine.CleanBrowserCaches(allowed, default, local, roaming, _ => false);
+            allowed.Caches.Retry(allowed, default, true);
+            check(!File.Exists(inUse) && allowed.DeletedFiles == 1, "safe browser retry still succeeds after unlock");
+
+            var pending = new MaintenanceResult();
+            var retry = Put(local, brave + @"Default\Cache\Cache_Data\retry");
+            using (File.Open(retry, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                CleanupEngine.CleanBrowserCaches(pending, default, local, roaming, _ => false);
+            check(pending.Caches.PendingCount == 1, "browser cache lock reproduced");
+            Put(local, brave + @"Default\Network\Cookies");
+            pending.Caches.Retry(pending, default, true);
+            check(File.Exists(retry) && pending.DeletedFiles == 0,
+                "a new session before retry protects the entire browser cache");
         }
         finally { root.Delete(true); }
     }

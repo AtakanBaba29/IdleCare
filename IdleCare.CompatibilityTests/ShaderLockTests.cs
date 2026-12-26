@@ -70,6 +70,36 @@ internal static class ShaderLockTests
             }
             finally { if (File.Exists(gpu)) File.SetAttributes(gpu, FileAttributes.Normal); }
             File.WriteAllText(gpu, "shader");
+            File.SetAttributes(gpu, FileAttributes.ReadOnly);
+            try
+            {
+                using (var open = File.Open(gpu, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    var held = RunFolder(nvidia);
+                    check(held.SkippedFiles == 0 && held.DeletedFiles == 0 && File.Exists(queueFile),
+                        "a shared read-only shader waits for exclusive access");
+                }
+                check(queue.Process(settings, DateTimeOffset.UtcNow, default).Removed == 1 && !File.Exists(gpu),
+                    "read-only shader cleaned after release");
+            }
+            finally { if (File.Exists(gpu)) File.SetAttributes(gpu, FileAttributes.Normal); }
+
+            foreach (var path in files) File.WriteAllText(path, "data");
+            File.SetAttributes(files[2], FileAttributes.ReadOnly);
+            try
+            {
+                using (var open = File.Open(files[4], FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    var held = RunFolder(shader);
+                    check(held.SkippedFiles == 0 && files.All(File.Exists) && File.Exists(queueFile),
+                        "a read-only WebView group waits intact while one block is shared");
+                }
+                check(queue.Process(settings, DateTimeOffset.UtcNow, default).Removed == 5 && files.All(f => !File.Exists(f)),
+                    "read-only WebView group reclaimed as a set after release");
+            }
+            finally { if (File.Exists(files[2])) File.SetAttributes(files[2], FileAttributes.Normal); }
+
+            File.WriteAllText(gpu, "shader");
             using (var shared = File.Open(gpu, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
             {
                 var r = RunFolder(nvidia);

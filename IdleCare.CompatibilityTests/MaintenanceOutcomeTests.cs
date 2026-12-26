@@ -46,6 +46,9 @@ internal static class MaintenanceOutcomeTests
         success.CompleteStep("Uygulamalar", 0);
         Expect(success.MeasuredSteps.Contains("Uygulamalar") && success.Outcome == "Completed",
             "a verified update is a usable ETA measurement");
+        var fatalPending = new MaintenanceResult { RestartPending = true };
+        fatalPending.SummaryLines.Add("Temp|E|Hata");
+        Expect(fatalPending.Outcome == "Failed", "a pending restart cannot hide a fatal maintenance error");
         var info = new MaintenanceResult();
         info.SummaryLines.Add("Uygulamalar|I|Demo |E| Test |W| 2.0");
         info.CompleteStep("Uygulamalar", 0);

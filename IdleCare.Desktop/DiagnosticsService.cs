@@ -1,4 +1,8 @@
 using System.Diagnostics;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Xml.Linq;
 using System.Net;
 using System.Net.Http;
@@ -6,6 +10,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 namespace IdleCare.Desktop;
 
@@ -58,22 +63,65 @@ internal static class DiagnosticsService
             .ToArray();
     }
 
-    private static async Task<ProcessOutput> ElevatedDiskRead(string script, CancellationToken token)
+    private static Task<ProcessOutput> ElevatedDiskRead(string script, CancellationToken token) =>
+        ReadDiskWorkerAsync(command =>
+        {
+            var exe = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+            var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(command));
+            return Process.Start(new ProcessStartInfo(exe, "-NoProfile -NonInteractive -EncodedCommand " + encoded)
+                { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden });
+        }, script, token);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint clientId);
+
+    internal static async Task<ProcessOutput> ReadDiskWorkerAsync(Func<string, Process?> launch, string script,
+        CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         var name = "IdleCare-Disk-" + Guid.NewGuid().ToString("N");
-        using var pipe = new System.IO.Pipes.NamedPipeServerStream(name, System.IO.Pipes.PipeDirection.In, 1, System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
-        var command = "$p=[IO.Pipes.NamedPipeClientStream]::new('.', '" + name + "', 'Out'); $p.Connect(10000); $w=[IO.StreamWriter]::new($p); try { $json=& { " + script + " }; $w.WriteLine($json) } finally { $w.Dispose(); $p.Dispose() }";
-        var exe = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(command));
-        using var process = Process.Start(new ProcessStartInfo(exe, "-NoProfile -NonInteractive -EncodedCommand " + encoded) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden });
+        // The elevated helper may run under different credentials. Only accept the
+        // local process started for this scan and never use its connection for impersonation.
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = new PipeSecurity();
+        security.SetAccessRuleProtection(true, false);
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Deny));
+        security.AddAccessRule(new PipeAccessRule(identity.User!, PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+            PipeAccessRights.Write | PipeAccessRights.ReadPermissions | PipeAccessRights.CreateNewInstance,
+            AccessControlType.Allow));
+        using var pipe = NamedPipeServerStreamAcl.Create(name, PipeDirection.In, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 4096, 0, security);
+        var command = "$ErrorActionPreference='Stop'; $p=[IO.Pipes.NamedPipeClientStream]::new('.', '" + name +
+            "', 'Out', 'None', 'Identification'); $p.Connect(10000); $w=[IO.StreamWriter]::new($p); " +
+            "try { $json=& { " + script + " }; $w.WriteLine($json) } finally { $w.Dispose(); $p.Dispose() }";
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var connected = pipe.WaitForConnectionAsync(deadline.Token);
+        using var process = launch(command) ?? throw new InvalidOperationException("Windows sürücü sağlık bilgilerini okuyamadı.");
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
-        try {
-            await pipe.WaitForConnectionAsync(deadline.Token);
+        try
+        {
+            var exited = process.WaitForExitAsync(deadline.Token);
+            await Task.WhenAny(connected, exited);
+            deadline.Token.ThrowIfCancellationRequested();
+            if (!connected.IsCompleted && exited.IsCompleted)
+            {
+                // An early exit (including a blocked PowerShell launch) cannot supply JSON.
+                await exited;
+                await deadline.CancelAsync();
+                try { await connected; } catch (OperationCanceledException) { }
+                return new(1, "", "");
+            }
+            await connected;
+            if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var clientId) || clientId != process.Id)
+                return new(1, "", "");
             using var reader = new StreamReader(pipe);
             var json = await reader.ReadToEndAsync(deadline.Token);
-            return new(string.IsNullOrWhiteSpace(json) ? 1 : 0, json, "");
-        } catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new TimeoutException(); }
+            await exited;
+            return new(process.ExitCode != 0 || string.IsNullOrWhiteSpace(json) ? 1 : 0, json, "");
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new TimeoutException(); }
     }
 
     private static string ReadMetric(JsonElement item, string property, string unit)
@@ -114,12 +162,15 @@ internal static class DiagnosticsService
     {
         if (report.Root is not { } root || root.Name.LocalName != "BatteryReport") return null;
         var ns = root.Name.Namespace;
+        // A replacement battery can slightly exceed its rating. Keep a 10% tolerance,
+        // but do not turn a large capacity mismatch into a 100% health claim.
+        const decimal tolerance = 1.10m;
         long design = 0, full = 0;
         foreach (var cell in root.Element(ns + "Batteries")?.Elements(ns + "Battery") ?? [])
         {
             if (!uint.TryParse(cell.Element(ns + "DesignCapacity")?.Value, out var rated) ||
                 !uint.TryParse(cell.Element(ns + "FullChargeCapacity")?.Value, out var charged) ||
-                rated is 0 or uint.MaxValue || charged is 0 or uint.MaxValue || charged > rated * 1.5) return null;
+                rated is 0 or uint.MaxValue || charged is 0 or uint.MaxValue || charged > rated * tolerance) return null;
             design += rated;
             full += charged;
         }

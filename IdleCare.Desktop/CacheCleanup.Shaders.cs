@@ -98,8 +98,9 @@ internal sealed partial class CacheCleanup
             for (var i = 0; i < handles.Count; i++)
             {
                 int remove = 1;
-                if (SetFileInformationByHandle(handles[i], 4, ref remove, sizeof(int))) continue;
-                error = ShaderDispositionError(handles[i], Marshal.GetLastWin32Error());
+                if (SetFileInformationByHandle(handles[i], 4, ref remove, sizeof(int)) ||
+                    TryRemoveReadOnly(handles[i], shared, out error)) continue;
+                error = ShaderDispositionError(handles[i], error);
                 remove = 0;
                 for (var j = 0; j < i; j++)
                     if (!SetFileInformationByHandle(handles[j], 4, ref remove, sizeof(int))) error = 5;

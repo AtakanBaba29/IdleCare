@@ -94,10 +94,10 @@ public sealed class MaintenanceResult
         if (SafetyStopped) return "SafetyStopped";
         if (AppUpdatesCancelled) return "Cancelled";
         var apps = new AppUpdateSummary(previous.Concat(AppUpdateResults));
+        if (SummaryLines.Any(line => SummaryLevel(line) == 'E')) return "Failed";
         if (RebootRequired || RestartPending || apps.Restart > 0) return "RestartRequired";
-        if (SummaryLines.Any(line => SummaryLevel(line) == 'E') ||
-            (apps.Failed > 0 && apps.Failed == apps.Latest.Length &&
-                !CompletedSteps.Any(s => s is not ("Uygulamalar" or "GeriYukleme")))) return "Failed";
+        if (apps.Failed > 0 && apps.Failed == apps.Latest.Length &&
+            !CompletedSteps.Any(s => s is not ("Uygulamalar" or "GeriYukleme"))) return "Failed";
         if (apps.Failed + apps.Unverified + apps.Skipped + apps.Reopen > 0 || WarningSteps.Count > 0 ||
             SummaryLines.Any(line => SummaryLevel(line) == 'W')) return "Warnings";
         return "Completed";

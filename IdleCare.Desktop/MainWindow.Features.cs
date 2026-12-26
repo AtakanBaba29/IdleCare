@@ -225,7 +225,7 @@ public partial class MainWindow
             RenderDiskHealth();
             SetStatus(_diskStatus!, rows.Count == 0 ? "Windows uyumlu fiziksel sürücü sağlık verisi sunmadı. Destek bilgisi olmayan diskin sağlıklı olduğu varsayılmaz." : "Windows’un sunduğu ölçümler gösteriliyor.");
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
         {
             if (exception is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 })
                 SetStatus(_diskStatus!, "Yönetici onayı iptal edildi.");
@@ -250,9 +250,9 @@ public partial class MainWindow
                 SetStatus(_batteryPercent!, () => string.Format(System.Globalization.CultureInfo.GetCultureInfo(_settings.Language), T("Pil sağlığı: {0:P1}"), percent / 100));
             SetStatus(_batteryStatus!, result.Summary);
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
         {
-            SetStatus(_batteryStatus!, "Pil raporu alınamadı:" + " " + exception.Message);
+            SetStatus(_batteryStatus!, "Pil raporu alınamadı:", " " + exception.Message);
         }
         finally { button.IsEnabled = true; _openBatteryReport.IsEnabled = File.Exists(_batteryReportPath); }
     }

@@ -41,7 +41,7 @@ Uygulamalar sekmesindeki Gelişmiş seçenekler bölümünde güncellenmeyecek p
 
 Ayarlar %LOCALAPPDATA%\IdleCare\settings.json dosyasında saklanır. İzleme durumu ve günlükler %LOCALAPPDATA%\IdleCare altındadır.
 
-Windows sistem pili bildiriyorsa Genel sekmesinde düşük pil eşiği, Tanılama sekmesinde pil sağlığı görünür. Pil Sağlığını Ölç düğmesi raporu oluşturur ve tam dolum kapasitesinin tasarım kapasitesine oranını gösterir. Ölçüm yoksa yüzde verilmez. Sürücü sağlığı taraması yönetici onayı ister. Yalnızca Ethernet kullanıldığında ölçülü ağ ayarları gizlenir. Bir seçeneği kapattığınızda ona bağlı alanlar kilitlenir ve kayıtlı değerler korunur.
+Windows sistem pili bildiriyorsa Genel sekmesinde düşük pil eşiği, Tanılama sekmesinde pil sağlığı görünür. Pil Sağlığını Ölç düğmesi raporu oluşturur ve tam dolum kapasitesinin tasarım kapasitesine oranını gösterir. Ölçüm eksikse veya tam dolum kapasitesi tasarım değerini %10’dan fazla aşıyorsa yüzde verilmez. Sürücü sağlığı taraması yönetici onayı ister. Yalnızca Ethernet kullanıldığında ölçülü ağ ayarları gizlenir. Bir seçeneği kapattığınızda ona bağlı alanlar kilitlenir ve kayıtlı değerler korunur.
 
 Değiştirdiğiniz ayarın yanında kayıtlı ve yeni değeri görünür. Geri al düğmesi ilgili ayarı tek başına geri alır. İzleme sekmesinde otomatik bakımı bir saat erteleyebilir veya ertelemeyi erken kaldırabilirsiniz. Başarısız güncellemelerin sonuç penceresinde Hata Ayrıntısını Kopyala düğmesi yer alır.
 

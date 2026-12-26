@@ -112,7 +112,7 @@ internal sealed partial class CacheCleanup
                 bool changed = false;
                 foreach (var item in candidates.Take(Limit))
                 {
-                    if (item.Blocks == null && item.Original == null) continue;
+                    if (item.BrowserEligible != null || item.Blocks == null && item.Original == null) continue;
                     bool useLow = item.Path.StartsWith(low + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
                     var ticket = new Ticket(useLow, Path.GetRelativePath(useLow ? low : local, item.Path),
                         item.Blocks ?? [item.Original!.Value]);

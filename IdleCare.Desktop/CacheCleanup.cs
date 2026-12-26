@@ -40,10 +40,10 @@ internal sealed partial class CacheCleanup
                 && string.Equals(Path.GetFileName(Path.GetDirectoryName(path)), "thumbnails", StringComparison.OrdinalIgnoreCase));
     }
 
-    internal void Clean(string label, FileInfo file, bool running, MaintenanceResult result)
+    internal void Clean(string label, FileInfo file, bool running, MaintenanceResult result, Func<bool>? browserEligible = null)
     {
         if (running && !LiveEntry(file.FullName)) return;
-        var pending = new Pending(label, file.FullName, null);
+        var pending = new Pending(label, file.FullName, null) { BrowserEligible = browserEligible };
         if (TryClean(pending, result, out var error)) return;
         if (error is 32 or 33 or 1224 && _pending.Count < 256)
         {
@@ -67,10 +67,22 @@ internal sealed partial class CacheCleanup
         _lastPass = Environment.TickCount64;
         _passes++;
         List<Pending> locked = [];
+        var browserChecks = new Dictionary<Func<bool>, bool>();
         for (int i = _pending.Count - 1; i >= 0; i--)
         {
             token.ThrowIfCancellationRequested();
             var pending = _pending[i];
+            if (pending.BrowserEligible is { } eligible)
+            {
+                // Recheck each profile once per pass. Site state may change while a file is locked.
+                if (!browserChecks.TryGetValue(eligible, out var allowed))
+                {
+                    browserChecks[eligible] = allowed = eligible();
+                    if (!allowed)
+                        result.Details.Add($"{pending.Label} · Oturum verilerini korumak için atlanan profil: 1");
+                }
+                if (!allowed) { _pending.RemoveAt(i); continue; }
+            }
             if (!CleanupScope.CanScan(Path.GetDirectoryName(pending.Path)!))
             {
                 _pending.RemoveAt(i);
@@ -137,6 +149,7 @@ internal sealed partial class CacheCleanup
 
     internal sealed record Pending(string Label, string Path, Stamp? Original, Stamp[]? Blocks = null)
     {
+        internal Func<bool>? BrowserEligible { get; init; }
         internal int Count => Blocks?.Length ?? 1;
     }
     internal readonly record struct Stamp(uint Volume, uint High, uint Low, long Created, long Written, long Length);
@@ -151,7 +164,7 @@ internal sealed partial class CacheCleanup
         var handle = Open(item.Path, Delete | ReadAttributes, FileShare.None);
         var shared = false;
         error = handle.IsInvalid ? Marshal.GetLastWin32Error() : 0;
-        if (error == 32 && LiveEntry(item.Path))
+        if (error == 32 && item.BrowserEligible == null && LiveEntry(item.Path))
         {
             handle.Dispose();
             handle = Open(item.Path, Delete | ReadAttributes, disposable ? Shared : FileShare.Read);
@@ -187,9 +200,12 @@ internal sealed partial class CacheCleanup
     private static bool TryRemoveReadOnly(SafeFileHandle handle, bool shared, out int error)
     {
         error = Marshal.GetLastWin32Error();
-        if (shared || error != 5 || !GetFileInformationByHandle(handle, out var info) || info.Links != 1 ||
+        if (error != 5 || !GetFileInformationByHandle(handle, out var info) || info.Links != 1 ||
             (info.Attributes & (FileAttributes.Directory | FileAttributes.ReadOnly | FileAttributes.ReparsePoint)) != FileAttributes.ReadOnly)
             return false;
+        // Only use the read-only exception after exclusive access is established.
+        // Otherwise retry by identity after the last reader releases its handle.
+        if (shared) { error = 32; return false; }
         // FileDispositionInfoEx, DELETE | IGNORE_READONLY_ATTRIBUTE. No ACL or attribute changes.
         int flags = 0x11;
         if (SetFileInformationByHandle(handle, 21, ref flags, sizeof(int))) return true;

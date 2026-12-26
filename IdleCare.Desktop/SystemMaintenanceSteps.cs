@@ -37,6 +37,29 @@ internal static class SystemMaintenanceSteps
         "community", "edition", "version", "release", "microsoft", "google", "mozilla", "adobe", "valve"
     };
 
+    private const string RestoreOwnershipKey = @"SOFTWARE\IdleCare\RestorePoints";
+
+    internal static List<RestorePointInfo>? VerifyNewRestorePoint(string description,
+        Func<List<RestorePointInfo>> read, CancellationToken token, int delayMs = 400)
+    {
+        // A successful CreateRestorePoint call can be throttled. Wait for the unique
+        // description to become visible before allowing any destructive work.
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            if (attempt > 0 && delayMs > 0) token.WaitHandle.WaitOne(delayMs);
+            token.ThrowIfCancellationRequested();
+            var points = read();
+            int matches = points.Count(p => p.Description == description);
+            if (matches == 1) return points;
+            if (matches > 1) break;
+        }
+        return null;
+    }
+
+    internal static bool CanReuseRestorePoint(string description, List<RestorePointInfo> points, string[] tickets) =>
+        points.Count(p => p.Description == description) == 1 &&
+        OwnedPoints(points, tickets).Any(p => p.Description == description);
+
     internal static bool HasRestorePoint(string description)
     {
         if (!description.StartsWith("IdleCare Bakım ", StringComparison.Ordinal) || description.Length > 64) return false;
@@ -44,7 +67,9 @@ internal static class SystemMaintenanceSteps
         {
             dynamic locator = Activator.CreateInstance(Type.GetTypeFromProgID("WbemScripting.SWbemLocator", true)!)!;
             object services = locator.ConnectServer(".", "root\\default");
-            return ReadSystemRestorePoints(services).Any(p => p.Description == description);
+            using var ledger = Registry.LocalMachine.OpenSubKey(RestoreOwnershipKey);
+            return ledger?.GetValue("Owned") is string[] tickets &&
+                CanReuseRestorePoint(description, ReadSystemRestorePoints(services), tickets);
         }
         catch (Exception) { return false; } // Fall back to the normal mandatory restore point.
     }
@@ -140,13 +165,22 @@ internal static class SystemMaintenanceSteps
             input.RestorePointType = 12; // MODIFY_SETTINGS
             input.EventType = 100; // BEGIN_SYSTEM_CHANGE
             dynamic output = services.ExecMethod("SystemRestore", "CreateRestorePoint", input);
-            var returnValue = Convert.ToInt32(output.ReturnValue, CultureInfo.InvariantCulture);
+            object? status = output.Properties_.Item("ReturnValue").Value;
+            var returnValue = status is null ? -1 : Convert.ToInt32(status, CultureInfo.InvariantCulture);
             if (returnValue != 0) throw new InvalidOperationException($"Windows System Restore returned error {returnValue}.");
+            object reader = services;
+            var points = VerifyNewRestorePoint(description, () => ReadSystemRestorePoints(reader), token);
+            if (points is null)
+            {
+                result.Details.Add("Yeni nokta doğrulanamadı. Eski geri yükleme noktaları korundu.");
+                return false;
+            }
             created = true;
             result.RestorePoint = description;
             result.Details.Add("Bakım öncesinde Windows sistem geri yükleme noktası oluşturuldu.");
-            ApplyRestorePointRetention((object)services, result);
+            ApplyRestorePointRetention(reader, result, points);
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
             result.Details.Add("Geri yükleme noktası oluşturulamadı: " + exception.Message);
@@ -192,20 +226,12 @@ internal static class SystemMaintenanceSteps
         }
     }
 
-    private static void ApplyRestorePointRetention(object services, MaintenanceResult result)
+    private static void ApplyRestorePointRetention(object services, MaintenanceResult result, List<RestorePointInfo> points)
     {
         try
         {
-            var points = ReadSystemRestorePoints(services);
-            // A description prefix is not proof of ownership. Only enroll this run's
-            // unique WMI readback in the machine's administrator-owned ledger.
-            var created = points.SingleOrDefault(p => p.Description == result.RestorePoint);
-            if (created is null)
-            {
-                result.SummaryLines.Add("GeriYukleme|W|Yeni nokta doğrulanamadı. Eski geri yükleme noktaları korundu.");
-                return;
-            }
-            using var ledger = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\IdleCare\RestorePoints");
+            var created = points.Single(p => p.Description == result.RestorePoint);
+            using var ledger = Registry.LocalMachine.CreateSubKey(RestoreOwnershipKey);
             var known = ledger.GetValue("Owned") as string[] ?? [];
             var idleCarePoints = OwnedPoints(points, known.Append(created.Ticket));
             ledger.SetValue("Owned", idleCarePoints.Select(p => p.Ticket).ToArray(), RegistryValueKind.MultiString);
@@ -243,12 +269,16 @@ internal static class SystemMaintenanceSteps
 
     private static List<RestorePointInfo> ReadSystemRestorePoints(dynamic services)
     {
-        dynamic collection = services.InstancesOf("SystemRestore");
+        // Request a synchronous result. The default asynchronous WMI enumerator can
+        // yield a null row for access denial and mask the actual error during release.
+        dynamic collection = services.ExecQuery("SELECT SequenceNumber, Description FROM SystemRestore", "WQL", 0);
+        if (collection is null) throw new InvalidDataException("SystemRestore query returned no collection.");
         var points = new List<RestorePointInfo>();
         try
         {
             foreach (dynamic point in (System.Collections.IEnumerable)collection)
             {
+                if (point is null) throw new InvalidDataException("SystemRestore returned an unreadable point.");
                 try
                 {
                     // Read named WMI properties through SWbemPropertySet rather than late-bound instance members.

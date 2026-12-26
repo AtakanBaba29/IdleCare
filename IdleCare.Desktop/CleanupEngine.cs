@@ -14,6 +14,7 @@ internal static class CleanupEngine
         internal bool Cache { get; init; }
         internal bool Adaptive { get; init; }
         internal bool Running { get; init; }
+        internal Func<bool>? BrowserEligible { get; init; }
     }
     private sealed record Browser(string Process, string Label, string ProfileRoot, string Mode);
 
@@ -329,7 +330,7 @@ internal static class CleanupEngine
                 {
                     var oldCount = result.DeletedFiles;
                     var oldBytes = result.ReclaimedBytes;
-                    result.Caches.Clean(target.Label, info, target.Running, result);
+                    result.Caches.Clean(target.Label, info, target.Running, result, target.BrowserEligible);
                     if (result.DeletedFiles == oldCount) incomplete = true;
                     bytes += result.ReclaimedBytes - oldBytes;
                     count += result.DeletedFiles - oldCount;
@@ -368,7 +369,19 @@ internal static class CleanupEngine
             bytes = result.ReclaimedBytes - oldBytes;
             incomplete = count == 0;
         }
-        else foreach (var path in files) TryClean(path);
+        else
+        {
+            var nextCheck = Environment.TickCount64 + 250;
+            foreach (var path in files)
+            {
+                if (target.BrowserEligible is { } eligible && Environment.TickCount64 >= nextCheck)
+                {
+                    if (!eligible()) { incomplete = true; break; }
+                    nextCheck = Environment.TickCount64 + 250;
+                }
+                TryClean(path);
+            }
+        }
         if (locked.Count > 0)
         {
             result.SharingRetryBatches++;
@@ -417,19 +430,23 @@ internal static class CleanupEngine
                     var relative = Path.GetRelativePath(cacheRoot, profile);
                     var state = Path.GetFullPath(Path.Combine(stateRoot, relative));
                     var localProfile = Path.GetFullPath(Path.Combine(root, relative));
+                    bool Eligible()
+                    {
+                        if (protectedProfiles.Contains(relative)) return false;
+                        if (!running(browser.Process) && NoSiteState(state, browser.Mode == "Firefox", true)
+                            && (state.Equals(localProfile, StringComparison.OrdinalIgnoreCase)
+                                || NoSiteState(localProfile, browser.Mode == "Firefox", false))) return true;
+                        protectedProfiles.Add(relative);
+                        return false;
+                    }
                     string[] names = browser.Mode == "Firefox" ? ["cache2", "startupCache", "thumbnails"] : BrowserCacheNames;
                     foreach (var sub in names)
                     {
                         var cache = Path.Combine(profile, sub);
                         if (!Directory.Exists(cache)) continue;
-                        if (running(browser.Process) || !NoSiteState(state, browser.Mode == "Firefox", true) ||
-                            (!state.Equals(localProfile, StringComparison.OrdinalIgnoreCase)
-                                && !NoSiteState(localProfile, browser.Mode == "Firefox", false)))
-                        {
-                            protectedProfiles.Add(relative);
-                            break;
-                        }
-                        CleanTarget(new($"{browser.Label} önbelleği", cache, DateTime.MinValue) { Cache = true }, result, token);
+                        if (!Eligible()) break;
+                        CleanTarget(new($"{browser.Label} önbelleği", cache, DateTime.MinValue)
+                            { Cache = true, BrowserEligible = Eligible }, result, token);
                     }
                 }
             }

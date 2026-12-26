@@ -1,5 +1,9 @@
 IdleCare 4.8.0
 
+- Tarayıcı yeniden açılırsa veya oturum verileri oluşursa bekleyen önbellek temizliği durur.
+- Açık ve salt okunur grafik önbellekleri kullanım sonrasında yeniden denenir.
+- Geri yükleme noktası doğrulanmadan tam bakıma geçilmez. Bekleyen yeniden başlatma, bakım hatalarını gizlemez.
+- Sürücü taraması, yardımcı işlem beklenmedik şekilde kapandığında beklemeyi sonlandırır.
 - Temizlik ayarlarına sekiz seçenekli, isteğe bağlı RAM temizliği eklendi.
 - Geri yükleme noktaları yalnızca IdleCare tarafından oluşturuldukları doğrulandığında saklama sınırına dahil edilir.
 - Tek bir uygulamanın güncellenememesi tamamlanan bakımın sonucunda uyarı olarak gösterilir.
