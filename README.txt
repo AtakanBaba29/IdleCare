@@ -1,7 +1,11 @@
-IdleCare 4.7.3
+IdleCare 4.7.4
+Bilgisayar bakım ve izleme uygulaması
+
+SİSTEM AYARLARI
+
+Sistem ve Güncellemeler → Windows gizliliği bölümünde DiagTrack hizmetini kontrol edebilirsiniz. Hizmeti kapatmak tüm kullanıcıları etkiler ve yönetici izni gerektirir. Geri almak için aynı bölümde Önceki ayarı geri yükle düğmesini kullanın. Bu işlem Windows'un tüm veri aktarımını durdurmaz. Tanılama, reklam ve öneri tercihlerini ilgili Windows ayarlarından yönetebilirsiniz.
 
 Sistem ve Güncellemeler → Oyun ve kayıt bölümündeki arka plan kaydını ve Xbox Game Bar'ı kapatma seçenekleri varsayılan olarak işaretsizdir. Değişiklikler kaydettiğinizde uygulanır. Game Bar seçeneği kumandayla açmayı ve elle kaydı da kapatır. Bazı Windows sürümlerinde Win + G çalışmaya devam edebilir. Önceki ayarlara dönmek için işareti kaldırıp kaydedin.
-Bilgisayar bakım ve izleme uygulaması
 
 BAKIM TERCİHLERİ
 Temizlik sekmesindeki Akıllı önbellek temizliği, hızla yeniden dolan klasörleri otomatik bakımda yedi gün erteler. Elle başlatılan bakım bu klasörleri normal şekilde temizler.

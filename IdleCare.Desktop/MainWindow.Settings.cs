@@ -58,7 +58,7 @@ public partial class MainWindow
             foreach (var (element, render) in _statusMessages.ToArray()) SetStatus(element, render);
             RenderDiskHealth();
             AboutLink.Inlines.Clear();
-            AboutLink.Inlines.Add(new Run(T("IdleCare 4.7.3 · Hakkında")));
+            AboutLink.Inlines.Add(new Run(T("IdleCare 4.7.4 · Hakkında")));
         }
         finally
         {
@@ -181,6 +181,7 @@ public partial class MainWindow
         AddInfo(SystemSettingsPanel, string.Empty, "ResetBase açılırsa el ile başlatılan ve haftalık ağır bakımda çalışır. Eski Windows güncellemeleri geri alınamaz hale gelir.");
 
         BuildGamingSettings();
+        SystemSettingsPanel.Children.Add(PrivacyCard(new WindowsDiagTrack().Inspect));
         AddSection(SystemSettingsPanel, "Diğer sistem ayarları", ["OlayTaramasi"]);
         AddSection(UnusedApplicationsPanel, "Kullanılmayan uygulamalar", ["KullanilmayanUygulamalariTara", "KullanilmayanUygulamaGun"]);
 

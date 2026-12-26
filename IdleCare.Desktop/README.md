@@ -4,6 +4,12 @@ Windows masaüstü bakım uygulamasının C# / .NET 10 / WPF sürümü. Eski Idl
 
 ## Bakım tercihleri ve sonuçları
 
+**Sistem ve Güncellemeler → Windows gizliliği** bölümünde DiagTrack hizmetinin başlatma türünü ve çalışma durumunu kontrol edebilirsiniz. Windows'un tanılama, reklam ve öneri ayarlarına giden bağlantılar ilgili ayarlar sayfasını açar.
+
+- **DiagTrack’i kapat** tüm bilgisayarı etkiler ve yönetici izni gerektirir. Tanılama ve bazı bağlı özellikler etkilenebilir. Bu işlem Windows'un tüm veri aktarımını durdurmaz.
+- **Önceki ayarı geri yükle** yalnızca IdleCare'in kaydettiği başlatma türünü ve çalışma durumunu geri getirir. Önceden devre dışı olan veya algılanan bir tanılama ilkesi tarafından yönetilen hizmete müdahale edilmez.
+- Bu işlemler bakım ve otomatik izleme dışında, kullanıcı onayıyla yapılır. Geri almak isterseniz IdleCare'i kaldırmadan önce aynı bölümden önceki ayarı geri yükleyin.
+
 **Sistem ve Güncellemeler → Oyun ve kayıt** bölümündeki iki kapatma seçeneği varsayılan olarak işaretsizdir. Seçenekleri kaydettiğinizde değişiklikler geçerli Windows hesabına uygulanır. Windows Oyun Modu ayrı yönetilir.
 
 - **Arka planda oyun videosu kaydını kapat** yalnızca son anların otomatik kaydını kapatır. Elle kayıt ayarını değiştirmez.
@@ -30,15 +36,15 @@ dotnet build .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release
 Çalışma ortamını içeren tek dosyalı Windows x64 paketi için şu komutu kullanın.
 
 ```powershell
-dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.7.3-current
+dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.7.4-current
 ```
 
 ### Kurulum paketini oluşturma
 
-Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.7.3-current\IdleCare-4.7.3-Setup.exe` konumuna yazılır.
+Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.7.4-current\IdleCare-4.7.4-Setup.exe` konumuna yazılır.
 
 ~~~powershell
-$payload = '..\outputs\IdleCare-4.7.3-current'
+$payload = '..\outputs\IdleCare-4.7.4-current'
 dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -p:DebugType=None -o $payload
 if ($LASTEXITCODE -ne 0) { throw "Derleme başarısız." }
 Copy-Item -LiteralPath .\README.txt, .\History.txt -Destination $payload -Force

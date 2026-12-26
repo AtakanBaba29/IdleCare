@@ -397,5 +397,6 @@ ShaderLockTests.Run(Check);
 SmartCleanupTests.Run(Check);
 MaintenanceOutcomeTests.Run(Check);
 GamingSettingsTests.Run(Check);
+PrivacyTests.Run(Check);
 EtaTests.Run(Check);
 Console.WriteLine($"{count} checks passed");

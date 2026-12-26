@@ -170,10 +170,10 @@ public partial class MainWindow
         };
     }
 
-    private Button CreateButton(string label, RoutedEventHandler click, double width)
+    private Button CreateButton(string label, RoutedEventHandler? click, double width)
     {
         var button = new Button { Content = label, MinWidth = width, MinHeight = 34, Margin = new Thickness(2, 2, 6, 4), Padding = new Thickness(8, 0, 8, 0) };
-        button.Click += click;
+        if (click != null) button.Click += click;
         return button;
     }
 

@@ -8,6 +8,7 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--privacy-diagtrack", ..]) return DiagTrackPrivacy.Worker(args);
         if (!Array.Exists(args, static arg => string.Equals(arg, "--background", StringComparison.OrdinalIgnoreCase)))
             return RunDesktop();
 
