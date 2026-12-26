@@ -27,6 +27,7 @@ public static class BackgroundMonitor
         var pause = new AutomaticMaintenancePause(stateDirectory);
         var cancelPath = Path.Combine(stateDirectory, "cancel.request");
         using var wake = new MonitorWake(stateDirectory);
+        var shaders = CacheCleanup.ShaderQueue.ForUser();
         MaintenanceSettings? settings = null;
         DateTimeOffset? pauseUntil = null;
         DateTimeOffset? retryAfter = null;
@@ -47,6 +48,7 @@ public static class BackgroundMonitor
                 {
                     var changed = wake.ConsumeFileChange();
                     var inputs = MonitorWake.Inputs.Read(stateDirectory);
+                    shaders.Refresh(Environment.TickCount64);
                     if (settings is null || changed || inputs != previousInputs || wake.Fallback
                         || settingsStore.LastLoadWarning is not null)
                     {
@@ -85,6 +87,24 @@ public static class BackgroundMonitor
                     monitor = null;
                     delay = blocked.Delay;
                     lastInfo = blocked.Reason;
+                    if ((pauseUntil is null || pauseUntil <= now) && !settings.InvalidMaintenanceTimestamp
+                        && settings.LastMaintenanceAt is { } last && last <= now
+                        && MaintenancePlan.NextRun(last, settings.BakimAraligiSaat) > now)
+                    {
+                        delay = shaders.Poll(Environment.TickCount64, delay, () =>
+                        {
+                            var sweep = MaintenanceService.ExecuteWithMaintenanceLock(() =>
+                            {
+                                if (wake.Pending || MonitorWake.Inputs.Read(stateDirectory) != previousInputs
+                                    || pause.ActiveUntil(DateTimeOffset.Now) != null)
+                                    throw new InvalidOperationException("Bakım ayarları değişti.");
+                                return shaders.Process(settings, DateTimeOffset.UtcNow, cancellationToken);
+                            });
+                            if (sweep.Removed + sweep.OnClose + sweep.Failed > 0)
+                                AppendLog($"Kilitli önbellekler · Silinen: {sweep.Removed}, kapanınca silinecek: {sweep.OnClose}, bekleyen: {sweep.Remaining}, hata: {sweep.Failed}.");
+                            return sweep;
+                        });
+                    }
                 }
                 else
                 {

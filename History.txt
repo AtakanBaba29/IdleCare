@@ -1,3 +1,8 @@
+IdleCare 4.7.2
+
+- NVIDIA DXCache ve EBWebView ShaderCache temizliğinde açık uygulamaları kapatmadan Windows'un izin verdiği dosyalar son kullanımda silinmek üzere işaretlenir. Beş parçalı EBWebView önbelleği birlikte denetlenir.
+- Kilitli grafik önbellekleri izleyici çalışırken 24 saate kadar yeniden denenir. Kimliği veya içeriğinin boyut ve zaman bilgileri değişen dosyalara dokunulmaz. Bekleyen dosyalar silinmiş sayılmaz.
+
 IdleCare 4.7.1
 
 - Temizlik Geçmişi ve son 30 günün özeti artık başarısız, iptal edilen veya yeniden başlatma bekleyen bakımları tamamlanmış saymıyor. Eksik İngilizce ve Rusça durum metinleri eklendi.

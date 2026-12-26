@@ -116,6 +116,8 @@ internal static class CleanupEngine
             if (settings.GeriDonusumGun > 0) CleanRecycleBin(settings.GeriDonusumGun, result, cancellationToken);
             if (settings.PanoGecmisiniTemizle) ClearClipboard(result);
             result.Caches.RecordSummary(result, result.DeletedFiles - previousCount, result.ReclaimedBytes - previousBytes);
+            if (settings.DirectXShaderOnbellegiTemizle)
+                result.Caches.FollowUp = CacheCleanup.ShaderQueue.ForUser();
             if (result.DeferredCaches > 0)
                 result.SummaryLines.Add($"Temp|I|Akıllı temizlikte ertelenen klasörler: {result.DeferredCaches}");
             cancellationToken.ThrowIfCancellationRequested();
@@ -359,7 +361,17 @@ internal static class CleanupEngine
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { result.SkipFile(target.Label, ex); }
         }
-        foreach (var path in files) TryClean(path);
+        if (target.Cache && CacheCleanup.WebViewShaderFolder(target.Path))
+        {
+            // Chromium block files belong to a single index. Never delete them individually.
+            var oldCount = result.DeletedFiles;
+            var oldBytes = result.ReclaimedBytes;
+            result.Caches.CleanWebView(target.Label, target.Path, result);
+            count = result.DeletedFiles - oldCount;
+            bytes = result.ReclaimedBytes - oldBytes;
+            incomplete = count == 0;
+        }
+        else foreach (var path in files) TryClean(path);
         if (locked.Count > 0)
         {
             result.SharingRetryBatches++;

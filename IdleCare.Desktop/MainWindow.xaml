@@ -39,7 +39,7 @@
           </StackPanel>
         </DockPanel>
         <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-          <TextBlock x:Name="VersionText" Text="Sürüm 4.7.1" Foreground="#C8D5EA" HorizontalAlignment="Right" />
+          <TextBlock x:Name="VersionText" Text="Sürüm 4.7.2" Foreground="#C8D5EA" HorizontalAlignment="Right" />
           <Border HorizontalAlignment="Right" CornerRadius="9" Background="#245956" Padding="10,3" Margin="0,4,0,0"><TextBlock x:Name="HeaderStatusText" Text="Hazır" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="#F1FCF8" HorizontalAlignment="Right" /></Border>
         </StackPanel>
       </Grid>
@@ -96,7 +96,7 @@
             <Button x:Name="ResetAllButton" Content="Tüm ayarları varsayılana döndür" Click="ResetDefaults_Click" Style="{StaticResource MonitorButton}"/>
           </WrapPanel>
           <TextBlock x:Name="IdleCareUpdateStatus" TextWrapping="Wrap" Margin="4,2" Foreground="{StaticResource InkBrush}"/>
-          <TextBlock HorizontalAlignment="Right" Margin="0,14,8,0"><Hyperlink x:Name="AboutLink" Click="AboutLink_Click">IdleCare 4.7.1 · Hakkında</Hyperlink></TextBlock>
+          <TextBlock HorizontalAlignment="Right" Margin="0,14,8,0"><Hyperlink x:Name="AboutLink" Click="AboutLink_Click">IdleCare 4.7.2 · Hakkında</Hyperlink></TextBlock>
         </StackPanel></ScrollViewer>
       </TabItem>
       <TabItem x:Name="MonitoringTab" Header="İzleme" Tag="&#xE7F8;">

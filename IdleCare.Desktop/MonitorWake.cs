@@ -34,7 +34,7 @@ internal sealed class MonitorWake : IDisposable
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite
             };
             foreach (var name in new[] { "settings.json", "settings.json.needs-review",
-                "automatic-maintenance-pause.txt", "last-maintenance.txt" })
+                "automatic-maintenance-pause.txt", "last-maintenance.txt", CacheCleanup.ShaderQueue.FileName })
                 _watcher.Filters.Add(name);
             _watcher.Changed += Changed;
             _watcher.Created += Changed;

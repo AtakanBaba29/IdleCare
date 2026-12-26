@@ -3,11 +3,13 @@ using Microsoft.Win32.SafeHandles;
 
 namespace IdleCare.Desktop;
 
-// One queue per maintenance pass. No disk journal, resident watcher or application shutdown.
-internal sealed class CacheCleanup
+// Most locks are retried only within this maintenance pass. Only known shader
+// cache entries with a verified file identity can be retried by the monitor.
+internal sealed partial class CacheCleanup
 {
     private readonly HashSet<string> _folders = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<Pending> _pending = [];
+    internal ShaderQueue? FollowUp { get; set; }
     private readonly Dictionary<string, int> _onClose = [];
     private long _lastPass;
     private int _passes;
@@ -15,7 +17,7 @@ internal sealed class CacheCleanup
     private long _extraBytes;
 
     internal bool Visit(string folder) => _folders.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)));
-    internal int PendingCount => _pending.Count;
+    internal int PendingCount => _pending.Sum(p => p.Count);
     internal int OnCloseCount => _onClose.Values.Sum();
     internal void Defer(string label, int count = 1) => _onClose[label] = _onClose.GetValueOrDefault(label) + count;
 
@@ -55,6 +57,7 @@ internal sealed class CacheCleanup
         if (!final && (_pending.Count == 0 || _passes >= 3 || Environment.TickCount64 - _lastPass < 2000)) return;
         _lastPass = Environment.TickCount64;
         _passes++;
+        List<Pending> locked = [];
         for (int i = _pending.Count - 1; i >= 0; i--)
         {
             token.ThrowIfCancellationRequested();
@@ -68,14 +71,31 @@ internal sealed class CacheCleanup
             var bytes = result.ReclaimedBytes;
             if (!TryClean(pending, result, out var error))
             {
-                if (!final && error is 32 or 33 or 1224) continue;
-                Report(pending.Label, result, error);
+                if (error is 32 or 33 or 1224)
+                {
+                    if (!final) continue;
+                    locked.Add(pending);
+                }
+                else for (var n = 0; n < pending.Count; n++) Report(pending.Label, result, error);
             }
             _extraFiles += result.DeletedFiles - count;
             _extraBytes += result.ReclaimedBytes - bytes;
             _pending.RemoveAt(i);
         }
         if (!final) return;
+        token.ThrowIfCancellationRequested();
+        if (locked.Count > 0)
+        {
+            var scheduled = FollowUp?.Save(locked) ?? [];
+            foreach (var pending in locked.Except(scheduled))
+                for (var n = 0; n < pending.Count; n++) Report(pending.Label, result, 32);
+            foreach (var group in scheduled.GroupBy(item => item.Label))
+            {
+                var note = $"{group.Key} · Kilitli önbellek, izleyici çalışırken yeniden denenecek ({group.Sum(item => item.Count):N0})";
+                result.Details.Add(note);
+                result.SummaryLines.Add("Temp|I|" + note);
+            }
+        }
         if (_extraFiles > 0)
         {
             result.Details.Add($"Bakım sırasında kilidi açılıp temizlenen önbellek dosyaları: {_extraFiles:N0} ({MaintenanceResult.FormatBytes(_extraBytes)})");
@@ -106,21 +126,25 @@ internal sealed class CacheCleanup
         if (error is not (2 or 3)) result.SkipFile(label, error);
     }
 
-    private sealed record Pending(string Label, string Path, Stamp? Original);
-    private readonly record struct Stamp(uint Volume, uint High, uint Low, long Created, long Written, long Length);
+    internal sealed record Pending(string Label, string Path, Stamp? Original, Stamp[]? Blocks = null)
+    {
+        internal int Count => Blocks?.Length ?? 1;
+    }
+    internal readonly record struct Stamp(uint Volume, uint High, uint Low, long Created, long Written, long Length);
     private const uint Delete = 0x10000, ReadAttributes = 0x80;
 
     private bool TryClean(Pending item, MaintenanceResult result, out int error)
     {
-        // Prefer exclusive access. A live reader is allowed only when it explicitly
-        // shares deletion. Neither open permits a writer or forces a handle closed.
+        if (item.Blocks is not null) return TryWebView(item, result, out error);
+        // Only recognized disposable shaders may have a writer. Windows must
+        // explicitly grant DELETE access. Never close another process's handle.
         var handle = Open(item.Path, Delete | ReadAttributes, FileShare.None);
         var shared = false;
         error = handle.IsInvalid ? Marshal.GetLastWin32Error() : 0;
         if (error == 32 && LiveEntry(item.Path))
         {
             handle.Dispose();
-            handle = Open(item.Path, Delete | ReadAttributes, FileShare.Read);
+            handle = Open(item.Path, Delete | ReadAttributes, NvidiaShader(item.Path) ? Shared : FileShare.Read);
             error = handle.IsInvalid ? Marshal.GetLastWin32Error() : 0;
             shared = true;
         }
@@ -133,7 +157,9 @@ internal sealed class CacheCleanup
             int remove = 1;
             if (!SetFileInformationByHandle(handle, 4, ref remove, sizeof(int)))
             {
-                error = Marshal.GetLastWin32Error();
+                int disposition = Marshal.GetLastWin32Error();
+                error = disposition == 5 && NvidiaShader(item.Path)
+                    ? ShaderDispositionError(handle, disposition) : disposition;
                 return false;
             }
             if (shared)

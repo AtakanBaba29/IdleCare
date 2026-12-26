@@ -32,7 +32,8 @@ internal static class MaintenancePreviewService
             var (count, bytes, complete) = EstimateFiles(target.Path, target.Before, target.Patterns, token);
             rows.Add(new(target.Label, !complete && count == 0 ? "—" : count.ToString("N0"), MaintenanceResult.FormatBytes(bytes),
                 !complete ? (count == 0 ? "Boyut önizlemede ölçülemedi. Klasör bakım sırasında denetlenir."
-                    : "Kısmi tahmin. Gerçek miktar daha yüksek olabilir.") : "")
+                    : "Kısmi tahmin. Gerçek miktar daha yüksek olabilir.") : target.Label == "NVIDIA DXCache" && count > 0
+                        ? "Kilitli grafik önbellekleri izleyici çalışırken 24 saate kadar yeniden denenir." : "")
                 { NoFiles = complete && count == 0 });
         }
 
