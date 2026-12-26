@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.2/IdleCare-4.7.2-Setup.exe"><img src="docs/images/download-en.png" width="290" alt="Download IdleCare for Windows x64"></a>
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.4/IdleCare-4.7.4-Setup.exe"><img src="docs/images/download-en.png" width="290" alt="Download IdleCare for Windows x64"></a>
 </p>
 
 <p align="center">
-  <strong>v4.7.2</strong> · 42.1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.2">Release notes</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
+  <strong>v4.7.4</strong> · 42.1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.4">Release notes</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
 </p>
 
 <details>
@@ -25,16 +25,16 @@
 This opens the installer link in your default browser. No GitHub account or GitHub CLI is required.
 
 ~~~powershell
-Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.2/IdleCare-4.7.2-Setup.exe'
+Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.4/IdleCare-4.7.4-Setup.exe'
 ~~~
 
 </details>
 
-## What’s new in 4.7.2
+## What’s new in 4.7.4
 
-- **Shader cache cleanup** can now mark eligible NVIDIA DXCache and EBWebView ShaderCache files for deletion while apps stay open. Windows removes them when the last handle closes.
-- **Locked files** are retried for up to 24 hours while monitoring is active. IdleCare checks the file identity, size and timestamps before retrying. It leaves replacement files alone.
-- **Cleanup results** show pending files separately. Their size is excluded from the space reported as reclaimed.
+- Under **System and Updates → Windows privacy**, check whether DiagTrack is running and how it starts. You can disable it for all users with administrator approval, then restore its previous state. IdleCare leaves privacy settings alone during maintenance.
+- **Gaming and recording** lets you turn off background recording or Xbox Game Bar. Both options start unchecked. Save to apply a change, or clear the option and save to restore the previous setting. Win + G may still open Game Bar on some Windows versions.
+- **Shader cache cleanup** now checks your current cleanup preferences before retrying locked files. If you turn off cleanup for a cache, IdleCare skips its pending retries.
 
 ## Cleanup and update preferences
 
@@ -44,9 +44,9 @@ Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.2
 
 ## Your first cleanup
 
-Open [`IdleCare-4.7.2-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.2/IdleCare-4.7.2-Setup.exe) to install IdleCare. Setup needs administrator privileges and includes the .NET 10 runtime. Choose English, Turkish or Russian.
+Open [`IdleCare-4.7.4-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.4/IdleCare-4.7.4-Setup.exe) to install IdleCare. Setup needs administrator privileges and includes the .NET 10 runtime. Choose English, Turkish or Russian.
 
-The installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.2) include the SHA-256 checksum.
+The installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.4) include the SHA-256 checksum.
 
 If you already have IdleCare, save any changes and wait for maintenance or a pending restart to finish. Choose **General → Check for IdleCare updates**. IdleCare checks the download against the published SHA-256 checksum before opening setup.
 
@@ -75,7 +75,7 @@ On a new profile, **0 days** keeps cleanup off for Downloads and the Recycle Bin
 <details>
 <summary>Which Windows versions have been tested?</summary>
 
-This build was tested on Windows 11 x64. Installation and startup on Windows 10 x64 have not been verified. App update sources depend on the tools installed on the PC.
+The automated checks ran on Windows 11 x64. An upgrade to 4.7.4 has not been tested on a live installation. Installation and startup on Windows 10 x64 have not been verified. App update sources depend on the tools installed on the PC.
 
 </details>
 
@@ -96,6 +96,6 @@ In Windows, open **Settings → Apps → Installed apps → IdleCare → Uninsta
 
 ## Source and development
 
-[Source for v4.7.2](https://github.com/AtakanBaba29/IdleCare/tree/v4.7.2) · [Build guide](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new)
+[Source for v4.7.4](https://github.com/AtakanBaba29/IdleCare/tree/v4.7.4) · [Build guide](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new)
 
 IdleCare is a C# and WPF app developed with AI-generated code and released under the [MIT License](LICENSE).
