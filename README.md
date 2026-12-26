@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.1/IdleCare-4.7.1-Setup.exe"><img src="docs/images/download-en.png" width="290" alt="Download IdleCare for Windows x64"></a>
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.2/IdleCare-4.7.2-Setup.exe"><img src="docs/images/download-en.png" width="290" alt="Download IdleCare for Windows x64"></a>
 </p>
 
 <p align="center">
-  <strong>v4.7.1</strong> · 42.1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.1">Release notes</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
+  <strong>v4.7.2</strong> · 42.1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.2">Release notes</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
 </p>
 
 <details>
@@ -25,16 +25,16 @@
 This opens the installer link in your default browser. No GitHub account or GitHub CLI is required.
 
 ~~~powershell
-Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.1/IdleCare-4.7.1-Setup.exe'
+Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.2/IdleCare-4.7.2-Setup.exe'
 ~~~
 
 </details>
 
-## What’s fixed in 4.7.1
+## What’s new in 4.7.2
 
-- **Cleanup History** shows failed runs, cancellations and pending restarts separately. These runs no longer count as completed in the 30-day summary.
-- **App updates** respect your exclusions. A package you excluded in settings no longer triggers a warning or hides a failed update.
-- **WinGet** distinguishes apps with similar names, such as Notepad and Notepad++. IdleCare leaves protected apps open and tells you if you need to reopen an app after an update.
+- **Shader cache cleanup** can now mark eligible NVIDIA DXCache and EBWebView ShaderCache files for deletion while apps stay open. Windows removes them when the last handle closes.
+- **Locked files** are retried for up to 24 hours while monitoring is active. IdleCare checks the file identity, size and timestamps before retrying. It leaves replacement files alone.
+- **Cleanup results** show pending files separately. Their size is excluded from the space reported as reclaimed.
 
 ## Cleanup and update preferences
 
@@ -44,9 +44,9 @@ Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.1
 
 ## Your first cleanup
 
-Open [`IdleCare-4.7.1-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.1/IdleCare-4.7.1-Setup.exe) to install IdleCare. Setup needs administrator privileges and includes the .NET 10 runtime. Choose English, Turkish or Russian.
+Open [`IdleCare-4.7.2-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.2/IdleCare-4.7.2-Setup.exe) to install IdleCare. Setup needs administrator privileges and includes the .NET 10 runtime. Choose English, Turkish or Russian.
 
-The installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.1) include the SHA-256 checksum.
+The installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.2) include the SHA-256 checksum.
 
 If you already have IdleCare, save any changes and wait for maintenance or a pending restart to finish. Choose **General → Check for IdleCare updates**. IdleCare checks the download against the published SHA-256 checksum before opening setup.
 
@@ -96,6 +96,6 @@ In Windows, open **Settings → Apps → Installed apps → IdleCare → Uninsta
 
 ## Source and development
 
-[Source for v4.7.1](https://github.com/AtakanBaba29/IdleCare/tree/v4.7.1) · [Build guide](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new)
+[Source for v4.7.2](https://github.com/AtakanBaba29/IdleCare/tree/v4.7.2) · [Build guide](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new)
 
 IdleCare is a C# and WPF app developed with AI-generated code and released under the [MIT License](LICENSE).
