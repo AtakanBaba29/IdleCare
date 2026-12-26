@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.0/IdleCare-4.7.0-Setup.exe"><img src="docs/images/download-tr.png" width="290" alt="Windows x64 için IdleCare indir"></a>
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.1/IdleCare-4.7.1-Setup.exe"><img src="docs/images/download-tr.png" width="290" alt="Windows x64 için IdleCare indir"></a>
 </p>
 
 <p align="center">
-  <strong>v4.7.0</strong> · 42,1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.0">Sürüm notları</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
+  <strong>v4.7.1</strong> · 42,1 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.1">Sürüm notları</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
 </p>
 
 <details>
@@ -25,12 +25,18 @@
 Bu komut kurulum dosyasının bağlantısını varsayılan tarayıcında açar. GitHub hesabı veya GitHub CLI gerekmez.
 
 ~~~powershell
-Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.0/IdleCare-4.7.0-Setup.exe'
+Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.1/IdleCare-4.7.1-Setup.exe'
 ~~~
 
 </details>
 
-## 4.7.0 ile gelenler
+## 4.7.1 sürümündeki düzeltmeler
+
+- **Temizlik Geçmişi** başarısız, iptal edilen ve yeniden başlatma bekleyen bakımları ayrı gösterir. Bu bakımlar son 30 günün tamamlanan bakım sayısına eklenmez.
+- **Uygulama güncellemelerinde** ayarlardan dışladığın paketler artık gereksiz uyarı oluşturmaz veya başarısız güncellemeleri gizlemez.
+- **WinGet güncellemelerinde** IdleCare, Not Defteri ile Notepad++ gibi benzer adları ayırt eder. Korunan uygulamaları açık bırakır ve güncellemeden sonra elle açman gereken uygulamaları bildirir.
+
+## Temizlik ve güncelleme tercihleri
 
 - **Akıllı önbellek temizliği** hızla yeniden dolan önbelleklerin otomatik temizliğini yedi gün erteler. Bu klasörleri elle temizleyebilir veya özelliği **Temizlik** sekmesinden kapatabilirsin.
 - **Bu sürümü atla** seçeneğiyle bir uygulamanın yalnızca belirli bir sürümünü atlayabilirsin. Kurulum başlatmadan kaydetmek için güncelleme önizlemesinde **Atlamaları Kaydet** düğmesine bas. Geri almak için işareti kaldırıp tekrar kaydet.
@@ -38,9 +44,9 @@ Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.0
 
 ## İlk temizlik
 
-Kurulum için [`IdleCare-4.7.0-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.0/IdleCare-4.7.0-Setup.exe) dosyasını aç. Kurulum yönetici izni ister ve .NET 10 çalışma ortamını içerir. Türkçe, İngilizce veya Rusça seçebilirsin.
+Kurulum için [`IdleCare-4.7.1-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.7.1/IdleCare-4.7.1-Setup.exe) dosyasını aç. Kurulum yönetici izni ister ve .NET 10 çalışma ortamını içerir. Türkçe, İngilizce veya Rusça seçebilirsin.
 
-Kurulum dosyası dijital imzalı olmadığı için Windows bilinmeyen yayıncı uyarısı gösterebilir. Dosyanın SHA-256 değerini [sürüm notlarında belirtilen değerle](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.0) karşılaştırabilirsin.
+Kurulum dosyası dijital imzalı olmadığı için Windows bilinmeyen yayıncı uyarısı gösterebilir. Dosyanın SHA-256 değerini [sürüm notlarında belirtilen değerle](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.7.1) karşılaştırabilirsin.
 
 IdleCare zaten kuruluysa değişikliklerini kaydet. Devam eden bakım veya bekleyen yeniden başlatma varsa tamamlanmasını bekle. **Genel → IdleCare Güncellemelerini Denetle** seçeneğini kullan. IdleCare, kurulumu açmadan önce indirilen dosyanın SHA-256 değerini doğrular.
 
@@ -50,7 +56,7 @@ IdleCare zaten kuruluysa değişikliklerini kaydet. Devam eden bakım veya bekle
 
 Tam bakımın ilk adımında IdleCare bir Windows geri yükleme noktası oluşturur. Sistem Koruması kapalıysa veya Windows bu noktayı oluşturamazsa temizlik başlamadan bakım durur.
 
-![IdleCare 4.7.0’da akıllı önbellek temizliği açık, İndirilenler ve Geri Dönüşüm Kutusu temizliği kapalı](docs/images/cleanup-tr.png)
+![IdleCare’de akıllı önbellek temizliği açık, İndirilenler ve Geri Dönüşüm Kutusu temizliği kapalı](docs/images/cleanup-tr.png)
 
 Yeni profilde **0 gün**, İndirilenler ve Geri Dönüşüm Kutusu temizliğini kapalı tutar. Tarayıcı geçmişi ve kayıtlı sekmeler de varsayılan olarak korunur.
 
@@ -90,6 +96,6 @@ Windows’ta **Ayarlar → Uygulamalar → Yüklü uygulamalar → IdleCare → 
 
 ## Kaynak kodu ve geliştirme
 
-[v4.7.0 kaynak kodu](https://github.com/AtakanBaba29/IdleCare/tree/v4.7.0) · [Derleme kılavuzu](IdleCare.Desktop/README.md) · [Testler](IdleCare.CompatibilityTests) · [Kurulum betiği](IdleCare.Installer) · [Sürüm geçmişi](History.txt) · [Hata bildir](https://github.com/AtakanBaba29/IdleCare/issues/new)
+[v4.7.1 kaynak kodu](https://github.com/AtakanBaba29/IdleCare/tree/v4.7.1) · [Derleme kılavuzu](IdleCare.Desktop/README.md) · [Testler](IdleCare.CompatibilityTests) · [Kurulum betiği](IdleCare.Installer) · [Sürüm geçmişi](History.txt) · [Hata bildir](https://github.com/AtakanBaba29/IdleCare/issues/new)
 
 IdleCare, yapay zekâ tarafından üretilen kodlarla geliştirilen bir C# ve WPF uygulamasıdır. [MIT Lisansı](LICENSE) ile yayımlanır.
