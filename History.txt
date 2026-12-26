@@ -1,3 +1,8 @@
+IdleCare 4.7.3
+
+- Sistem ve Güncellemeler sekmesine Oyun ve kayıt bölümü eklendi. Arka plan kaydını ve Xbox Game Bar'ı kapatma seçenekleri ilk açılışta işaretsizdir. Değişiklikler kaydedildiğinde uygulanır. İşaret kaldırılıp kaydedildiğinde IdleCare'in değiştirdiği önceki Windows değerleri geri yüklenir.
+- Arka plan izleyicisi artık kilitli grafik önbelleklerini yeniden denerken kapatılmış temizlik ayarlarını dikkate alır.
+
 IdleCare 4.7.2
 
 - NVIDIA DXCache ve EBWebView ShaderCache temizliğinde açık uygulamaları kapatmadan Windows'un izin verdiği dosyalar son kullanımda silinmek üzere işaretlenir. Beş parçalı EBWebView önbelleği birlikte denetlenir.

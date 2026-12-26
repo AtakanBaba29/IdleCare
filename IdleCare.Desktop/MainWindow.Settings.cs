@@ -58,7 +58,7 @@ public partial class MainWindow
             foreach (var (element, render) in _statusMessages.ToArray()) SetStatus(element, render);
             RenderDiskHealth();
             AboutLink.Inlines.Clear();
-            AboutLink.Inlines.Add(new Run(T("IdleCare 4.7.2 · Hakkında")));
+            AboutLink.Inlines.Add(new Run(T("IdleCare 4.7.3 · Hakkında")));
         }
         finally
         {
@@ -180,7 +180,8 @@ public partial class MainWindow
         AddSection(SystemSettingsPanel, "Windows Bileşen Deposu (DISM)", ["HaftalikAgirIsler", "EskiBilesenleriTemizle", "ResetBase"]);
         AddInfo(SystemSettingsPanel, string.Empty, "ResetBase açılırsa el ile başlatılan ve haftalık ağır bakımda çalışır. Eski Windows güncellemeleri geri alınamaz hale gelir.");
 
-        AddSection(SystemSettingsPanel, "Diğer sistem ayarları", ["OyunModuAcikTut", "OlayTaramasi"]);
+        BuildGamingSettings();
+        AddSection(SystemSettingsPanel, "Diğer sistem ayarları", ["OlayTaramasi"]);
         AddSection(UnusedApplicationsPanel, "Kullanılmayan uygulamalar", ["KullanilmayanUygulamalariTara", "KullanilmayanUygulamaGun"]);
 
         foreach (var name in ApplicationOptionNames)
@@ -226,7 +227,11 @@ public partial class MainWindow
         AddListSetting(ApplicationsAdvancedSettingsPanel, "KapatilmayacakUygulamalar");
     }
 
-    private void AddSection(Panel host, string title, string[] fields)
+    internal void BuildGamingSettings() =>
+        AddSection(SystemSettingsPanel, "Oyun ve kayıt", ["OyunModuAcikTut", "ArkaPlanOyunKaydiniKapat", "XboxGameBarKapat"],
+            "Game Bar seçeneği kumandayla açmayı ve elle oyun kaydını da kapatır. Bazı Windows sürümlerinde Win + G çalışmaya devam edebilir. Değişiklikler kaydedildiğinde uygulanır.");
+
+    private void AddSection(Panel host, string title, string[] fields, string? note = null)
     {
         var panel = new StackPanel();
         Grid.SetIsSharedSizeScope(panel, true);
@@ -246,6 +251,9 @@ public partial class MainWindow
                 AddListSetting(panel, name);
         }
 
+        if (note != null)
+            panel.Children.Add(new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 2, 6, 6),
+                Foreground = new SolidColorBrush(Color.FromRgb(78, 96, 120)), LineHeight = 20 });
         host.Children.Add(CreateCard(panel, Brushes.White, Color.FromRgb(228, 234, 242), 12, new Thickness(18, 16, 18, 10)));
     }
 

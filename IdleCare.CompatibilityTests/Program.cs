@@ -229,6 +229,7 @@ foreach (var language in new[] { "en-US", "ru-RU" })
 using (var data = JsonDocument.Parse("""
     {"boSTaDaKiKa":34,"BakimAraligiSaat":48,"CpuEsigiYuzde":22,"AgEsigiKbs":344,
      "MinimumPilYuzdesi":32,"DusukPildeBakimiErtele":false,"OyunModuAcikTut":true,
+     "DirectXShaderOnbellegiTemizle":false,"EkUygulamaOnbellegiTemizle":false,
      "Extra":{"BostaDakika":1},"TempEskiGun":43}
     """))
 {
@@ -237,6 +238,8 @@ using (var data = JsonDocument.Parse("""
     Check(schedule.CpuEsigiYuzde == 22 && schedule.AgEsigiKBs == 344, "schedule load thresholds");
     Check(schedule.MinimumPilYuzdesi == 32 && !schedule.DusukPildeBakimiErtele && schedule.OyunModuAcikTut,
         "schedule power and game options");
+    Check(!schedule.DirectXShaderOnbellegiTemizle && !schedule.EkUygulamaOnbellegiTemizle,
+        "standby retry honors disabled shader and application cache cleanup");
     Check(schedule.AdditionalProperties is null && schedule.TempEskiGun == new MaintenanceSettings().TempEskiGun,
         "standby keeps only scheduling settings");
 }
@@ -393,5 +396,6 @@ CacheTests.Run(Check);
 ShaderLockTests.Run(Check);
 SmartCleanupTests.Run(Check);
 MaintenanceOutcomeTests.Run(Check);
+GamingSettingsTests.Run(Check);
 EtaTests.Run(Check);
 Console.WriteLine($"{count} checks passed");

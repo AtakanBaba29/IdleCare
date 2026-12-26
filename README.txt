@@ -1,4 +1,6 @@
-IdleCare 4.7.2
+IdleCare 4.7.3
+
+Sistem ve Güncellemeler → Oyun ve kayıt bölümündeki arka plan kaydını ve Xbox Game Bar'ı kapatma seçenekleri varsayılan olarak işaretsizdir. Değişiklikler kaydettiğinizde uygulanır. Game Bar seçeneği kumandayla açmayı ve elle kaydı da kapatır. Bazı Windows sürümlerinde Win + G çalışmaya devam edebilir. Önceki ayarlara dönmek için işareti kaldırıp kaydedin.
 Bilgisayar bakım ve izleme uygulaması
 
 BAKIM TERCİHLERİ

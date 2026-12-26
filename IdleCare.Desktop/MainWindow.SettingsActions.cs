@@ -10,6 +10,8 @@ public partial class MainWindow
 {
     private static string SettingLabel(string key) => key switch
     {
+        "ArkaPlanOyunKaydiniKapat" => "Arka planda oyun videosu kaydını kapat",
+        "XboxGameBarKapat" => "Xbox Game Bar’ı devre dışı bırak",
         "BostaDakika" => "Bilgisayar bu kadar dakika hareketsiz kalınca bakım başlasın", "BakimAraligiSaat" => "İki bakım arasında en az", "CpuEsigiYuzde" => "İşlemci (CPU) kullanımı bunun üstündeyse başlama (oyun, render vb.)", "AgEsigiKBs" => "Ağ trafiği bunun üstündeyse başlama (büyük indirme devam ediyorsa)",
         "OyunModuAcikTut" => "Windows Oyun Modu kapalıysa otomatik aç", "KullanilmayanUygulamalariTara" => "Uzun süredir kullanılmayan uygulama ve oyunları bulup kaldırmayı sor", "KullanilmayanUygulamaGun" => "Uygulama bu kadar gündür açılmadıysa aday göster (0 = tarama kapalı)", "Bildirim" => "Bakım tamamlanınca masaüstünde Windows bildirimi göster", "DusukPildeBakimiErtele" => "Pil düzeyi düşükken otomatik bakımı ertele", "MinimumPilYuzdesi" => "Otomatik bakım için en az pil düzeyi", "GuvenliYenidenBaslat" => "Windows güncellemesi yeniden başlatma isterse otomatik yeniden başlatma başlat", "YenidenBaslatmaHemen" => "Boşta kalmayı beklemeden başlat (5 dakikalık iptal sayacı uygulanır)", "OlculuAgKontrolu" => "Windows ölçülü/roaming ağlarında Windows, sürücü, uygulama ve Defender indirmelerini durdur", "EkOlculuAglar" => "Hotspot/ölçülü Wi-Fi profil adları (noktalı virgülle ayırın)", "OlayTaramasi" => "Sistem olay günlüğünü tara (beklenmedik kapanma, mavi ekran, disk arızası)", "HaftalikAgirIsler" => "Haftada bir DISM bileşen deposu taraması ve derin temizliği yap",
         "ClearTemporaryFiles" => "Geçici dosyaları ve çökme raporlarını temizle",
@@ -48,7 +50,7 @@ public partial class MainWindow
         ["KullanilmayanUygulamaGun"] = (0, 365)
     };
 
-    private bool TryReadSettingsFromUi(out MaintenanceSettings settings)
+    internal bool TryReadSettingsFromUi(out MaintenanceSettings settings)
     {
         settings = CloneSettings(_settings);
         foreach (var property in typeof(MaintenanceSettings).GetProperties())
@@ -177,6 +179,11 @@ public partial class MainWindow
             SetStatus(FooterText, "Ayarlar kaydedildi.");
             return true;
         }
+        catch (GamingSettingsException exception)
+        {
+            ShowValidationError(() => T(exception.Message));
+            return false;
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             ShowValidationError(() => T("Ayarlar kaydedilemedi. Klasör izinlerini kontrol edin."));
@@ -207,6 +214,10 @@ public partial class MainWindow
             }
             RefreshSaveButton();
             SetStatus(FooterText, "Varsayılan ayarlar uygulandı ve kaydedildi.");
+        }
+        catch (GamingSettingsException exception)
+        {
+            ShowValidationError(() => T(exception.Message));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

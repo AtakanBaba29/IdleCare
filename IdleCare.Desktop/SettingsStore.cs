@@ -24,10 +24,12 @@ public sealed class SettingsStore
 
     public string? LastLoadWarning { get; private set; }
 
-    public SettingsStore() : this(null) { }
+    private readonly GamingSettings? _gaming;
+    public SettingsStore() : this(null, GamingSettings.CurrentUser) { }
 
-    internal SettingsStore(string? directory)
+    internal SettingsStore(string? directory, GamingSettings? gaming = null)
     {
+        _gaming = gaming;
         _directoryPath = directory ?? IdleCarePaths.UserStateDirectory;
         _lastRunPath = Path.Combine(_directoryPath, "last-maintenance.txt");
         _lastHeavyPath = Path.Combine(_directoryPath, "last-heavy-maintenance.txt");
@@ -43,8 +45,8 @@ public sealed class SettingsStore
         }
     }
 
-    // This projection can only defer work. Always load and validate the complete
-    // settings again before a run. Keep the normal recovery path for invalid files.
+    // Include the permissions used by the pending shader queue between runs.
+    // Always load and validate the complete settings before a new maintenance run.
     internal Task<MaintenanceSettings> LoadMonitorAsync()
     {
         if (_migrationWarning is null && !File.Exists(_reviewMarkerPath) && File.Exists(_settingsPath))
@@ -81,6 +83,9 @@ public sealed class SettingsStore
             else if (Is(nameof(plan.DusukPildeBakimiErtele))) plan.DusukPildeBakimiErtele = item.Value.GetBoolean();
             else if (Is(nameof(plan.MinimumPilYuzdesi))) plan.MinimumPilYuzdesi = item.Value.GetInt32();
             else if (Is(nameof(plan.OyunModuAcikTut))) plan.OyunModuAcikTut = item.Value.GetBoolean();
+            else if (Is(nameof(plan.DirectXShaderOnbellegiTemizle))) plan.DirectXShaderOnbellegiTemizle = item.Value.GetBoolean();
+            else if (Is(nameof(plan.EkUygulamaOnbellegiTemizle))) plan.EkUygulamaOnbellegiTemizle = item.Value.GetBoolean();
+            else if (Is(nameof(plan.KucukResimOnbellegiTemizle))) plan.KucukResimOnbellegiTemizle = item.Value.GetBoolean();
         }
         NormalizeMonitorPlan(plan);
         return plan;
@@ -183,13 +188,15 @@ public sealed class SettingsStore
         {
             // Only an explicit change in preview owns a skip. Other windows may have
             // changed the saved list since this editor loaded.
-            settings.AtlananSurumler = resetVersions ? [] : ReadCurrentSettingsForSave().AtlananSurumler;
+            var previous = ReadCurrentSettingsForSave();
+            settings.AtlananSurumler = resetVersions ? [] : previous.AtlananSurumler;
             if (versionChanges is not null) VersionSkips.Apply(settings, versionChanges);
             // The editor does not own these timestamps. A background run may have
             // finished or repaired a bad timestamp while this window was open.
             LoadRunTime(settings);
             settings.LastHeavyMaintenanceAt = ReadTimestamp(_lastHeavyPath);
-            PersistSettings(settings);
+            if (_gaming is null) PersistSettings(settings);
+            else _gaming.Save(previous, settings, () => PersistSettings(settings));
         });
         return Task.CompletedTask;
     }

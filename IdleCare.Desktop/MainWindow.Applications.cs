@@ -166,6 +166,11 @@ public partial class MainWindow
             return;
         }
         try { await SaveEditorSettingsAsync(settings, preview.VersionChanges); }
+        catch (GamingSettingsException exception)
+        {
+            SetStatus(AppListStatusText, exception.Message);
+            return;
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             SetStatus(AppListStatusText, "Ayarlar kaydedilemedi. Klasör izinlerini kontrol edin.", " " + exception.Message);

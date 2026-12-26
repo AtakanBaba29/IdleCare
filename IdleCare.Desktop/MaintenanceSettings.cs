@@ -50,6 +50,8 @@ public sealed class MaintenanceSettings
     public bool DusukPildeBakimiErtele { get; set; } = true;
     public int MinimumPilYuzdesi { get; set; } = 25;
     public bool OyunModuAcikTut { get; set; }
+    public bool ArkaPlanOyunKaydiniKapat { get; set; }
+    public bool XboxGameBarKapat { get; set; }
     public bool KullanilmayanUygulamalariTara { get; set; } = true;
     public int KullanilmayanUygulamaGun { get; set; } = 90;
     public bool OlculuAgKontrolu { get; set; } = true;
