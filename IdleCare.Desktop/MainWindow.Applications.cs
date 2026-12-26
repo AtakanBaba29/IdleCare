@@ -214,7 +214,7 @@ public partial class MainWindow
         {
             var totals = new AppUpdateSummary(allOutcomes);
             SetStatus(AppListStatusText, () => totals.Format(_settings.Language));
-            WindowsNotificationService.ShowAppUpdateComplete(_settings, totals, latestBatchResult.OutcomeWithPrevious(allOutcomes));
+            await WindowsNotificationService.ShowAppUpdateComplete(_settings, totals, latestBatchResult.OutcomeWithPrevious(allOutcomes));
         }
     }
 

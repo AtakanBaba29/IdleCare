@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Xml.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -25,7 +26,7 @@ internal sealed class StartupEntry
     public bool IsRegistry { get; init; }
 }
 
-internal sealed record BatteryHealthResult(string Summary, string ReportPath);
+internal sealed record BatteryHealthResult(string Summary, string ReportPath, double? HealthPercent);
 
 internal static class DiagnosticsService
 {
@@ -40,10 +41,10 @@ internal static class DiagnosticsService
         AllowAutoRedirect = true
     }) { Timeout = TimeSpan.FromSeconds(12) };
 
-    public static async Task<IReadOnlyList<DiskHealthEntry>> ReadDiskHealthAsync(CancellationToken token, bool elevated)
+    public static async Task<IReadOnlyList<DiskHealthEntry>> ReadDiskHealthAsync(CancellationToken token)
     {
         const string script = "$ErrorActionPreference='Stop'; $rows=@(Get-PhysicalDisk | ForEach-Object { $d=$_; $r=$null; $denied=$false; try { $r=$d | Get-StorageReliabilityCounter -ErrorAction Stop } catch { $denied=$_.Exception.StatusCode -eq 'AccessDenied' -or $_.CategoryInfo.Category -eq 'PermissionDenied' -or $_.Exception.HResult -eq -2147217405 }; [pscustomobject]@{ Denied=$denied; Name=$d.FriendlyName; Media=[string]$d.MediaType; Health=[string]$d.HealthStatus; Size=[long]$d.Size; Temperature=if($null -ne $r){$r.Temperature}else{$null}; Wear=if($null -ne $r){$r.Wear}else{$null}; ReadErrors=if($null -ne $r){$r.ReadErrorsTotal}else{$null}; WriteErrors=if($null -ne $r){$r.WriteErrorsTotal}else{$null} } }); ConvertTo-Json -InputObject $rows -Depth 4 -Compress";
-        var output = elevated ? await ElevatedDiskRead(script, token) : await RunProcessAsync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], TimeSpan.FromSeconds(45), token);
+        var output = await ElevatedDiskRead(script, token);
         if (output.ExitCode != 0)
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(output.Error) ? "Windows sürücü sağlık bilgilerini okuyamadı." : output.Error.Trim());
         if (string.IsNullOrWhiteSpace(output.Output)) return [];
@@ -87,30 +88,42 @@ internal static class DiagnosticsService
     {
         var stateDirectory = IdleCarePaths.GetWritableStateDirectory();
         var reportPath = Path.Combine(stateDirectory, "battery-report.html");
-        var report = await RunProcessAsync("powercfg.exe", ["/batteryreport", "/output", reportPath], TimeSpan.FromSeconds(30), token);
+        var powercfg = Path.Combine(Environment.SystemDirectory, "powercfg.exe");
+        var report = await RunProcessAsync(powercfg, ["/batteryreport", "/output", reportPath], TimeSpan.FromSeconds(30), token);
         if (report.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(report.Error) ? "Windows pil raporu oluşturamadı." : report.Error.Trim());
 
-        const string script = "$s=@(Get-CimInstance -Namespace root/wmi -ClassName BatteryStaticData -ErrorAction SilentlyContinue); $f=@(Get-CimInstance -Namespace root/wmi -ClassName BatteryFullChargedCapacity -ErrorAction SilentlyContinue); $rows=@(foreach($x in $s){$y=$f | Where-Object {$_.InstanceName -eq $x.InstanceName} | Select-Object -First 1; if($x.DesignedCapacity -gt 0 -and $y.FullChargedCapacity -gt 0){[pscustomobject]@{Design=[long]$x.DesignedCapacity; Full=[long]$y.FullChargedCapacity}}}); ConvertTo-Json -InputObject $rows -Compress";
-        var capacities = await RunProcessAsync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], TimeSpan.FromSeconds(25), token);
-        if (capacities.ExitCode == 0 && !string.IsNullOrWhiteSpace(capacities.Output))
+        var xml = Path.Combine(stateDirectory, $"battery-{Guid.NewGuid():N}.xml");
+        try
         {
-            try
-            {
-                using var document = JsonDocument.Parse(capacities.Output);
-                var rows = document.RootElement.ValueKind == JsonValueKind.Array ? document.RootElement.EnumerateArray().ToArray() : [document.RootElement];
-                var summaries = rows.Select(row =>
-                {
-                    var design = row.GetProperty("Design").GetInt64();
-                    var full = row.GetProperty("Full").GetInt64();
-                    var ratio = 100d * full / design;
-                    return $"Tasarım kapasitesi {design:N0} mWh · Tam dolum kapasitesi {full:N0} mWh · Ölçülen kapasite %{ratio:N0}";
-                }).ToArray();
-                if (summaries.Length > 0) return new(string.Join(Environment.NewLine, summaries), reportPath);
-            }
-            catch (JsonException) { }
-            catch (InvalidOperationException) { }
+            var current = await RunProcessAsync(powercfg, ["/batteryreport", "/xml", "/output", xml], TimeSpan.FromSeconds(30), token);
+            if (current.ExitCode == 0 && BatteryCapacity(XDocument.Load(xml)) is { } capacity)
+                return new($"Tasarım kapasitesi {capacity.Design:N0} mWh · Tam dolum kapasitesi {capacity.Full:N0} mWh", reportPath, capacity.Percent);
         }
-        return new("Pil kapasitesi Windows tarafından okunamadı. Ayrıntılı Windows pil raporu oluşturuldu; açmak için rapor düğmesini kullanın.", reportPath);
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException or TimeoutException)
+        {
+            // Keep the readable HTML report when the device does not provide valid measurements.
+        }
+        finally
+        {
+            try { File.Delete(xml); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return new("Pil kapasitesi Windows tarafından okunamadı. Ayrıntılı Windows pil raporu oluşturuldu; açmak için rapor düğmesini kullanın.", reportPath, null);
+    }
+
+    internal static (long Design, long Full, double Percent)? BatteryCapacity(XDocument report)
+    {
+        if (report.Root is not { } root || root.Name.LocalName != "BatteryReport") return null;
+        var ns = root.Name.Namespace;
+        long design = 0, full = 0;
+        foreach (var cell in root.Element(ns + "Batteries")?.Elements(ns + "Battery") ?? [])
+        {
+            if (!uint.TryParse(cell.Element(ns + "DesignCapacity")?.Value, out var rated) ||
+                !uint.TryParse(cell.Element(ns + "FullChargeCapacity")?.Value, out var charged) ||
+                rated is 0 or uint.MaxValue || charged is 0 or uint.MaxValue || charged > rated * 1.5) return null;
+            design += rated;
+            full += charged;
+        }
+        return design == 0 ? null : (design, full, Math.Min(100, Math.Round(100d * full / design, 1, MidpointRounding.AwayFromZero)));
     }
 
     public static IReadOnlyList<StartupEntry> ReadStartupEntries()
@@ -364,9 +377,9 @@ internal static class DiagnosticsService
             : string.Join(Environment.NewLine, parsed);
     }
 
-    private sealed record ProcessOutput(int ExitCode, string Output, string Error);
+    internal sealed record ProcessOutput(int ExitCode, string Output, string Error);
 
-    private static async Task<ProcessOutput> RunProcessAsync(string executable, IEnumerable<string> arguments, TimeSpan timeout, CancellationToken token)
+    internal static async Task<ProcessOutput> RunProcessAsync(string executable, IEnumerable<string> arguments, TimeSpan timeout, CancellationToken token)
     {
         var start = new ProcessStartInfo(executable)
         {

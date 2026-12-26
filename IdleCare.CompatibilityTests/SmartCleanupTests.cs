@@ -52,7 +52,21 @@ internal static class SmartCleanupTests
                 foreach (var next in Controls(child)) yield return next;
             }
         }
-        window.BuildCleaningSettings();
+        window.BuildSettingsEditor();
+        var memory = Controls(window.CleaningSettingsPanel).OfType<CheckBox>().Where(c =>
+            MemoryCleanup.Options.Append("RamTemizle").Select(MainWindow.SettingLabel).Contains(c.Content?.ToString())).ToList();
+        var main = memory.Single(x => x.Content?.ToString() == MainWindow.SettingLabel("RamTemizle"));
+        check(memory.Count == 9 && memory.Except([main]).All(c => !c.IsEnabled), "eight WPF RAM options disabled until explicitly enabled");
+        main.IsChecked = true;
+        check(memory.All(c => c.IsEnabled), "RAM master switch enables all choices");
+        memory.Single(c => c.Content?.ToString() == MainWindow.SettingLabel("RamBekleme")).IsChecked = true;
+        check(!memory.Single(c => c.Content?.ToString() == MainWindow.SettingLabel("RamDusuk")).IsEnabled,
+            "all priorities disables redundant low priority choice");
+        main.IsChecked = false;
+        window.BuildDiagnosticsPanel();
+        var actions = Controls(window.DiagnosticsPanel).OfType<Button>().Select(c => c.Content?.ToString()).ToList();
+        check(actions.Contains("Sürücü Sağlığını Tara") && !actions.Contains("Yönetici izniyle ölç") &&
+            actions.Contains("Windows Pil Raporunu Aç"), "one WPF disk scan and Windows battery report actions");
         window.BuildCleanupHistoryPanel();
         check(Controls(window.CleaningSettingsPanel).OfType<CheckBox>().Any(c => c.Content?.ToString() == "Akıllı önbellek temizliği"),
             "WPF adaptive cleanup setting is in cleaning");

@@ -13,6 +13,15 @@ internal static class MaintenanceOutcomeTests
         var now = DateTimeOffset.Now;
         AppUpdateOutcome Attempt(string status) => new(now, "Vendor.App", "App", "1", "2", status, "", "winget");
         var failed = new MaintenanceResult();
+        var full = new MaintenanceResult();
+        full.CompletedSteps.AddRange(["GeriYukleme", "Temp", "Disk", "Uygulamalar", "DefenderTarama"]);
+        full.AppUpdateResults.Add(Attempt("Failed"));
+        full.SkipFile("Cache", 5);
+        full.SummaryLines.Add("Uygulamalar|W|0/1");
+        Expect(full.Outcome == "Warnings" && MaintenanceHistoryStore.CreateEntry(full).Status == "Uyarılarla tamamlandı",
+            "one failed update cannot mark a completed maintenance run as failed");
+        full.AppUpdatesCancelled = true;
+        Expect(full.Outcome == "Cancelled", "a real cancellation overrides completed steps");
         failed.AppUpdateResults.Add(Attempt("Failed"));
         failed.SummaryLines.Add("Uygulamalar|W|1 başarısız");
         var error = new MaintenanceResult();

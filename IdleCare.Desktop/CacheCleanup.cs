@@ -23,10 +23,19 @@ internal sealed partial class CacheCleanup
 
     // Limit live cleanup to standalone cache entries. Databases, sessions, indexes,
     // journals and multi-file caches in a running app must stay consistent.
+    private static bool ExplorerCache(string path)
+    {
+        if (Path.GetDirectoryName(path) is not { } folder ||
+            !folder.EndsWith(@"\Microsoft\Windows\Explorer", StringComparison.OrdinalIgnoreCase)) return false;
+        var name = Path.GetFileName(path);
+        return (name.StartsWith("thumbcache_", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("iconcache_", StringComparison.OrdinalIgnoreCase)) && name.EndsWith(".db", StringComparison.OrdinalIgnoreCase);
+    }
+
     internal static bool LiveEntry(string path)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
-        return extension is ".cache" or ".nvph" or ".nvgl" or ".shader" or ".dxcache"
+        return ExplorerCache(path) || extension is ".cache" or ".nvph" or ".nvgl" or ".shader" or ".dxcache"
             || (extension is ".jpg" or ".jpeg" or ".webp" or ".png" or ".bmp"
                 && string.Equals(Path.GetFileName(Path.GetDirectoryName(path)), "thumbnails", StringComparison.OrdinalIgnoreCase));
     }
@@ -91,7 +100,7 @@ internal sealed partial class CacheCleanup
                 for (var n = 0; n < pending.Count; n++) Report(pending.Label, result, 32);
             foreach (var group in scheduled.GroupBy(item => item.Label))
             {
-                var note = $"{group.Key} · Kilitli önbellek, izleyici çalışırken yeniden denenecek ({group.Sum(item => item.Count):N0})";
+                var note = $"{group.Key} · Windows kullanıyor, arka planda yeniden denenecek ({group.Sum(item => item.Count):N0})";
                 result.Details.Add(note);
                 result.SummaryLines.Add("Temp|I|" + note);
             }
@@ -136,15 +145,16 @@ internal sealed partial class CacheCleanup
     private bool TryClean(Pending item, MaintenanceResult result, out int error)
     {
         if (item.Blocks is not null) return TryWebView(item, result, out error);
-        // Only recognized disposable shaders may have a writer. Windows must
-        // explicitly grant DELETE access. Never close another process's handle.
+        // Only recognized disposable shaders and Explorer caches may have a writer.
+        var disposable = NvidiaShader(item.Path) || ExplorerCache(item.Path);
+        // Windows must explicitly grant DELETE access. Never close another process's handle.
         var handle = Open(item.Path, Delete | ReadAttributes, FileShare.None);
         var shared = false;
         error = handle.IsInvalid ? Marshal.GetLastWin32Error() : 0;
         if (error == 32 && LiveEntry(item.Path))
         {
             handle.Dispose();
-            handle = Open(item.Path, Delete | ReadAttributes, NvidiaShader(item.Path) ? Shared : FileShare.Read);
+            handle = Open(item.Path, Delete | ReadAttributes, disposable ? Shared : FileShare.Read);
             error = handle.IsInvalid ? Marshal.GetLastWin32Error() : 0;
             shared = true;
         }
@@ -155,10 +165,11 @@ internal sealed partial class CacheCleanup
                 return true; // Replaced, modified, linked or no longer a regular file.
             // FILE_DISPOSITION_INFO on this exact handle; never delete by name after checking it.
             int remove = 1;
-            if (!SetFileInformationByHandle(handle, 4, ref remove, sizeof(int)))
+            if (!SetFileInformationByHandle(handle, 4, ref remove, sizeof(int)) &&
+                !TryRemoveReadOnly(handle, shared, out error))
             {
-                int disposition = Marshal.GetLastWin32Error();
-                error = disposition == 5 && NvidiaShader(item.Path)
+                int disposition = error;
+                error = disposition == 5 && disposable
                     ? ShaderDispositionError(handle, disposition) : disposition;
                 return false;
             }
@@ -171,6 +182,19 @@ internal sealed partial class CacheCleanup
             }
             return true;
         }
+    }
+
+    private static bool TryRemoveReadOnly(SafeFileHandle handle, bool shared, out int error)
+    {
+        error = Marshal.GetLastWin32Error();
+        if (shared || error != 5 || !GetFileInformationByHandle(handle, out var info) || info.Links != 1 ||
+            (info.Attributes & (FileAttributes.Directory | FileAttributes.ReadOnly | FileAttributes.ReparsePoint)) != FileAttributes.ReadOnly)
+            return false;
+        // FileDispositionInfoEx, DELETE | IGNORE_READONLY_ATTRIBUTE. No ACL or attribute changes.
+        int flags = 0x11;
+        if (SetFileInformationByHandle(handle, 21, ref flags, sizeof(int))) return true;
+        error = Marshal.GetLastWin32Error();
+        return false;
     }
 
     private static Stamp? Snapshot(SafeFileHandle handle)

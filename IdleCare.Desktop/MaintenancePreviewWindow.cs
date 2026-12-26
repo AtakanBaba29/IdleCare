@@ -37,18 +37,18 @@ internal static class MaintenancePreviewService
                 { NoFiles = complete && count == 0 });
         }
 
+        if (MemoryCleanup.Selected(settings).Any())
+            rows.Add(new("RAM temizliği", "—", "—", "Seçili bellek işlemleri yürütülecek."));
+
         if (settings.TarayiciOnbellegiTemizle)
         {
             var running = new[] { "chrome", "msedge", "brave", "opera", "firefox" }.Where(IsRunning).ToArray();
             rows.Add(new("Tarayıcı önbelleği", "—", "Boyut tahmini yok", running.Length > 0
                 ? "Açık tarayıcılar bakım sırasında atlanabilir: " + string.Join(", ", running)
-                : "Yalnızca kapalı tarayıcıların önbelleği temizlenir."));
+                : "Giriş yapılan sitelerin verileri ayırt edilemiyorsa profil korunur."));
         }
         if (settings.EkUygulamaOnbellegiTemizle)
             rows.Add(new("Uygulama önbellekleri ve günlükleri", "—", "Kısmi tarama", "Açık uygulamalarda uygun önbellek dosyaları temizlenir. Etkin günlükler ve veritabanları korunur."));
-        if (settings.EkUygulamaOnbellegiTemizle && settings.TarayiciOnbellegiTemizle)
-            rows.Add(new("Windows WebCache", "—", "Boyut tahmini yok", "Windows web önbelleği temizlenir. Çerezler ve ziyaret geçmişi korunur."));
-
         if (settings.IndirilenlerGun > 0)
         {
             var downloadPath = IdleCarePaths.DownloadsDirectory;

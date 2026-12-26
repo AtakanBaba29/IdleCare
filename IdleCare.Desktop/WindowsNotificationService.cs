@@ -1,7 +1,5 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Threading;
+using System.Text;
+using System.Xml.Linq;
 
 namespace IdleCare.Desktop;
 
@@ -9,78 +7,50 @@ internal static class WindowsNotificationService
 {
     public static void ShowMaintenanceComplete(MaintenanceSettings settings, MaintenanceResult result)
     {
-        var app = Application.Current;
-        if (app is null || app.Dispatcher.HasShutdownStarted) return;
+        if (!settings.Bildirim || result.SafetyStopped || result.AppUpdatesCancelled) return;
         var message = result.SummaryForLanguage(settings.Language);
-        if (result.SummaryLines.Any(line => line.Split('|', 3) is [_, "W" or "E", _]))
+        if (result.SummaryLines.Any(line => MaintenanceResult.SummaryLevel(line) is 'W' or 'E'))
             message += "\n" + UiTranslations.Translate("Bakım notlarını İzleme sekmesinde görebilirsiniz.", settings.Language);
-        _ = ShowWhenNotGamingAsync(app, settings, result.Outcome == "Completed" ? "IdleCare Bakımı Tamamlandı" :
-            MaintenanceResult.Title(result.Outcome), message, messageIsLocalized: true);
+        var title = result.Outcome == "Completed" ? "IdleCare Bakımı Tamamlandı" : MaintenanceResult.Title(result.Outcome);
+        // The maintenance worker has no UI context and may exit immediately after this call.
+        SendAsync(UiTranslations.Translate(title, settings.Language), message).GetAwaiter().GetResult();
     }
 
-    public static void ShowAppUpdateComplete(MaintenanceSettings settings, AppUpdateSummary summary, string outcome)
+    public static Task ShowAppUpdateComplete(MaintenanceSettings settings, AppUpdateSummary summary, string outcome) =>
+        settings.Bildirim ? SendAsync(UiTranslations.Translate(MaintenanceResult.Title(outcome, appsOnly: true),
+            settings.Language), summary.Format(settings.Language)) : Task.CompletedTask;
+
+    internal static string ToastXml(string title, string message) =>
+        new XElement("toast", new XElement("visual", new XElement("binding", new XAttribute("template", "ToastGeneric"),
+            new XElement("text", title), new XElement("text", message)))).ToString(SaveOptions.DisableFormatting);
+
+    // Windows owns delivery, quiet hours, expiry, and notification history. No custom popup fallback.
+    internal static string ToastScript(string title, string message)
     {
-        if (!settings.Bildirim) return;
-        var app = Application.Current;
-        if (app is null || app.Dispatcher.HasShutdownStarted) return;
-        var message = summary.Format(settings.Language);
-        _ = ShowWhenNotGamingAsync(app, settings, MaintenanceResult.Title(outcome, appsOnly: true), message, messageIsLocalized: true);
+        var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes(ToastXml(title, message)));
+        return "$ErrorActionPreference='Stop';" +
+            "[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime] | Out-Null;" +
+            "[Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime] | Out-Null;" +
+            "$xml=[Windows.Data.Xml.Dom.XmlDocument]::new();" +
+            "$xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + payload + "')));" +
+            "$toast=[Windows.UI.Notifications.ToastNotification]::new($xml);" +
+            "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('IdleCare.Desktop').Show($toast)";
     }
 
-    private static async Task ShowWhenNotGamingAsync(Application app, MaintenanceSettings settings, string title, string message, bool messageIsLocalized = false)
+    private static async Task SendAsync(string title, string message)
     {
-        var deadline = DateTimeOffset.UtcNow.AddHours(3);
-        while (DateTimeOffset.UtcNow < deadline && !app.Dispatcher.HasShutdownStarted)
+        try
         {
-            if (GameActivityDetector.IsFullscreenGameForeground())
-            {
-                await Task.Delay(TimeSpan.FromSeconds(20));
-                continue;
-            }
-
-            var shown = false;
-            await app.Dispatcher.InvokeAsync(() =>
-            {
-                if (GameActivityDetector.IsFullscreenGameForeground() || app.Dispatcher.HasShutdownStarted) return;
-            var toast = new Window
-            {
-                Title = "IdleCare",
-                Width = 360,
-                MinHeight = 118,
-                SizeToContent = SizeToContent.Height,
-                WindowStyle = WindowStyle.None,
-                AllowsTransparency = true,
-                Background = Brushes.Transparent,
-                ResizeMode = ResizeMode.NoResize,
-                ShowInTaskbar = false,
-                Topmost = true,
-                ShowActivated = false,
-                WindowStartupLocation = WindowStartupLocation.Manual
-            };
-            toast.Left = SystemParameters.WorkArea.Right - toast.Width - 18;
-            toast.SizeChanged += (_, _) => toast.Top = Math.Max(SystemParameters.WorkArea.Top,
-                SystemParameters.WorkArea.Bottom - toast.ActualHeight - 18);
-            var border = new Border
-            {
-                Background = new SolidColorBrush(Color.FromRgb(24, 42, 70)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(76, 119, 183)),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(16)
-            };
-            var content = new StackPanel();
-            content.Children.Add(new TextBlock { Text = UiTranslations.Translate(title, settings.Language), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 14 });
-            content.Children.Add(new TextBlock { Text = messageIsLocalized ? message : UiTranslations.Translate(message, settings.Language), Foreground = new SolidColorBrush(Color.FromRgb(218, 228, 240)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0) });
-            border.Child = content;
-            toast.Content = border;
-            toast.Show();
-            shown = true;
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
-            timer.Tick += (_, _) => { timer.Stop(); toast.Close(); };
-            timer.Start();
-            }, DispatcherPriority.Background);
-            if (shown) return;
-            await Task.Delay(TimeSpan.FromSeconds(10));
+            var powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+            var sent = await DiagnosticsService.RunProcessAsync(powershell,
+                ["-NoProfile", "-NonInteractive", "-Command", ToastScript(title, message)], TimeSpan.FromSeconds(10),
+                CancellationToken.None).ConfigureAwait(false);
+            if (sent.ExitCode != 0) System.Diagnostics.Trace.TraceWarning("Windows notification unavailable.");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException
+            or TimeoutException or ArgumentException or System.ComponentModel.Win32Exception)
+        {
+            System.Diagnostics.Trace.TraceWarning("Windows notification unavailable: " + ex.GetType().Name);
         }
     }
 }

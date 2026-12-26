@@ -391,6 +391,7 @@ MonitoringTaskInstaller.SetMonitorPolicy((object)taskDefinition);
 Check((bool)!taskDefinition.Settings.Enabled && (bool)!taskDefinition.Settings.DisallowStartIfOnBatteries &&
     (bool)!taskDefinition.Settings.StopIfGoingOnBatteries && (string)taskDefinition.Settings.ExecutionTimeLimit == "PT0S",
     "updating a disabled definition preserves its disabled state");
+MaintenanceOptionsTests.Run(Check);
 CycleTests.Run(Check);
 CacheTests.Run(Check);
 ShaderLockTests.Run(Check);

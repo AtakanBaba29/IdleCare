@@ -207,7 +207,7 @@ public partial class MainWindow
         {
             foreach (var detail in completion.Details) ResultList.Items.Add(detail);
             if (completion.SkippedFiles > 0)
-                ResultList.Items.Add($"{completion.SkippedFiles:N0} files were skipped because they were unavailable or in use.");
+                ResultList.Items.Add($"{T("Atlanan dosya")}: {completion.SkippedFiles:N0}");
 
             SetStatus(HeaderStatusText, MaintenanceResult.Title(completion.Outcome ??
                 (completion.SafetyStopped ? "SafetyStopped" : completion.Succeeded ? "Completed" : exitCode == 2 ? "Cancelled" : "Failed")));
@@ -277,7 +277,7 @@ public partial class MainWindow
             ResultList.Items.Clear();
             if (result.Details.Count == 0) ResultList.Items.Add("No eligible files were found.");
             else foreach (var detail in result.Details) ResultList.Items.Add(detail);
-            if (result.SkippedFiles > 0) ResultList.Items.Add($"{result.SkippedFiles:N0} files were skipped because they were unavailable or in use.");
+            if (result.SkippedFiles > 0) ResultList.Items.Add($"{T("Atlanan dosya")}: {result.SkippedFiles:N0}");
 
             SetStatus(HeaderStatusText, MaintenanceResult.Title(result.Outcome));
             SetStatus(MaintenanceStatusText, () => result.SafetyStopped

@@ -8,7 +8,7 @@ namespace IdleCare.Desktop;
 // Reads, validates, saves, and resets the settings shown by MainWindow.Settings.cs.
 public partial class MainWindow
 {
-    private static string SettingLabel(string key) => key switch
+    internal static string SettingLabel(string key) => key switch
     {
         "ArkaPlanOyunKaydiniKapat" => "Arka planda oyun videosu kaydını kapat",
         "XboxGameBarKapat" => "Xbox Game Bar’ı devre dışı bırak",
@@ -23,6 +23,15 @@ public partial class MainWindow
         "DnsOnbellegiTemizle" => "DNS önbelleği",
         "StoreOnbellegiTemizle" => "Microsoft Store önbelleği",
         "TeslimOptimizasyonuTemizle" => "Windows Teslim İyileştirme dosyaları",
+        "RamTemizle" => "Bakım sırasında RAM temizle",
+        "RamCalisma" => "Çalışma kümeleri",
+        "RamSistem" => "Sistem dosya önbelleği",
+        "RamDosya" => "Değiştirilen dosyaları diske yaz",
+        "RamDusuk" => "Bekleme listesi · yalnızca düşük öncelik",
+        "RamBekleme" => "Bekleme listesi · tüm öncelikler",
+        "RamSayfa" => "Değiştirilen bellek sayfalarını diske yaz",
+        "RamKayit" => "Kayıt defteri önbelleği",
+        "RamBirlestir" => "Aynı bellek sayfalarını birleştir",
         "KucukResimOnbellegiTemizle" => "Küçük resimler ve simgeler",
         "DirectXShaderOnbellegiTemizle" => "DirectX gölgelendirici önbelleği",
         "EkUygulamaOnbellegiTemizle" => "Uygulama önbellekleri ve günlükleri",

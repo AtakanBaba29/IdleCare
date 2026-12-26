@@ -52,8 +52,7 @@ internal sealed partial class CacheCleanup
 
         private Pending? Resolve(Ticket ticket, MaintenanceSettings? settings)
         {
-            if (ticket is not { Relative.Length: > 0 and <= 512, Files.Length: 1 or 5 }
-                || settings is { DirectXShaderOnbellegiTemizle: false }) return null;
+            if (ticket is not { Relative.Length: > 0 and <= 512, Files.Length: 1 or 5 }) return null;
 
             var parts = ticket.Relative.Split('\\');
             if (parts.Length is < 3 or > 6 || parts.Any(part => string.IsNullOrWhiteSpace(part)
@@ -63,7 +62,12 @@ internal sealed partial class CacheCleanup
             if (!Path.IsPathFullyQualified(root)) return null;
             var path = Path.Combine(root, ticket.Relative);
             var folder = Path.GetDirectoryName(path)!;
-            if (ticket.Files.Length == 1)
+            if (!ticket.Low && ticket.Files.Length == 1 && parts.Length == 4 && ExplorerCache(path))
+            {
+                if (settings is { KucukResimOnbellegiTemizle: false }) return null;
+            }
+            else if (settings is { DirectXShaderOnbellegiTemizle: false }) return null;
+            else if (ticket.Files.Length == 1)
             {
                 if (parts.Length != 3 || !NvidiaShader(path) || ticket.Low && settings is { EkUygulamaOnbellegiTemizle: false })
                     return null;
@@ -108,7 +112,7 @@ internal sealed partial class CacheCleanup
                 bool changed = false;
                 foreach (var item in candidates.Take(Limit))
                 {
-                    if (item.Blocks == null && (item.Original == null || !NvidiaShader(item.Path))) continue;
+                    if (item.Blocks == null && item.Original == null) continue;
                     bool useLow = item.Path.StartsWith(low + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
                     var ticket = new Ticket(useLow, Path.GetRelativePath(useLow ? low : local, item.Path),
                         item.Blocks ?? [item.Original!.Value]);

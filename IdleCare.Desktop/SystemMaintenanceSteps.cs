@@ -16,7 +16,18 @@ internal static class SystemMaintenanceSteps
     private const string RestoreFrequencyValue = "SystemRestorePointCreationFrequency";
     private sealed record UnusedAppCandidate(string Name, DateTime LastUsed, string Uninstaller, string Arguments, string[] ProcessNames);
     private sealed record NetworkCost(bool Metered, string ProfileName);
-    private sealed record RestorePointInfo(uint SequenceNumber, string Description);
+    internal sealed record RestorePointInfo(uint SequenceNumber, string Description)
+    {
+        public string Ticket => SequenceNumber.ToString(CultureInfo.InvariantCulture) + ":" + Description;
+    }
+
+    internal static RestorePointInfo[] OwnedPoints(IEnumerable<RestorePointInfo> points, IEnumerable<string> tickets)
+    {
+        var known = tickets.ToHashSet(StringComparer.Ordinal);
+        return points.Where(p => known.Contains(p.Ticket) &&
+            Regex.IsMatch(p.Description, @"\AIdleCare Bakım [0-9]{8}-[0-9]{6} [a-f0-9]{32}\z"))
+            .OrderBy(p => p.SequenceNumber).ToArray();
+    }
     private sealed record RestoreFrequencySnapshot(bool HadValue, object? Value, RegistryValueKind Kind);
     private static readonly HashSet<string> GenericProcessNameTokens = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -124,7 +135,7 @@ internal static class SystemMaintenanceSteps
                 result.Details.Add("Windows'un 24 saatlik geri yükleme noktası kısıtlaması değiştirilemedi: " + exception.Message);
             }
             dynamic input = systemRestore.Methods_.Item("CreateRestorePoint").InParameters.SpawnInstance_();
-            var description = $"IdleCare Bakım {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
+            var description = $"IdleCare Bakım {DateTime.Now:yyyyMMdd-HHmmss} {Guid.NewGuid():N}";
             input.Description = description;
             input.RestorePointType = 12; // MODIFY_SETTINGS
             input.EventType = 100; // BEGIN_SYSTEM_CHANGE
@@ -186,9 +197,18 @@ internal static class SystemMaintenanceSteps
         try
         {
             var points = ReadSystemRestorePoints(services);
-            var idleCarePoints = points
-                .Where(point => point.Description.StartsWith("IdleCare Bakım ", StringComparison.OrdinalIgnoreCase))
-                .ToArray();
+            // A description prefix is not proof of ownership. Only enroll this run's
+            // unique WMI readback in the machine's administrator-owned ledger.
+            var created = points.SingleOrDefault(p => p.Description == result.RestorePoint);
+            if (created is null)
+            {
+                result.SummaryLines.Add("GeriYukleme|W|Yeni nokta doğrulanamadı. Eski geri yükleme noktaları korundu.");
+                return;
+            }
+            using var ledger = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\IdleCare\RestorePoints");
+            var known = ledger.GetValue("Owned") as string[] ?? [];
+            var idleCarePoints = OwnedPoints(points, known.Append(created.Ticket));
+            ledger.SetValue("Owned", idleCarePoints.Select(p => p.Ticket).ToArray(), RegistryValueKind.MultiString);
             var removeCount = Math.Max(0, idleCarePoints.Length - RetainedIdleCareRestorePoints);
             var removed = new List<uint>();
             var failed = new List<uint>();
@@ -196,6 +216,7 @@ internal static class SystemMaintenanceSteps
             {
                 try
                 {
+                    if (!ReadSystemRestorePoints(services).Contains(point)) continue;
                     RemoveSystemRestorePoint(point.SequenceNumber);
                     removed.Add(point.SequenceNumber);
                     result.Details.Add($"Geri yükleme saklama: eski IdleCare noktası kaldırıldı (SequenceNumber {point.SequenceNumber}).");
@@ -206,7 +227,10 @@ internal static class SystemMaintenanceSteps
                     result.Details.Add($"IdleCare geri yükleme noktası {point.SequenceNumber} silinemedi: {exception.Message}");
                 }
             }
-            var remainingIdleCare = removeCount == 0 ? idleCarePoints.Length : ReadSystemRestorePoints(services).Count(point => point.Description.StartsWith("IdleCare Bakım ", StringComparison.OrdinalIgnoreCase));
+            var remainingIdleCare = idleCarePoints.Length - removed.Count;
+            if (removed.Count > 0)
+                ledger.SetValue("Owned", idleCarePoints.Where(p => !removed.Contains(p.SequenceNumber))
+                    .Select(p => p.Ticket).ToArray(), RegistryValueKind.MultiString);
             result.Details.Add($"Geri yükleme saklama: son {RetainedIdleCareRestorePoints} IdleCare noktası korunur; Windows ve diğer uygulamaların noktalarına dokunulmaz.");
             result.SummaryLines.Add($"GeriYukleme|{(failed.Count == 0 ? "S" : "W")}|{remainingIdleCare} IdleCare geri yükleme noktası saklanıyor; diğer noktalar korunuyor{(removed.Count > 0 ? "; eski IdleCare noktaları temizlendi" : string.Empty)}.");
         }

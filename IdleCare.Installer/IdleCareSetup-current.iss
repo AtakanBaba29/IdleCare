@@ -1,6 +1,6 @@
 ﻿#define AppName "IdleCare"
-#define AppVersion "4.7.5"
-#define PayloadDir "..\..\outputs\IdleCare-4.7.5-current"
+#define AppVersion "4.8.0"
+#define PayloadDir "..\..\outputs\IdleCare-4.8.0-current"
 
 [Setup]
 AppId={{7F24E73B-BE7D-4E07-9775-A8C45D4D1F5C}
@@ -15,12 +15,12 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-OutputDir=..\..\outputs\IdleCare-4.7.5-current
-OutputBaseFilename=IdleCare-4.7.5-Setup
+OutputDir=..\..\outputs\IdleCare-4.8.0-current
+OutputBaseFilename=IdleCare-4.8.0-Setup
 SetupIconFile=..\IdleCare.Desktop\app.ico
 UninstallDisplayName=IdleCare {#AppVersion}
 UninstallDisplayIcon={app}\IdleCare.exe
-VersionInfoVersion=4.7.5.0
+VersionInfoVersion=4.8.0.0
 VersionInfoCompany=IdleCare
 VersionInfoDescription=IdleCare Setup
 VersionInfoProductName=IdleCare
@@ -70,7 +70,7 @@ Source: "{#PayloadDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\History.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\IdleCare"; Filename: "{app}\IdleCare.exe"; WorkingDir: "{app}"
+Name: "{autoprograms}\IdleCare"; Filename: "{app}\IdleCare.exe"; WorkingDir: "{app}"; AppUserModelID: "IdleCare.Desktop"; AppUserModelToastActivatorCLSID: "A01996C6-F7DE-4367-90E8-3E4E8A34E67D"
 Name: "{autoprograms}\{cm:UninstallProgram,IdleCare}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\IdleCare"; Filename: "{app}\IdleCare.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 

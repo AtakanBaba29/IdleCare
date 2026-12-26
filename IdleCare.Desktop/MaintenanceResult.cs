@@ -96,7 +96,8 @@ public sealed class MaintenanceResult
         var apps = new AppUpdateSummary(previous.Concat(AppUpdateResults));
         if (RebootRequired || RestartPending || apps.Restart > 0) return "RestartRequired";
         if (SummaryLines.Any(line => SummaryLevel(line) == 'E') ||
-            (apps.Failed > 0 && apps.Failed == apps.Latest.Length)) return "Failed";
+            (apps.Failed > 0 && apps.Failed == apps.Latest.Length &&
+                !CompletedSteps.Any(s => s is not ("Uygulamalar" or "GeriYukleme")))) return "Failed";
         if (apps.Failed + apps.Unverified + apps.Skipped + apps.Reopen > 0 || WarningSteps.Count > 0 ||
             SummaryLines.Any(line => SummaryLevel(line) == 'W')) return "Warnings";
         return "Completed";
@@ -112,7 +113,7 @@ public sealed class MaintenanceResult
         "Cancelled" => appsOnly ? "Uygulama güncellemesi iptal edildi." : "Bakım iptal edildi",
         "PlanClosed" => "Önceki bakım planı kapatıldı.",
         "Failed" => appsOnly ? "Uygulama güncellemesi başarısız." : "Bakım tamamlanamadı",
-        "Warnings" => appsOnly ? "Uygulama güncellemesi uyarılarla sonuçlandı." : "Bakım uyarılarla sonuçlandı.",
+        "Warnings" => appsOnly ? "Uygulama güncellemesi uyarılarla sonuçlandı." : "Bakım uyarılarla tamamlandı.",
         _ => "Bakım sonucu doğrulanamadı"
     };
 

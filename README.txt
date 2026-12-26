@@ -1,4 +1,4 @@
-IdleCare 4.7.5
+IdleCare 4.8.0
 Bilgisayar bakım ve izleme uygulaması
 
 SİSTEM AYARLARI
@@ -26,7 +26,11 @@ Yeni profillerde İndirilenler ve Geri Dönüşüm Kutusu temizliği, geçmiş v
 - Temizlik Geçmişi sekmesinde son 30 günlük alan ve aktif süre özeti
 - Geçici dosya, önbellek ve gizlilik temizliği
 - Uygulamayı kapatmadan uygun önbellekleri temizleme ve bakım sırasında kilidi açılan dosyaları yeniden deneme
-- Uygulama ve tarayıcı önbelleği birlikte seçildiğinde Windows WebCache içeriği Windows üzerinden temizlenir. Çerezler, çevrimdışı kayıtlar ve ziyaret geçmişi bu işlemin dışındadır.
+- Chrome, Edge, Brave, Firefox ve Opera kapalıyken önbellekleri denetlenir. Oturum açılan sitelerin geçici dosyaları ayırt edilemiyorsa profil atlanır. Paylaşılan Windows WebCache korunur.
+- RAM temizliği varsayılan olarak kapalıdır. Temizlik bölümündeki sekiz işlemden istediklerinizi seçebilirsiniz. Tüm öncelikleri boşaltma, düşük öncelikli listeyi de kapsar. Önbellekleri boşaltmak uygulamaları geçici olarak yavaşlatabilir.
+- Windows izin verirse uygun önbellek dosyaları kullanım bittiğinde silinir. İzleme açıkken kilitli NVIDIA, WebView ve Gezgin önbellekleri 24 saate kadar yeniden denenir.
+- IdleCare yalnızca kendi oluşturduğunu doğruladığı geri yükleme noktalarından son beşini saklar. Diğer noktalar korunur.
+- Bakım ve uygulama güncellemesi bildirimlerini Windows gösterir. Windows bildirim ayarları ve Rahatsız Etmeyin geçerlidir.
 - Windows, sürücü, WinGet ve Microsoft Store uygulama güncellemeleri
 - Bakım ilerlemesi, kalan süre tahmini ve rapor dışa aktarma
 - Seçilen uygulamaların güncellenmesi PowerShell penceresinde uygulama sırası ve sonucunu gösterir
@@ -37,7 +41,7 @@ Uygulamalar sekmesindeki Gelişmiş seçenekler bölümünde güncellenmeyecek p
 
 Ayarlar %LOCALAPPDATA%\IdleCare\settings.json dosyasında saklanır. İzleme durumu ve günlükler %LOCALAPPDATA%\IdleCare altındadır.
 
-Windows sistem pili bildiriyorsa Genel sekmesinde düşük pil eşiği, Tanılama sekmesinde pil sağlığı görünür. Bir seçeneği kapattığınızda ona bağlı alanlar kilitlenir ve kayıtlı değerler korunur.
+Windows sistem pili bildiriyorsa Genel sekmesinde düşük pil eşiği, Tanılama sekmesinde pil sağlığı görünür. Pil Sağlığını Ölç düğmesi raporu oluşturur ve tam dolum kapasitesinin tasarım kapasitesine oranını gösterir. Ölçüm yoksa yüzde verilmez. Sürücü sağlığı taraması yönetici onayı ister. Yalnızca Ethernet kullanıldığında ölçülü ağ ayarları gizlenir. Bir seçeneği kapattığınızda ona bağlı alanlar kilitlenir ve kayıtlı değerler korunur.
 
 Değiştirdiğiniz ayarın yanında kayıtlı ve yeni değeri görünür. Geri al düğmesi ilgili ayarı tek başına geri alır. İzleme sekmesinde otomatik bakımı bir saat erteleyebilir veya ertelemeyi erken kaldırabilirsiniz. Başarısız güncellemelerin sonuç penceresinde Hata Ayrıntısını Kopyala düğmesi yer alır.
 

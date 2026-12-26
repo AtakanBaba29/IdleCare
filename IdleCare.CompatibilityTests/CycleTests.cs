@@ -27,7 +27,7 @@ internal static class CycleTests
         var signal = Path.Combine(path, "cancel.request");
         var defer = new AutomaticMaintenancePause(path);
         var cost = new Dictionary<string, double> { ["Uygulamalar"] = 4, ["WinUpdate"] = 40, ["Suruculer"] = 8 };
-        var steps = MonitorStatusReader.Steps;
+        var steps = MonitorStatusReader.Steps.Where(s => s.Name != "Ram").ToArray();
         var all = steps.Select(s => s.Name).Where(s => s != "GeriYukleme").ToArray();
         try
         {

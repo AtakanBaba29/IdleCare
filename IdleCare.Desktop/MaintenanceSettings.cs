@@ -10,6 +10,15 @@ public sealed class MaintenanceSettings
     public int BakimAraligiSaat { get; set; } = 24;
     public int CpuEsigiYuzde { get; set; } = 35;
     public int AgEsigiKBs { get; set; } = 500;
+    public bool RamTemizle { get; set; }
+    public bool RamCalisma { get; set; }
+    public bool RamSistem { get; set; }
+    public bool RamDosya { get; set; }
+    public bool RamDusuk { get; set; } = true;
+    public bool RamBekleme { get; set; }
+    public bool RamSayfa { get; set; }
+    public bool RamKayit { get; set; }
+    public bool RamBirlestir { get; set; }
     public int TempEskiGun { get; set; } = 7;
     public bool TarayiciOnbellegiTemizle { get; set; } = true;
     public bool KucukResimOnbellegiTemizle { get; set; } = true;

@@ -134,7 +134,7 @@ public static class BackgroundMonitor
                         idleMinutes = idle.TotalMinutes;
                         needMinutes = Math.Max(1, settings.BostaDakika);
                         efficiency?.SetWaiting(false);
-                        if (prepareNotifications is not null && (settings.Bildirim || settings.KullanilmayanUygulamalariTara))
+                        if (prepareNotifications is not null && settings.KullanilmayanUygulamalariTara)
                             await prepareNotifications();
                         cancellationToken.ThrowIfCancellationRequested();
                         if (wake.Pending || SystemStatus.GetIdleTime().TotalMinutes < needMinutes)

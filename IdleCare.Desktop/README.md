@@ -16,7 +16,10 @@ Windows masaüstü bakım uygulamasının C# / .NET 10 / WPF sürümü. Eski Idl
 - **Xbox Game Bar’ı devre dışı bırak** kumandayla açmayı ve Game Bar üzerinden kayıt almayı kapatır. Uygulama yüklü kalır. Bazı Windows sürümlerinde Win + G ile açılabilir.
 - Bir seçeneğin işaretini kaldırıp kaydettiğinizde IdleCare, değiştirdiği Windows değerlerini geri yükler. Sonradan Windows üzerinden yaptığınız değişiklikleri korur. Önceki değerler kullanıcı hesabında saklanır.
 
-- **Grafik önbellekleri** için Windows silme izni verirse açık dosya son kullanım bittiğinde silinir. IdleCare, kilitli NVIDIA DXCache dosyalarını ve EBWebView ShaderCache grubunu izleme açıkken en fazla 24 saat yeniden dener. Yalnızca bekleyen kayıtlar denetlenir. Dosya değişirse veya ilgili temizlik ayarı kapatılırsa istek geçersiz olur. Bekleyen dosyalar silinen boyuta dahil edilmez.
+- **RAM temizliği** isteğe bağlıdır. Çalışma kümeleri, sistem dosya önbelleği, değiştirilmiş dosyalar, iki bekleme listesi seçeneği, değiştirilmiş sayfalar, kayıt defteri ve bellek sayfası birleştirme işlemleri ayrı seçilir. Desteklenmeyen sistem işlemleri raporlanır. Bu işlemler performans artışı garantisi vermez.
+- **Tarayıcı önbelleği** yalnızca kapalı tarayıcılarda temizlenir. Oturum izleri bulunan veya doğrulanamayan profiller atlanır. Firefox ve Opera için yerel klasör ile gezici profil birlikte denetlenir.
+- **Windows bildirimleri** kurulumun Başlat menüsüne kaydettiği IdleCare.Desktop kimliğini kullanır.
+- **Grafik ve Gezgin önbellekleri** için Windows silme izni verirse açık dosya son kullanım bittiğinde silinir. IdleCare, kilitli NVIDIA DXCache dosyalarını ile EBWebView ShaderCache grubunu ve Gezgin küçük resim önbelleklerini izleme açıkken en fazla 24 saat yeniden dener. Yalnızca bekleyen kayıtlar denetlenir. Dosya değişirse veya ilgili temizlik ayarı kapatılırsa istek geçersiz olur. Bekleyen dosyalar silinen boyuta dahil edilmez.
 
 - **WinGet güncellemelerinde** IdleCare yalnızca paket kimliğiyle eşleştirilmiş işlem adlarına kapatma isteği gönderir. Açık uygulama kesin olarak eşleştirilemiyorsa onu elle kapatıp tekrar deneyin. Korumalı uygulamalar için IdleCare kapatma isteği göndermez.
 - **Temizlik Geçmişi** son 30 günün tamamlanan bakım sayısına yalnızca normal veya uyarılarla tamamlanan bakımları ekler. Disk değişimi ve süre ölçümleri, yarıda kalan oturumlarda yapılan işlemleri de kapsar.
@@ -36,15 +39,15 @@ dotnet build .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release
 Çalışma ortamını içeren tek dosyalı Windows x64 paketi için şu komutu kullanın.
 
 ```powershell
-dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.7.5-current
+dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.8.0-current
 ```
 
 ### Kurulum paketini oluşturma
 
-Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.7.5-current\IdleCare-4.7.5-Setup.exe` konumuna yazılır.
+Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.8.0-current\IdleCare-4.8.0-Setup.exe` konumuna yazılır.
 
 ~~~powershell
-$payload = '..\outputs\IdleCare-4.7.5-current'
+$payload = '..\outputs\IdleCare-4.8.0-current'
 dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -p:DebugType=None -o $payload
 if ($LASTEXITCODE -ne 0) { throw "Derleme başarısız." }
 Copy-Item -LiteralPath .\README.txt, .\History.txt -Destination $payload -Force
@@ -120,7 +123,7 @@ Diğer adımlar sistem olay günlüğünü tarar, Windows Defender tanımların�
 
 ## Yönetici ve geri alma bilgisi
 
-Sistem geri yükleme noktası her tam bakımın ilk adımıdır. Geri yükleme oluşturma için gereken Windows sıklık ayarı yalnızca bu işlem süresince değiştirilir ve önceki değerine geri döndürülür. Saklama sırasında yalnızca IdleCare'in oluşturduğu noktalar değerlendirilir ve en yeni beş nokta tutulur; Windows'un ve diğer uygulamaların noktaları silinmez. Sistem Koruması kapalıysa veya nokta oluşturulamazsa tam bakım güvenlik için durur.
+Sistem geri yükleme noktası her tam bakımın ilk adımıdır. Geri yükleme oluşturma için gereken Windows sıklık ayarı yalnızca bu işlem süresince değiştirilir ve önceki değerine geri döndürülür. IdleCare, oluşturduğu noktanın sıra numarasını ve benzersiz açıklamasını kaydeder. Saklama sınırı yalnızca iki bilginin de eşleştiği noktaların en yeni beşini korur. Kullanıcıya ait ve kayıtsız noktalar korunur. Sistem Koruması kapalıysa veya nokta oluşturulamazsa tam bakım güvenlik için durur.
 
 `ResetBase` eski Windows güncellemelerinin kaldırılmasını engeller. El ile bakımda bu işlem ayrıca onaylanır; haftalık ağır bakım etkinse ayara göre otomatik çalışabilir. Uygulama güncellemelerinde açık uygulama kapatma ve `ZorlaKapat` da kaydedilmemiş çalışmayı kaybettirebilir.
 

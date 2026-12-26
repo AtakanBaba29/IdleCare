@@ -41,6 +41,7 @@ public static class MonitorStatusReader
         new("WinUpdate", "Windows güncellemeleri", 45), new("Suruculer", "Sürücü güncellemeleri", 30),
         new("Uygulamalar", "Uygulama güncellemeleri", 70), new("Kullanilmayanlar", "Kullanılmayan uygulamalar", 6),
         new("DefenderGuncelle", "Defender tanımları", 12), new("DefenderTarama", "Defender hızlı tarama", 85),
+        new("Ram", "RAM temizliği", 5),
         new("AgirIsler", "Bileşen temizliği (DISM)", 150)
     ];
 

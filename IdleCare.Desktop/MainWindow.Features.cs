@@ -21,7 +21,7 @@ public partial class MainWindow
     private WrapPanel? _diskButtons;
     private Button? _openBatteryReport;
     private Border? _batterySection;
-    private TextBlock? _batteryStatus;
+    private TextBlock? _batteryStatus, _batteryPercent;
     private TextBox? _networkStatus;
     private TextBlock? _repairStatus;
     private string? _batteryReportPath;
@@ -52,13 +52,12 @@ public partial class MainWindow
         BuildCleanupHistoryPanel();
     }
 
-    private void BuildDiagnosticsPanel()
+    internal void BuildDiagnosticsPanel()
     {
         DiagnosticsPanel.Children.Clear();
         DiagnosticsPanel.Children.Add(new TextBlock { Text = "Sistem Tanılama", FontSize = 21, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(27, 53, 84)), Margin = new Thickness(2, 0, 0, 8) });
         var diskButtons = _diskButtons = new WrapPanel();
         diskButtons.Children.Add(CreateButton("Sürücü Sağlığını Tara", DiskHealth_Click, 190));
-        diskButtons.Children.Add(CreateButton("Yönetici izniyle ölç", (_, _) => ScanDisk(true), 185));
         _diskGrid = CreateGrid(("Sürücü", nameof(DiskHealthEntry.Name), 1.5), ("Tür", nameof(DiskHealthEntry.Media), 85), ("Durum", nameof(DiskHealthEntry.Health), 90), ("Sıcaklık", nameof(DiskHealthEntry.Temperature), 85), ("Yıpranma", nameof(DiskHealthEntry.Wear), 85), ("Hatalar", nameof(DiskHealthEntry.Errors), 1.4), ("Kapasite", nameof(DiskHealthEntry.Size), 105));
         _diskStatus = new TextBlock { TextWrapping = TextWrapping.Wrap };
         _diskGrid.MaxHeight = 210;
@@ -73,6 +72,10 @@ public partial class MainWindow
         _openBatteryReport = CreateButton("Windows Pil Raporunu Aç", OpenBatteryReport_Click, 205);
         _openBatteryReport.IsEnabled = false;
         batteryButtons.Children.Add(_openBatteryReport);
+        _batteryPercent = new TextBlock { Text = "—", VerticalAlignment = VerticalAlignment.Center,
+            FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("AccentBrush"),
+            Margin = new Thickness(12, 4, 4, 4) };
+        batteryButtons.Children.Add(_batteryPercent);
         _batteryStatus = new TextBlock { Text = "Yalnızca pili bulunan ve Windows ölçüm verisi sağlayan cihazlarda görünür.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 8, 4, 2), Foreground = new SolidColorBrush(Color.FromRgb(59, 77, 101)) };
         _batterySection = CreateSection("Pil Sağlığı", batteryButtons, _batteryStatus);
         DiagnosticsPanel.Children.Add(_batterySection);
@@ -208,23 +211,25 @@ public partial class MainWindow
         return grid;
     }
 
-    private void DiskHealth_Click(object sender, RoutedEventArgs e) => ScanDisk(false);
-
-    private async void ScanDisk(bool elevated)
+    private async void DiskHealth_Click(object sender, RoutedEventArgs e)
     {
         if (_diskButtons?.IsEnabled != true) return;
         _diskButtons.IsEnabled = false;
+        _diskRows = [];
+        RenderDiskHealth();
         SetStatus(_diskStatus!, "Sürücü güvenilirlik bilgileri okunuyor…");
         try
         {
-            var rows = await DiagnosticsService.ReadDiskHealthAsync(CancellationToken.None, elevated);
+            var rows = await DiagnosticsService.ReadDiskHealthAsync(CancellationToken.None);
             _diskRows = rows;
             RenderDiskHealth();
             SetStatus(_diskStatus!, rows.Count == 0 ? "Windows uyumlu fiziksel sürücü sağlık verisi sunmadı. Destek bilgisi olmayan diskin sağlıklı olduğu varsayılmaz." : "Windows’un sunduğu ölçümler gösteriliyor.");
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
         {
-            SetStatus(_diskStatus!, "Sürücü sağlığı okunamadı:" + " " + exception.Message);
+            if (exception is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 })
+                SetStatus(_diskStatus!, "Yönetici onayı iptal edildi.");
+            else SetStatus(_diskStatus!, "Sürücü sağlığı okunamadı:", " " + exception.Message);
         }
         finally { _diskButtons.IsEnabled = true; }
     }
@@ -235,11 +240,14 @@ public partial class MainWindow
         button.IsEnabled = false;
         _openBatteryReport!.IsEnabled = false;
         _batteryReportPath = null;
+        SetStatus(_batteryPercent!, "—");
         SetStatus(_batteryStatus!, "Windows pil raporu hazırlanıyor…");
         try
         {
             var result = await DiagnosticsService.ReadBatteryHealthAsync(CancellationToken.None);
             _batteryReportPath = result.ReportPath;
+            if (result.HealthPercent is double percent)
+                SetStatus(_batteryPercent!, () => string.Format(System.Globalization.CultureInfo.GetCultureInfo(_settings.Language), T("Pil sağlığı: {0:P1}"), percent / 100));
             SetStatus(_batteryStatus!, result.Summary);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)

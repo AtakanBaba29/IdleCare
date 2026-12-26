@@ -25,6 +25,50 @@ internal static class ShaderLockTests
         }
         try
         {
+            var explorer = local.CreateSubdirectory(@"Microsoft\Windows\Explorer");
+            var thumb = Path.Combine(explorer.FullName, "thumbcache_96.db");
+            var onlyThumbs = new MaintenanceSettings { KucukResimOnbellegiTemizle = true, DirectXShaderOnbellegiTemizle = false };
+            try
+            {
+                void Thumbnail(MaintenanceResult result)
+                {
+                    result.Caches.FollowUp = queue;
+                    CleanupEngine.CleanTarget(new("Explorer", explorer.FullName, DateTime.MinValue, ["thumbcache_*.db"]) { Cache = true }, result, default);
+                    result.Caches.Retry(result, default, true);
+                }
+                File.WriteAllText(thumb, "cache");
+                using (var gate = File.Open(thumb, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    var locked = new MaintenanceResult();
+                    Thumbnail(locked);
+                    check(locked.SkippedFiles == 0 && locked.ReclaimedBytes == 0 && File.Exists(queueFile),
+                        "exclusive thumbnail is queued without claiming space");
+                }
+                check(queue.Process(onlyThumbs, DateTimeOffset.UtcNow, default).Removed == 1 && !File.Exists(thumb),
+                    "thumbnail queue is independent of shader settings");
+                File.WriteAllText(thumb, "cache");
+                using (var gate = File.Open(thumb, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    var sharedResult = new MaintenanceResult();
+                    Thumbnail(sharedResult);
+                    check(sharedResult.Caches.OnCloseCount == 1 && sharedResult.DeletedFiles == 0 && gate.ReadByte() == 'c',
+                        "Explorer can keep reading a delete-shared cache until close");
+                }
+                check(!File.Exists(thumb), "shared thumbnail removed on final close");
+            }
+            finally
+            {
+                File.Delete(thumb);
+                explorer.Delete(); explorer.Parent!.Delete(); explorer.Parent.Parent!.Delete();
+            }
+            File.WriteAllText(gpu, "shader");
+            File.SetAttributes(gpu, FileAttributes.ReadOnly);
+            try
+            {
+                var cleaned = RunFolder(nvidia);
+                check(cleaned.DeletedFiles == 1 && !File.Exists(gpu), "Windows removes disposable read-only NVIDIA shader by handle");
+            }
+            finally { if (File.Exists(gpu)) File.SetAttributes(gpu, FileAttributes.Normal); }
             File.WriteAllText(gpu, "shader");
             using (var shared = File.Open(gpu, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
             {

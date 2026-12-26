@@ -20,6 +20,7 @@ internal static class MaintenancePlan
 
     internal static bool Includes(string name, MaintenanceSettings settings, bool heavyDue) => name switch
     {
+        "Ram" => MemoryCleanup.Selected(settings).Any(),
         "AgirIsler" => heavyDue,
         "GeriYukleme" => settings.GeriYuklemeNoktasi,
         "Temp" => settings.ClearTemporaryFiles || settings.WindowsGunlukleriniTemizle

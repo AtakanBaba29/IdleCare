@@ -58,7 +58,7 @@ public partial class MainWindow
             foreach (var (element, render) in _statusMessages.ToArray()) SetStatus(element, render);
             RenderDiskHealth();
             AboutLink.Inlines.Clear();
-            AboutLink.Inlines.Add(new Run(T("IdleCare 4.7.5 · Hakkında")));
+            AboutLink.Inlines.Add(new Run(T("IdleCare 4.8.0 · Hakkında")));
         }
         finally
         {
@@ -163,7 +163,7 @@ public partial class MainWindow
         }
     }
 
-    private void BuildSettingsEditor()
+    internal void BuildSettingsEditor()
     {
         ClearSettingsPanels();
 
@@ -176,7 +176,8 @@ public partial class MainWindow
         AddSection(SystemSettingsPanel, "Güncelleme sonrası yeniden başlatma", ["GuvenliYenidenBaslat", "YenidenBaslatmaHemen"]);
         AddInfo(SystemSettingsPanel, string.Empty, "Yalnızca Windows güncellemesi yeniden başlatma gerektirdiğinde kullanılır.\nSayaç İzleme sekmesinden iptal edilebilir.");
         AddSection(SystemSettingsPanel, "Ölçülü ağda indirmeler", ["OlculuAgKontrolu", "EkOlculuAglar"]);
-        AddInfo(SystemSettingsPanel, "Sistem Geri Yükleme Noktası", "Sistem Koruması açık olmalı ve her bakım öncesi geri yükleme noktası oluşturulur. Yalnızca en eski IdleCare noktaları arasından son 5'i tutulur; Windows ve diğer uygulamaların noktaları silinmez.");
+        NetworkOptions.Bind(SystemSettingsPanel, SystemSettingsPanel.Children[SystemSettingsPanel.Children.Count - 1]);
+        AddInfo(SystemSettingsPanel, "Sistem Geri Yükleme Noktası", "Son 5 doğrulanmış IdleCare noktası saklanır. Kendi oluşturduğunuz noktalar ve kaynağı doğrulanamayan eski noktalar korunur.");
         AddSection(SystemSettingsPanel, "Windows Bileşen Deposu (DISM)", ["HaftalikAgirIsler", "EskiBilesenleriTemizle", "ResetBase"]);
         AddInfo(SystemSettingsPanel, string.Empty, "ResetBase açılırsa el ile başlatılan ve haftalık ağır bakımda çalışır. Eski Windows güncellemeleri geri alınamaz hale gelir.");
 
@@ -371,6 +372,8 @@ public partial class MainWindow
         SetDependentCheckBox("ResetBase", "EskiBilesenleriTemizle");
 
         SetInputEnabled("TempEskiGun", GetCheckBoxValue("ClearTemporaryFiles") || GetCheckBoxValue("WindowsGunlukleriniTemizle"));
+        foreach (var option in MemoryCleanup.Options)
+            SetCheckBoxEnabled(option, GetCheckBoxValue("RamTemizle") && (option != "RamDusuk" || !GetCheckBoxValue("RamBekleme")));
         SetCheckBoxEnabled("HaftalikAgirIsler", GetCheckBoxValue("EskiBilesenleriTemizle"));
         var closeApps = GetCheckBoxValue("AcikUygulamalariKapat");
         SetCheckBoxEnabled("ZorlaKapat", closeApps);

@@ -34,11 +34,20 @@ public partial class MainWindow
 
         var browsers = CleaningCard(layout, "\uE774", "Tarayıcı verileri");
         CleaningChecks(browsers, "TarayiciOnbellegiTemizle", "TarayiciGecmisiniTemizle", "TarayiciOturumlariniTemizle");
-        CleaningNote(browsers, "Yalnızca kapalı tarayıcılar temizlenir. Geçmiş ve sekme silme Chrome, Edge ve Brave için geçerlidir. Silinen sekmeler geri yüklenemez.");
+        CleaningNote(browsers, "Chrome, Edge, Brave, Firefox ve Opera kapalıyken taranır. Giriş yapılan sitelerin verileri ayırt edilemiyorsa profil korunur.");
+        CleaningNote(browsers, "Geçmiş ve sekme silme Chrome, Edge ve Brave için geçerlidir. Silinen sekmeler geri yüklenemez.");
 
         var privacy = CleaningCard(layout, "\uE72E", "Gizlilik ve günlükler");
         CleaningChecks(privacy, "SonKullanilanlariTemizle", "PanoGecmisiniTemizle", "WindowsGunlukleriniTemizle");
         CleaningNote(privacy, "Son Kullanılanlar temizlendiğinde dosyalarınız korunur. Windows sorunlarını inceliyorsanız bakım günlüklerini saklayın.");
+
+        var memory = CleaningCard(layout, "\uE950", "RAM temizliği");
+        CleaningChecks(memory, "RamTemizle");
+        CleaningNote(memory, "İsteğe bağlıdır. Önbelleği boşaltmak uygulamaları geçici olarak yavaşlatabilir. Değiştirilen verilerin yazılması disk kullanımını artırabilir.");
+        var choices = new StackPanel { Margin = new Thickness(18, 3, 0, 3) };
+        memory.Children.Add(choices);
+        CleaningChecks(choices, MemoryCleanup.Options);
+        CleaningNote(memory, "Tüm öncelikler seçildiğinde düşük öncelikli liste de temizlenir.");
 
         // Reposition the existing editors so resizing preserves focus, unsaved input and undo.
         int columns = 0;

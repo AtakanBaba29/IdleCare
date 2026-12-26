@@ -20,19 +20,19 @@ internal static class CleanupEngine
     private static readonly string[] BrowserCacheNames = ["Cache", "Code Cache", "GPUCache", "Media Cache", "ShaderCache", "GrShaderCache", "DawnCache"];
     private static readonly string[] AppCacheNames = ["cache", "code cache", "gpu cache", "gpucache", "shadercache", "grshadercache", "dawncache", "media cache", "media_cache", "httpcache", "webcache", "cache2", "cache_data", "thumbnails", "dxcache", "glcache", "nv_cache"];
     private static readonly string[] AppLogNames = ["logs", "log"];
-    private static readonly Browser[] CacheBrowsers =
+    private static Browser[] Browsers(string local) =>
     [
-        new("chrome", "Chrome", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "User Data"), "Chromium"),
-        new("msedge", "Edge", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Edge", "User Data"), "Chromium"),
-        new("brave", "Brave", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BraveSoftware", "Brave-Browser", "User Data"), "Chromium"),
-        new("opera", "Opera", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Opera Software", "Opera Stable"), "Direct"),
-        new("opera", "Opera GX", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Opera Software", "Opera GX Stable"), "Direct"),
-        new("firefox", "Firefox", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Mozilla", "Firefox", "Profiles"), "Firefox")
+        new("chrome", "Chrome", Path.Combine(local, "Google", "Chrome", "User Data"), "Chromium"),
+        new("msedge", "Edge", Path.Combine(local, "Microsoft", "Edge", "User Data"), "Chromium"),
+        new("brave", "Brave", Path.Combine(local, "BraveSoftware", "Brave-Browser", "User Data"), "Chromium"),
+        new("brave", "Brave Beta", Path.Combine(local, "BraveSoftware", "Brave-Browser-Beta", "User Data"), "Chromium"),
+        new("brave", "Brave Nightly", Path.Combine(local, "BraveSoftware", "Brave-Browser-Nightly", "User Data"), "Chromium"),
+        new("opera", "Opera", Path.Combine(local, "Opera Software", "Opera Stable"), "Opera"),
+        new("opera", "Opera GX", Path.Combine(local, "Opera Software", "Opera GX Stable"), "Opera"),
+        new("firefox", "Firefox", Path.Combine(local, "Mozilla", "Firefox", "Profiles"), "Firefox")
     ];
     private static readonly Browser[] ChromiumBrowsers =
-    [
-        CacheBrowsers[0], CacheBrowsers[1], CacheBrowsers[2]
-    ];
+        Browsers(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData))[..3];
 
     [DllImport("user32.dll", SetLastError = true)] private static extern bool OpenClipboard(IntPtr owner);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool EmptyClipboard();
@@ -95,28 +95,22 @@ internal static class CleanupEngine
                 cancellationToken.ThrowIfCancellationRequested();
                 CleanTarget(target, result, cancellationToken);
             }
-            if (settings.TarayiciOnbellegiTemizle) CleanBrowserCaches(result, cancellationToken);
+            if (settings.TarayiciOnbellegiTemizle)
+                CleanBrowserCaches(result, cancellationToken, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), IsProcessRunning);
             if (settings.TarayiciGecmisiniTemizle) CleanBrowserHistory(result, cancellationToken);
             if (settings.TarayiciOturumlariniTemizle) CleanBrowserSessions(result, cancellationToken);
             if (settings.EkUygulamaOnbellegiTemizle)
             {
                 CleanDiscoveredAppCaches(settings, result, cancellationToken);
-                if (settings.TarayiciOnbellegiTemizle)
-                {
-                    try { WindowsWebCache.Clean(result, cancellationToken); }
-                    catch (Exception ex) when (ex is IOException or DllNotFoundException or EntryPointNotFoundException)
-                    {
-                        result.Details.Add(ex.Message);
-                        result.SummaryLines.Add("Temp|W|Windows WebCache temizliği tamamlanamadı.");
-                    }
-                }
+                // A shared WinINet cache has no reliable signed-in profile boundary.
             }
             if (settings.SonKullanilanlariTemizle)
                 CleanTarget(new("Windows Son Kullanılanlar", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Recent"), DateTime.MinValue), result, cancellationToken);
             if (settings.GeriDonusumGun > 0) CleanRecycleBin(settings.GeriDonusumGun, result, cancellationToken);
             if (settings.PanoGecmisiniTemizle) ClearClipboard(result);
             result.Caches.RecordSummary(result, result.DeletedFiles - previousCount, result.ReclaimedBytes - previousBytes);
-            if (settings.DirectXShaderOnbellegiTemizle)
+            if (settings.DirectXShaderOnbellegiTemizle || settings.KucukResimOnbellegiTemizle)
                 result.Caches.FollowUp = CacheCleanup.ShaderQueue.ForUser();
             if (result.DeferredCaches > 0)
                 result.SummaryLines.Add($"Temp|I|Akıllı temizlikte ertelenen klasörler: {result.DeferredCaches}");
@@ -184,6 +178,9 @@ internal static class CleanupEngine
             () => SystemMaintenanceSteps.UpdateDefender(settings, result, cancellationToken));
         Stage("DefenderTarama", "Defender hızlı tarama", "Microsoft Defender hızlı taraması başlatılıyor.",
             () => SystemMaintenanceSteps.RunDefenderQuickScan(result, cancellationToken));
+
+        Stage("Ram", "RAM temizliği", "Seçili bellek işlemleri yürütülüyor.",
+            () => MemoryCleanup.Run(settings, result, cancellationToken));
 
         if (heavyDue)
         {
@@ -274,7 +271,7 @@ internal static class CleanupEngine
 
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (settings.KucukResimOnbellegiTemizle)
-            yield return new("Küçük resim ve simge önbellekleri", Path.Combine(localAppData, "Microsoft", "Windows", "Explorer"), DateTime.MinValue, ["thumbcache*.db", "iconcache*.db"]) { Adaptive = true };
+            yield return new("Küçük resim ve simge önbellekleri", Path.Combine(localAppData, "Microsoft", "Windows", "Explorer"), DateTime.MinValue, ["thumbcache_*.db", "iconcache_*.db"]) { Cache = true };
         if (settings.DirectXShaderOnbellegiTemizle)
         {
             yield return new("DirectX shader önbelleği", Path.Combine(localAppData, "D3DSCache"), DateTime.MinValue) { Cache = true };
@@ -388,24 +385,91 @@ internal static class CleanupEngine
         return result.SkippedFiles == skippedBefore;
     }
 
-    private static void CleanBrowserCaches(MaintenanceResult result, CancellationToken token)
+    internal static void CleanBrowserCaches(MaintenanceResult result, CancellationToken token,
+        string local, string roaming, Func<string, bool> running)
     {
-        foreach (var browser in CacheBrowsers)
+        if (!Path.IsPathFullyQualified(local) || !Path.IsPathFullyQualified(roaming)) return;
+        foreach (var browser in Browsers(local))
         {
             token.ThrowIfCancellationRequested();
-            if (!Directory.Exists(browser.ProfileRoot)) continue;
-            if (IsProcessRunning(browser.Process)) { result.Details.Add($"{browser.Label} önbelleği: tarayıcı açık olduğu için atlandı."); continue; }
-            var profiles = browser.Mode == "Direct" ? [new DirectoryInfo(browser.ProfileRoot)] : SafeDirectories(browser.ProfileRoot).Select(path => new DirectoryInfo(path));
+            var root = browser.ProfileRoot;
+            var stateRoot = browser.Mode == "Chromium" ? root : Path.Combine(roaming, Path.GetRelativePath(local, root));
+            var cacheRoots = browser.Mode == "Opera" ? new[] { root, stateRoot } : [root];
+            if (!cacheRoots.Any(Directory.Exists)) continue;
+            if (running(browser.Process))
+            {
+                result.Details.Add($"{browser.Label} önbelleği: tarayıcı açık olduğu için atlandı.");
+                continue;
+            }
             var before = result.DeletedFiles;
             var bytesBefore = result.ReclaimedBytes;
-            foreach (var profile in profiles)
+            var protectedProfiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var cacheRoot in cacheRoots.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                var subdirectories = browser.Mode == "Firefox" ? ["cache2", "startupCache", "thumbnails"] : browser.Mode == "Direct" ? BrowserCacheNames : ["Cache\\Cache_Data", .. BrowserCacheNames.Skip(1)];
-                foreach (var sub in subdirectories)
-                    CleanTarget(new($"{browser.Label} önbelleği", Path.Combine(profile.FullName, sub), DateTime.MinValue) { Adaptive = true }, result, token);
+                if (!CleanupScope.CanScan(cacheRoot)) continue;
+                var profiles = SafeDirectories(cacheRoot).Where(p => browser.Mode == "Firefox" ||
+                    Path.GetFileName(p) is "Default" or "Guest Profile" ||
+                    Path.GetFileName(p).StartsWith("Profile ", StringComparison.OrdinalIgnoreCase));
+                if (browser.Mode == "Opera") profiles = profiles.Prepend(cacheRoot);
+                foreach (var profile in profiles)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var relative = Path.GetRelativePath(cacheRoot, profile);
+                    var state = Path.GetFullPath(Path.Combine(stateRoot, relative));
+                    var localProfile = Path.GetFullPath(Path.Combine(root, relative));
+                    string[] names = browser.Mode == "Firefox" ? ["cache2", "startupCache", "thumbnails"] : BrowserCacheNames;
+                    foreach (var sub in names)
+                    {
+                        var cache = Path.Combine(profile, sub);
+                        if (!Directory.Exists(cache)) continue;
+                        if (running(browser.Process) || !NoSiteState(state, browser.Mode == "Firefox", true) ||
+                            (!state.Equals(localProfile, StringComparison.OrdinalIgnoreCase)
+                                && !NoSiteState(localProfile, browser.Mode == "Firefox", false)))
+                        {
+                            protectedProfiles.Add(relative);
+                            break;
+                        }
+                        CleanTarget(new($"{browser.Label} önbelleği", cache, DateTime.MinValue) { Cache = true }, result, token);
+                    }
+                }
+            }
+            if (protectedProfiles.Count > 0)
+            {
+                var note = $"{browser.Label} · Oturum verilerini korumak için atlanan profil: {protectedProfiles.Count}";
+                result.Details.Add(note);
+                result.SummaryLines.Add("Temp|I|" + note);
             }
             AddAggregateDetail(result, $"{browser.Label} önbelleği", before, bytesBefore);
         }
+    }
+
+    // Shared disk caches do not identify all logged-in origins. Do not open cookies,
+    // passwords or session stores. Any trace of site state or uncertainty protects the whole profile.
+    private static bool NoSiteState(string profile, bool firefox, bool requireProfile)
+    {
+        if (!CleanupScope.CanScan(profile)) return false;
+        try
+        {
+            var recognized = !requireProfile;
+            foreach (var entry in Directory.EnumerateFileSystemEntries(profile))
+            {
+                var name = Path.GetFileName(entry).ToLowerInvariant();
+                var attributes = File.GetAttributes(entry);
+                if ((attributes & FileAttributes.ReparsePoint) != 0) return false;
+                if (name == (firefox ? "prefs.js" : "preferences") && !attributes.HasFlag(FileAttributes.Directory))
+                    recognized = true;
+                if (name.StartsWith("cookies") || name.StartsWith("session") || name.StartsWith("login data")
+                    || name.StartsWith("webappsstore") || name.StartsWith("sharedstorage") ||
+                    name is "local storage" or "indexeddb" or "service worker" or "webstorage" or "databases"
+                        or "storage" or "logins.json" or "current session" or "last session" or "current tabs"
+                        or "last tabs" or "extension state" or "local extension settings" or "persisted state")
+                    return false;
+                if (name == "network" && Directory.EnumerateFileSystemEntries(entry)
+                    .Any(f => Path.GetFileName(f).StartsWith("Cookies", StringComparison.OrdinalIgnoreCase))) return false;
+            }
+            return recognized;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
     }
 
     private static void CleanBrowserHistory(MaintenanceResult result, CancellationToken token)
@@ -726,7 +790,7 @@ internal static class CleanupEngine
             foreach (var process in processes) process.Dispose();
             return processes.Length > 0;
         }
-        catch (InvalidOperationException) { return false; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { return true; }
     }
 
     private static Dictionary<string, string[]> ProcessPaths()
@@ -757,11 +821,16 @@ internal static class CleanupEngine
 
     private static string NormalizeAppName(string name) => name.Replace(" ", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
 
-    private static bool IsBrowserDataPath(string path) => path.Contains("\\Google\\Chrome\\User Data\\", StringComparison.OrdinalIgnoreCase)
-        || path.Contains("\\Microsoft\\Edge\\User Data\\", StringComparison.OrdinalIgnoreCase)
-        || path.Contains("\\BraveSoftware\\Brave-Browser\\User Data\\", StringComparison.OrdinalIgnoreCase)
-        || path.Contains("\\Opera Software\\", StringComparison.OrdinalIgnoreCase)
-        || path.Contains("\\Mozilla\\Firefox\\Profiles\\", StringComparison.OrdinalIgnoreCase);
+    private static bool IsBrowserDataPath(string path)
+    {
+        var folder = path + Path.DirectorySeparatorChar;
+        return folder.Contains(@"\Google\Chrome\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Microsoft\Edge\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\BraveSoftware\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Opera Software\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Mozilla\Firefox\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Mozilla.Firefox_", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static long GetDirectorySize(string root, CancellationToken token)
     {
