@@ -148,7 +148,7 @@ internal static class SystemMaintenanceSteps
     {
         if (step is not ("WinUpdate" or "Suruculer" or "Uygulamalar")) return false;
         var label = step switch { "WinUpdate" => "Windows Update", "Suruculer" => "Sürücü", _ => "WinGet uygulamaları" };
-        if (!DownloadsAllowed(settings, label, result)) return false;
+        if (!DownloadsAllowed(settings, label, result, token)) return false;
         token.ThrowIfCancellationRequested();
         try
         {
@@ -514,13 +514,13 @@ internal static class SystemMaintenanceSteps
 
     public static void UpdateWindows(MaintenanceSettings settings, MaintenanceResult result, CancellationToken token, Action<string>? progress = null)
     {
-        if (!DownloadsAllowed(settings, "Windows Update", result)) return;
+        if (!DownloadsAllowed(settings, "Windows Update", result, token)) return;
         UpdateFromWindowsUpdateAgent("Software", "Windows Update", settings.WindowsGuncelle, result, token, progress);
     }
 
     public static void UpdateDrivers(MaintenanceSettings settings, MaintenanceResult result, CancellationToken token, Action<string>? progress = null)
     {
-        if (!DownloadsAllowed(settings, "Sürücü", result)) return;
+        if (!DownloadsAllowed(settings, "Sürücü", result, token)) return;
         UpdateFromWindowsUpdateAgent("Driver", "Sürücü", settings.SurucuGuncelle, result, token, progress);
     }
 
@@ -736,7 +736,7 @@ internal static class SystemMaintenanceSteps
             progress?.Invoke("Uygulama güncellemeleri ayarlardan kapalı.");
             return;
         }
-        if (!DownloadsAllowed(settings, "WinGet uygulamaları", result))
+        if (!DownloadsAllowed(settings, "WinGet uygulamaları", result, token))
         {
             progress?.Invoke("Ağ koşulları nedeniyle uygulama güncellemesi başlatılmadı.");
             return;
@@ -1477,7 +1477,7 @@ internal static class SystemMaintenanceSteps
 
     public static void UpdateDefender(MaintenanceSettings settings, MaintenanceResult result, CancellationToken token)
     {
-        if (!DownloadsAllowed(settings, "Defender", result)) return;
+        if (!DownloadsAllowed(settings, "Defender", result, token)) return;
         var tool = FindDefenderTool();
         if (tool is null)
         {
@@ -1576,10 +1576,23 @@ internal static class SystemMaintenanceSteps
         return int.TryParse(system?.Elements().FirstOrDefault(element => element.Name.LocalName == "Level")?.Value, out var level) ? level : 0;
     }
 
-    private static bool DownloadsAllowed(MaintenanceSettings settings, string component, MaintenanceResult result)
+    private static bool DownloadsAllowed(MaintenanceSettings settings, string component, MaintenanceResult result, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         if (!settings.OlculuAgKontrolu) return true;
-        var networkCost = ReadWindowsNetworkCost();
+        return NetworkAllowsDownloads(settings, component, result, ReadWindowsNetworkCost(token));
+    }
+
+    internal static bool NetworkAllowsDownloads(MaintenanceSettings settings, string component, MaintenanceResult result, string? report)
+    {
+        if (report?.Trim() == "NO_PROFILE")
+        {
+            var message = $"{component}: Windows etkin bir internet bağlantısı bildirmedi. İndirme atlandı.";
+            result.Details.Add(message);
+            result.SummaryLines.Add($"{DownloadSummaryStep(component)}|W|{message}");
+            return false;
+        }
+        var networkCost = ParseNetworkCost(report);
         if (networkCost is { Metered: true })
         {
             var message = string.IsNullOrWhiteSpace(networkCost.ProfileName)
@@ -1612,23 +1625,28 @@ internal static class SystemMaintenanceSteps
         "Sürücü" => "Suruculer", "Windows Update" => "WinUpdate", "Defender" => "Defender", _ => "Uygulamalar"
     };
 
-    private static NetworkCost? ReadWindowsNetworkCost()
+    private static string? ReadWindowsNetworkCost(CancellationToken token)
     {
-        const string script = "Add-Type -AssemblyName System.Runtime.WindowsRuntime -ErrorAction SilentlyContinue; $p=[Windows.Networking.Connectivity.NetworkInformation,Windows,ContentType=WindowsRuntime]::GetInternetConnectionProfile(); if($null -eq $p){'NO_PROFILE'}else{$c=$p.GetConnectionCost();$m=($c.NetworkCostType.ToString() -ne 'Unrestricted') -or $c.Roaming -or $c.OverDataLimit -or $c.BackgroundDataUsageRestricted; if($m){'METERED|'+$p.ProfileName}else{'UNMETERED|'+$p.ProfileName}}";
+        const string script = "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Runtime.WindowsRuntime -ErrorAction SilentlyContinue; $p=[Windows.Networking.Connectivity.NetworkInformation,Windows,ContentType=WindowsRuntime]::GetInternetConnectionProfile(); if($null -eq $p){'NO_PROFILE'}else{$c=$p.GetConnectionCost();$m=($c.NetworkCostType.ToString() -ne 'Unrestricted') -or $c.Roaming -or $c.OverDataLimit -or $c.BackgroundDataUsageRestricted; if($m){'METERED|'+$p.ProfileName}else{'UNMETERED|'+$p.ProfileName}}";
         try
         {
-            var output = RunCapture("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], TimeSpan.FromSeconds(12), CancellationToken.None);
-            if (output.ExitCode != 0) return null;
-            var line = output.Output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault(value => value is "NO_PROFILE" or "METERED" || value.StartsWith("METERED|", StringComparison.Ordinal) || value == "UNMETERED" || value.StartsWith("UNMETERED|", StringComparison.Ordinal));
-            if (line is null) return null;
-            if (line == "NO_PROFILE") return new NetworkCost(true, string.Empty);
-            var pieces = line.Split('|', 2);
-            return new NetworkCost(pieces[0] == "METERED", pieces.Length > 1 ? pieces[1].Trim() : string.Empty);
+            var shell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+            var output = RunCapture(shell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], TimeSpan.FromSeconds(12), token);
+            return output.ExitCode == 0 ? output.Output : null;
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or TimeoutException)
         {
             return null;
         }
+    }
+
+    private static NetworkCost? ParseNetworkCost(string? report)
+    {
+        var line = report?.TrimEnd('\r', '\n');
+        if (string.IsNullOrEmpty(line) || line.Contains('\n') || line.Contains('\r')) return null;
+        var pieces = line.Split('|', 2);
+        if (pieces[0] is not ("METERED" or "UNMETERED")) return null;
+        return new NetworkCost(pieces[0] == "METERED", pieces.Length > 1 ? pieces[1].Trim() : string.Empty);
     }
 
     private static readonly Dictionary<string, string[]> KnownProcessNames = new(StringComparer.OrdinalIgnoreCase)
@@ -1965,18 +1983,22 @@ internal static class SystemMaintenanceSteps
         return new(process.ExitCode, stdout.Result, stderr.Result);
     }
 
-    private static async Task<string> ReadProgressOutputAsync(StreamReader reader, Action<int> report)
+    internal static async Task<string> ReadProgressOutputAsync(TextReader reader, Action<int> report)
     {
         var all = new StringBuilder();
         var buffer = new char[2048];
         int length, last = -1;
         while ((length = await reader.ReadAsync(buffer).ConfigureAwait(false)) > 0)
         {
-            var start = Math.Max(0, all.Length - 4);
+            // Keep a possible split "100 %" and its preceding character for the
+            // decimal guard. Only a percent sign in the new chunk is a new sample.
+            var start = Math.Max(0, all.Length - 5);
+            var overlap = all.Length - start;
             all.Append(buffer, 0, length);
             foreach (Match match in Regex.Matches(all.ToString(start, all.Length - start), @"(?<![\d.])(\d{1,3})\s?%"))
             {
-                if (!int.TryParse(match.Groups[1].Value, out var value) || value > 100 || value == last) continue;
+                if (match.Index + match.Length <= overlap ||
+                    !int.TryParse(match.Groups[1].Value, out var value) || value > 100 || value == last) continue;
                 last = value;
                 report(value);
             }

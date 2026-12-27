@@ -31,6 +31,17 @@ internal static class CycleTests
         var all = steps.Select(s => s.Name).Where(s => s != "GeriYukleme").ToArray();
         try
         {
+            var restoreWarning = checkpoint with { WarningSteps = ["GeriYukleme"] };
+            File.WriteAllText(Path.Combine(path, "maintenance-resume.json"), JsonSerializer.Serialize(restoreWarning));
+            var confirmed = new AutomaticCycle(path, cost) { UserReturned = true };
+            confirmed.Begin(settings);
+            var newProtection = new MaintenanceResult();
+            newProtection.CompleteStep("GeriYukleme", 0);
+            confirmed.Prepare(settings, newProtection, all, CancellationToken.None);
+            confirmed.Pause(newProtection);
+            check(AutomaticCycle.Pending(path, settings) is { WarningSteps.Length: 0 },
+                "a rechecked step that succeeded does not regain an old warning at the next pause");
+            AutomaticCycle.Clear(path);
             var first = new AutomaticCycle(path, cost);
             first.Begin(settings);
             var interrupted = new MaintenanceResult();
@@ -46,6 +57,15 @@ internal static class CycleTests
             var saved = AutomaticCycle.Pending(path, settings)!;
             check(saved.Completed.SequenceEqual(done), "nine completed stages persisted");
             check(saved.RestartReported, "resume checkpoint requests a fresh reboot status check");
+            var blocked = new AutomaticCycle(path, cost);
+            blocked.Begin(settings);
+            var safetyStop = new MaintenanceResult { Cycle = blocked };
+            safetyStop.StopForRestore("Restore point unavailable");
+            blocked.PreserveAfterSafetyStop(safetyStop);
+            var retryPlan = AutomaticCycle.Pending(path, settings);
+            check(!blocked.Paused && retryPlan?.Created == saved.Created && retryPlan.Completed.SequenceEqual(done)
+                && retryPlan.RestartReported && retryPlan.WarningSteps!.Contains("DefenderTarama"),
+                "safety stop preserves pending work and original expiry without reporting a keyboard pause");
             var second = new AutomaticCycle(path, cost);
             second.Begin(settings);
             check(AutomaticCycle.Pending(path, settings) is null, "checkpoint consumed once");
@@ -69,8 +89,11 @@ internal static class CycleTests
             check(AutomaticCycle.Pending(path, settings) is null && defer.ActiveUntil(now) == now.AddHours(24), "cancel paused run and preserve normal interval");
             defer.Resume();
             File.WriteAllText(signal, "cancel");
+            File.WriteAllText(Path.Combine(path, "maintenance-resume.json"), JsonSerializer.Serialize(saved));
             var cancel = new AutomaticCycle(path, cost) { UserReturned = true };
             cancel.Begin(settings);
+            cancel.PreserveAfterSafetyStop(safetyStop);
+            check(AutomaticCycle.Pending(path, settings) is null, "an explicit cancel never restores the consumed plan after a safety stop");
             cancel.Pause(interrupted);
             check(!cancel.Paused && AutomaticCycle.Pending(path, settings) is null, "explicit cancellation takes priority over keyboard activity");
             File.WriteAllText(Path.Combine(path, "maintenance-resume.json"), "{");

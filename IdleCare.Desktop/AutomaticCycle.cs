@@ -88,17 +88,32 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
         var saved = new CycleCheckpoint(_previous?.Created ?? _started, _signature, done,
             result.RestorePoint ?? _previous?.RestorePoint, warnings,
             result.Outcome == "RestartRequired" || _previous?.RestartReported == true);
-        if (!CanResume(saved, _signature, DateTimeOffset.UtcNow)) return;
+        Paused = SaveCheckpoint(saved, result);
+    }
+
+    internal void PreserveAfterSafetyStop(MaintenanceResult result)
+    {
+        // A failed safety check occurs before any resumed work. Keep only the
+        // original checkpoint, including its expiry. Protection is checked again on retry.
+        if (result.SafetyStopped && _previous is not null)
+            SaveCheckpoint(_previous, result);
+    }
+
+    private bool SaveCheckpoint(CycleCheckpoint saved, MaintenanceResult result)
+    {
+        if (ExplicitCancel || !CanResume(saved, _signature, DateTimeOffset.UtcNow)) return false;
         var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(saved));
+            if (ExplicitCancel) return false;
             File.Move(temporary, _path, true);
-            Paused = true;
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             result.Details.Add("Bakımın kaldığı adım kaydedilemedi.");
+            return false;
         }
         finally
         {
@@ -120,9 +135,9 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
         CancellationToken token)
     {
         var prior = _previous?.Completed.Intersect(candidates).ToList() ?? [];
-        if (prior.Count > 0)
+        if (_previous is { } previous)
         {
-            if (_previous?.RestartReported == true)
+            if (previous.RestartReported)
             {
                 // The checkpoint may only ask for a fresh check, never authorize a restart.
                 try { result.RestartPending = SystemMaintenanceSteps.IsRebootPending(); }
@@ -137,15 +152,21 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
                 token.ThrowIfCancellationRequested();
                 if (SystemMaintenanceSteps.NeedsUpdatePass(step, settings, result, token)) prior.Remove(step);
             }
-            _previous = _previous! with { Completed = result.CompletedSteps.Concat(prior).Distinct().ToArray() };
+            // Only carry warnings for work that was actually reused. A rerun
+            // contributes its own result if another interruption occurs.
+            var retainedWarnings = (previous.WarningSteps ?? []).Intersect(prior).ToArray();
+            _previous = previous with { Completed = prior.ToArray(), WarningSteps = retainedWarnings };
             result.CompletedSteps.AddRange(prior);
-            result.WarningSteps.UnionWith((_previous.WarningSteps ?? []).Intersect(prior));
-            if (result.WarningSteps.Count > 0)
+            result.WarningSteps.UnionWith(retainedWarnings);
+            if (retainedWarnings.Length > 0)
                 result.SummaryLines.Add("Plan|W|Önceki bakım oturumunda uyarı veren adımlar var.");
-            var savedCount = prior.Count + (result.RestorePoint == _previous.RestorePoint && result.RestorePoint is not null ? 1 : 0);
-            var note = "Önceki oturumda tamamlanan adım sayısı: " + savedCount;
-            result.Details.Add(note);
-            result.SummaryLines.Add("Plan|I|" + note);
+            var savedCount = prior.Count + (result.RestorePoint == previous.RestorePoint && result.RestorePoint is not null ? 1 : 0);
+            if (savedCount > 0)
+            {
+                var note = "Önceki oturumda tamamlanan adım sayısı: " + savedCount;
+                result.Details.Add(note);
+                result.SummaryLines.Add("Plan|I|" + note);
+            }
         }
         var pending = Order(candidates.Except(prior), durations);
         result.StageOrder = result.CompletedSteps.Concat(pending).ToArray();

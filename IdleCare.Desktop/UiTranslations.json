@@ -1,4 +1,9 @@
 {
+  "Windows etkin bir internet bağlantısı bildirmedi. İndirme atlandı.": ["Windows etkin bir internet bağlantısı bildirmedi. İndirme atlandı.","Windows reported no active internet connection. Download skipped.","Windows не обнаружила активного подключения к Интернету. Загрузка пропущена."],
+  "WinGet uygulamaları": ["WinGet uygulamaları","WinGet apps","Приложения WinGet"],
+  "Windows ölçülü/dolaşım bağlantısında indirme yapılmadı.": ["Windows ölçülü/dolaşım bağlantısında indirme yapılmadı.","Download skipped on a metered or roaming connection.","Загрузка пропущена из-за лимитного подключения или роуминга."],
+  "kullanıcı tarafından ölçülü işaretlenen ağda indirme yapılmadı.": ["kullanıcı tarafından ölçülü işaretlenen ağda indirme yapılmadı.","Download skipped on a network you marked as metered.","Загрузка пропущена в сети, которую вы отметили как лимитную."],
+  "bağlantı maliyeti doğrulanamadı, indirme güvenlik için durduruldu.": ["bağlantı maliyeti doğrulanamadı, indirme güvenlik için durduruldu.","Could not check whether this connection is metered. Download skipped.","Не удалось проверить, является ли подключение лимитным. Загрузка пропущена."],
   "Bakım başlatılamadı": ["Bakım başlatılamadı","Maintenance could not start","Не удалось начать обслуживание"],
   "Bilinmeyen sürücü": ["Bilinmeyen sürücü","Unknown drive","Неизвестный диск"],
   "Windows sürücü sağlık bilgilerini okuyamadı.": ["Windows sürücü sağlık bilgilerini okuyamadı.","Windows could not read drive health information.","Windows не удалось получить сведения о состоянии диска."],

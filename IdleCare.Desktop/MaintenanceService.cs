@@ -48,7 +48,8 @@ public sealed class MaintenanceService
                     result.ActiveSeconds = clock.Elapsed.TotalSeconds;
                     result.NetBytes = DiskSpaceSnapshot.Delta(before, DiskSpaceSnapshot.Capture());
                 }
-                if (settings.Bildirim && !result.SafetyStopped) WindowsNotificationService.ShowMaintenanceComplete(settings, result);
+                if (result.SafetyStopped) cycle?.PreserveAfterSafetyStop(result);
+                else if (settings.Bildirim) WindowsNotificationService.ShowMaintenanceComplete(settings, result);
                 return result;
             }
             catch (OperationCanceledException)

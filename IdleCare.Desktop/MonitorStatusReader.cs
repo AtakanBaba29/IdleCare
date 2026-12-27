@@ -26,9 +26,9 @@ public static class MonitorStatusReader
         AppBatchProgress? Apps = null, WindowsUpdateProgress? WindowsUpdate = null, bool AppsOnly = false,
         long? StartedTick = null, long? UpdatedTick = null, long? OwnerStart = null, bool ValidatingPlan = false);
     private static readonly object CacheLock = new();
-    private static DateTimeOffset _scheduledTaskStateCachedAt = DateTimeOffset.MinValue;
+    private static long? _scheduledTaskStateCachedAt;
     private static int? _scheduledTaskStateCache;
-    private static DateTimeOffset _recentEventsCachedAt = DateTimeOffset.MinValue;
+    private static long? _recentEventsCachedAt;
     private static string[] _recentEventsCache = [];
     private static readonly TimeSpan ScheduledTaskCacheDuration = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan RecentEventsCacheDuration = TimeSpan.FromSeconds(10);
@@ -482,12 +482,15 @@ public static class MonitorStatusReader
         finally { if (service is not null && Marshal.IsComObject(service)) Marshal.ReleaseComObject(service); }
     }
 
+    internal static bool CacheFresh(long? cachedAt, long now, TimeSpan lifetime) =>
+        cachedAt is >= 0 && cachedAt.Value <= now && now - cachedAt.Value < lifetime.TotalMilliseconds;
+
     public static int? GetCachedScheduledTaskState()
     {
         lock (CacheLock)
         {
-            var now = DateTimeOffset.UtcNow;
-            if (now - _scheduledTaskStateCachedAt >= ScheduledTaskCacheDuration)
+            var now = Environment.TickCount64;
+            if (!CacheFresh(_scheduledTaskStateCachedAt, now, ScheduledTaskCacheDuration))
             {
                 _scheduledTaskStateCache = GetScheduledTaskState();
                 _scheduledTaskStateCachedAt = now;
@@ -498,7 +501,7 @@ public static class MonitorStatusReader
 
     public static void InvalidateScheduledTaskStateCache()
     {
-        lock (CacheLock) _scheduledTaskStateCachedAt = DateTimeOffset.MinValue;
+        lock (CacheLock) _scheduledTaskStateCachedAt = null;
     }
 
     public static bool IsMaintenanceRunning() => IsLiveMaintenance(ReadStatus("durum-elle.json")) || IsLiveMaintenance(ReadStatus("durum.json"));
@@ -597,8 +600,8 @@ public static class MonitorStatusReader
     {
         lock (CacheLock)
         {
-            var now = DateTimeOffset.UtcNow;
-            if (now - _recentEventsCachedAt < RecentEventsCacheDuration) return _recentEventsCache;
+            var now = Environment.TickCount64;
+            if (CacheFresh(_recentEventsCachedAt, now, RecentEventsCacheDuration)) return _recentEventsCache;
             var path = Path.Combine(IdleCarePaths.LogDirectory, "idlecare.log");
             try { _recentEventsCache = ReadEventTail(path); }
             catch (IOException) { _recentEventsCache = []; }

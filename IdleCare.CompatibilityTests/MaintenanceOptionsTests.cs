@@ -16,6 +16,22 @@ internal static class MaintenanceOptionsTests
         check(NetworkOptions.ShowMetered([(Wireless80211, Up), (Ethernet, Up)]) && NetworkOptions.ShowMetered([(Wwanpp, Up)]),
             "live Wi-Fi and cellular work with virtual Ethernet present");
 
+        var connections = new MaintenanceSettings { EkOlculuAglar = ["Şehir_İğde_Тест"] };
+        var offline = new MaintenanceResult();
+        bool Allows(string? report) => SystemMaintenanceSteps.NetworkAllowsDownloads(connections, "Windows Update", new(), report);
+        check(!SystemMaintenanceSteps.NetworkAllowsDownloads(connections, "Windows Update", offline, "NO_PROFILE\r\n")
+            && offline.SummaryLines.Single().Contains("internet bağlantısı")
+            && !offline.SummaryLines.Single().Contains("ölçülü"), "missing network profile must not be reported as metered");
+        check(!Allows(null) && !Allows("incomplete") && !Allows("METERED|Cafe") && Allows("UNMETERED|Office"),
+            "unavailable and metered network results fail closed, ordinary networks stay eligible");
+        check(!Allows("UNMETERED|Şehir_İğde_Тест"), "international profile names respect the manual metered list");
+        check(!Allows("UNMETERED|Guest\r\nUNMETERED|Office"), "ambiguous network result cannot bypass the metered preference");
+        using var cancelledCheck = new CancellationTokenSource();
+        cancelledCheck.Cancel();
+        bool stopped = false;
+        try { SystemMaintenanceSteps.UpdateDefender(connections, new(), cancelledCheck.Token); }
+        catch (OperationCanceledException) { stopped = true; }
+        check(stopped, "a cancelled update stops before the network cost probe");
         var point = new SystemMaintenanceSteps.RestorePointInfo(45, "IdleCare Bakım 20261226-120000 " + Guid.NewGuid().ToString("N"));
         check(SystemMaintenanceSteps.OwnedPoints([point, point with { SequenceNumber = 46 },
             point with { Description = "IdleCare Bakım elle" }], [point.Ticket]).SequenceEqual([point]),

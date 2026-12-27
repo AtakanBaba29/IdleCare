@@ -1,5 +1,9 @@
 IdleCare 4.8.1
 
+- Duraklatılan bakımın planı, geri yükleme denetimi başarısız olursa ilk 24 saatlik süresi içinde korunur. Yeniden yapılan adımların eski uyarıları tekrarlanmaz.
+- WinGet ilerleme verisi parça parça geldiğinde oluşan hatalı yüzde değerleri düzeltildi.
+- Ölçülü ağ denetiminde Türkçe karakterli adlar korunur. Bağlantı bulunamadığında ayrı uyarı gösterilir.
+- Sistem saati geri alındığında İzleme ekranının eski bilgileri göstermesi düzeltildi.
 - SSD / HDD tablosunun başlıkları ve bakım uyarılarının çevirileri düzeltildi. Bildirilmeyen kapasite artık 0 B olarak gösterilmez.
 - Geri yükleme noktası doğrulanırken iptal edilen bakım eski noktaları temizlemeye geçmez.
 - Yönetici onayının iptal edilmesi ile bakımın başlatılamaması ayrı gösterilir. WinGet başlatma hatalarında Windows kodları korunur.

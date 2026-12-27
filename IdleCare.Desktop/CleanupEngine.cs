@@ -64,7 +64,7 @@ internal static class CleanupEngine
             if (!result.SafetyStopped) result.StopForRestore(result.RestoreMessage);
             return result;
         }
-        result.CompletedSteps.Add("GeriYukleme");
+        result.CompleteStep("GeriYukleme", 0);
         if (!result.SummaryLines.Any(line => line.StartsWith("GeriYukleme|", StringComparison.Ordinal)))
         {
             var restorePointSummary = settings.GeriYuklemeNoktasi

@@ -5,6 +5,23 @@ internal static class EtaTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        var ttl = TimeSpan.FromSeconds(10);
+        check(!MonitorStatusReader.CacheFresh(50000, 30000, ttl) && !MonitorStatusReader.CacheFresh(null, 0, ttl),
+            "a cache timestamp from the future cannot freeze monitoring");
+        check(MonitorStatusReader.CacheFresh(1000, 10999, ttl) && !MonitorStatusReader.CacheFresh(1000, 11000, ttl),
+            "monitoring refresh uses elapsed milliseconds at the boundary");
+        var samples = new List<int>();
+        void CheckOutput(string first, string next, int[] expected, string label)
+        {
+            var text = first.PadLeft(2048) + next;
+            samples.Clear();
+            using var reader = new StringReader(text);
+            var captured = SystemMaintenanceSteps.ReadProgressOutputAsync(reader, samples.Add).GetAwaiter().GetResult();
+            check(captured == text && samples.SequenceEqual(expected), label);
+        }
+        CheckOutput("40% 100 %", " checking files", [40, 100], "a buffer boundary after 100 % must not generate a false 0 %");
+        CheckOutput("20% 1.025 ", "% complete", [20], "a decimal fragment never becomes integer progress");
+        CheckOutput("1% 10", "0 %   5% 5%", [1, 100, 5], "split completion and the next phase are each read once");
         var now = DateTimeOffset.Now;
         var active = new MonitorStatusReader.Status("Bakim", "", "AgirIsler", "", 0, 16,
             now.LocalDateTime, now.LocalDateTime, Environment.ProcessId, false, null, null);
