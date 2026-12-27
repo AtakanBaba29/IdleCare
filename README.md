@@ -33,7 +33,7 @@ Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.8.1
 ## What’s new in 4.8.1
 
 - IdleCare retries verification when Windows takes longer to report a restore point. If verification fails, maintenance stops and shows the Windows error code when available.
-- A paused maintenance plan keeps its original 24-hour window if a safety check fails.
+- If a safety check blocks a paused run, its 24-hour limit still counts from the original start. Changing maintenance settings invalidates the plan. Cancelling a run prevents automatic resumption.
 - If the WinGet alias fails to launch, IdleCare tries the registered Microsoft package. Progress no longer resets on split percentage readings.
 - Defender scan errors and cancelled administrator prompts get distinct messages. Drive health labels and missing capacity readings display correctly.
 - Metered network checks preserve international network names. Monitoring stays current when the clock moves back.
@@ -52,15 +52,19 @@ The installer is unsigned. Windows may show an unknown publisher warning. The [r
 
 If you already have IdleCare, save any changes and wait for maintenance or a pending restart to finish. Choose **General → Check for IdleCare updates**. IdleCare checks the download against the published SHA-256 checksum before opening setup.
 
+For manual maintenance only, clear the automatic monitoring option during setup. With monitoring enabled, IdleCare starts at sign-in. The default schedule requires 16 minutes of inactivity and at least 24 hours between runs. Other conditions, such as CPU load, network activity and battery level, can delay a run.
+
 1. In **Cleanup**, choose which caches to clear and how long to keep old files. Select **Save** if you changed a setting.
 2. Open **Monitor → Start Maintenance** to review the proposed changes.
 3. Confirm the preview to start. Follow the active step and time estimate in **Monitor**, then open **Cleanup History** for results.
 
-Full maintenance starts by creating a Windows restore point. If System Protection is off or Windows cannot create the restore point, IdleCare stops before cleanup.
+Before cleanup, IdleCare tries to enable System Protection on the Windows drive if necessary. Full maintenance stops if IdleCare cannot verify a restore point. IdleCare keeps the five newest restore points it can identify as its own and leaves your manual restore points alone.
+
+If verification fails, check **Monitor → Maintenance notes** for the Windows error code. Go to **Diagnostics and Repair → Open System Protection** and check protection and disk space for the Windows drive.
 
 ![IdleCare with smart cache cleanup enabled and Downloads and Recycle Bin cleanup disabled](docs/images/cleanup-en.png)
 
-On a new profile, **0 days** keeps cleanup off for Downloads and the Recycle Bin. Browsing history and saved tabs are also preserved by default.
+On a new profile, **0 days** keeps cleanup off for Downloads and the Recycle Bin. Browsing history and saved tabs are also preserved by default. RAM cleanup is optional and off by default.
 
 ## What you can control
 
@@ -70,7 +74,7 @@ On a new profile, **0 days** keeps cleanup off for Downloads and the Recycle Bin
 | Choose which apps to update | **Apps** previews available updates and lets you exclude packages by ID. WinGet, Microsoft Store and supported vendor tools are checked separately. |
 | Manage Windows updates | **System and Updates** lets you set Windows and driver update preferences. |
 | Check system health | **Diagnostics and Repair** includes drive health checks, battery information when available and Windows repair tools. |
-| Review a run | **Monitor** shows the share of verified updates. **Cleanup History** records deleted files, net disk space changes and steps that need attention. |
+| Review a run | **Monitor** shows the percentage of apps reported as updated. **Cleanup History** records deleted files, net disk space changes and steps that need attention. |
 
 ## Installation and data
 
@@ -92,12 +96,26 @@ The automated checks ran on Windows 11 x64. An upgrade to 4.8.1 has not been tes
 <details>
 <summary>How do I uninstall IdleCare?</summary>
 
-In Windows, open **Settings → Apps → Installed apps → IdleCare → Uninstall**. Your settings and logs stay on the PC.
+If you disabled DiagTrack through IdleCare and want to undo that change, select **System and Updates → Windows privacy → Restore previous setting** before uninstalling.
+
+Open **Settings → Apps** in Windows, find **IdleCare** in the installed apps list and select **Uninstall**. Your settings and logs stay on the PC.
 
 </details>
 
 ## Source and development
 
-[Source for v4.8.1](https://github.com/AtakanBaba29/IdleCare/tree/v4.8.1) · [Build guide](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new)
+<details>
+<summary>Build and run the checks on Windows</summary>
+
+Install the .NET 10 SDK and run these commands from the repository root.
+
+~~~powershell
+dotnet build .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release
+dotnet run -c Release --project .\IdleCare.CompatibilityTests\IdleCare.CompatibilityTests.csproj
+~~~
+
+</details>
+
+[Source for v4.8.1](https://github.com/AtakanBaba29/IdleCare/tree/v4.8.1) · [Build guide (Turkish)](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new?template=bug_report.md)
 
 IdleCare is a C# and WPF app developed with AI-generated code and released under the [MIT License](LICENSE).
