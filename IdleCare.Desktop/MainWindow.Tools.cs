@@ -54,21 +54,30 @@ public partial class MainWindow
         catch (Exception exception) { SetStatus(_repairStatus!, "Bellek Tanılama başlatılamadı:" + " " + exception.Message); }
     }
 
-    private void OpenSystemProtection_Click(object sender, RoutedEventArgs e)
+    private void OpenRecoveryTool(FrameworkElement status, Func<ProcessStartInfo, Process?> start,
+        string executable, string instructions, string failure)
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,
-                "SystemPropertiesProtection.exe")) { UseShellExecute = true });
-            SetStatus(_repairStatus!, "Sistem Koruması penceresinde sistem sürücüsünün koruma durumunu ve ayrılan alanı kontrol edin.");
+            using var process = start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, executable))
+            {
+                UseShellExecute = true,
+                WorkingDirectory = Environment.SystemDirectory
+            });
+            SetStatus(status, process is null ? failure : instructions);
+        }
+        catch (MaintenanceBlockedException ex)
+        {
+            SetStatus(status, ex.Message);
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            SetStatus(_repairStatus!, "Yönetici onayı iptal edildi.");
+            SetStatus(status, "Yönetici onayı iptal edildi.");
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            SetStatus(_repairStatus!, "Sistem Koruması açılamadı.", $" (0x{ex.HResult:X8})");
+            var code = ex is System.ComponentModel.Win32Exception win32 ? win32.NativeErrorCode : ex.HResult;
+            SetStatus(status, failure, $" (0x{code:X8})");
         }
     }
 

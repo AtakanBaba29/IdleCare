@@ -18,9 +18,15 @@ public partial class MainWindow
 
     private bool _maintenanceDialogActive;
 
-    private async Task WithMaintenanceControlsLockedAsync(Func<Task> action)
+    private async Task WithMaintenanceControlsLockedAsync(Func<Task> action, FrameworkElement status)
     {
         if (_maintenanceDialogActive) return;
+        if (MaintenanceService.Gate.RestoreBlockReason() is { } reason)
+        {
+            SetStatus(status, reason);
+            SetStatus(FooterText, reason);
+            return;
+        }
         _maintenanceDialogActive = true;
         RunNowButton.IsEnabled = UpdateAllAppsButton.IsEnabled = false;
         try { await action(); }
@@ -32,7 +38,7 @@ public partial class MainWindow
     }
 
     private async void RunMaintenance_Click(object sender, RoutedEventArgs e) =>
-        await WithMaintenanceControlsLockedAsync(ReviewMaintenanceAsync);
+        await WithMaintenanceControlsLockedAsync(ReviewMaintenanceAsync, MaintenanceStatusText);
 
     private bool PreviewSettingsChanged(long revision, System.Windows.Controls.TextBlock status)
     {

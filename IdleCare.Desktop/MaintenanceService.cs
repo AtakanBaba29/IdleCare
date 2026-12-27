@@ -2,7 +2,16 @@ namespace IdleCare.Desktop;
 
 public sealed class MaintenanceService
 {
-    private const string MaintenanceMutexName = @"Local\IdleCare.Maintenance";
+    internal static readonly MaintenanceGate Gate = new(@"Local\IdleCare.Maintenance",
+        MonitorStatusReader.IsRestartPending, IsRestoreWizardOpen);
+
+    private static bool IsRestoreWizardOpen()
+    {
+        // Only at the point of starting work. No background process polling.
+        var wizards = System.Diagnostics.Process.GetProcessesByName("rstrui");
+        foreach (var wizard in wizards) wizard.Dispose();
+        return wizards.Length != 0;
+    }
 
     public Task<MaintenanceResult> RunApplicationsAsync(
         MaintenanceSettings settings,
@@ -76,15 +85,32 @@ public sealed class MaintenanceService
     {
         try
         {
-            return ExecuteWithMaintenanceLock(() => !MonitorStatusReader.IsMaintenanceRunning() && stop());
+            return Gate.Run(() => !MonitorStatusReader.IsMaintenanceRunning() && stop(), allowDuringRestore: true);
         }
         catch (Exception exception) when (exception is InvalidOperationException or UnauthorizedAccessException
             or IOException or System.Threading.WaitHandleCannotBeOpenedException) { return false; }
     }
 
-    internal static T ExecuteWithMaintenanceLock<T>(Func<T> operation)
+    internal static T ExecuteWithMaintenanceLock<T>(Func<T> operation) => Gate.Run(operation);
+}
+
+internal sealed class MaintenanceBlockedException(string message) : InvalidOperationException(message);
+
+internal sealed class MaintenanceGate(string mutexName, Func<bool> restartPending, Func<bool> restoreOpen)
+{
+    internal const string RestoreBusy = "Sistem Geri Yükleme sihirbazı açık. Pencereyi kapattıktan sonra tekrar deneyin.";
+    internal const string RestoreUnknown = "Sistem Geri Yükleme durumu denetlenemedi. Daha sonra tekrar deneyin.";
+
+    internal string? RestoreBlockReason()
     {
-        using var mutex = new Mutex(false, MaintenanceMutexName);
+        try { return restoreOpen() ? RestoreBusy : null; }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
+            or UnauthorizedAccessException) { return RestoreUnknown; }
+    }
+
+    internal T Run<T>(Func<T> operation, bool allowDuringRestore = false)
+    {
+        using var mutex = new Mutex(false, mutexName);
         var ownsMutex = false;
 
         try
@@ -96,14 +122,16 @@ public sealed class MaintenanceService
             ownsMutex = true;
         }
 
-        if (!ownsMutex) throw new InvalidOperationException("IdleCare bakımı zaten çalışıyor.");
+        if (!ownsMutex) throw new MaintenanceBlockedException("IdleCare bakımı zaten çalışıyor.");
 
         try
         {
             // A restart can become pending while a preview or an elevation prompt
             // is open. Check after acquiring the same lock used to publish it.
-            if (MonitorStatusReader.IsRestartPending())
-                throw new InvalidOperationException("Yeniden başlatma bekleniyor.");
+            if (restartPending())
+                throw new MaintenanceBlockedException("Yeniden başlatma bekleniyor.");
+            if (!allowDuringRestore && RestoreBlockReason() is { } reason)
+                throw new MaintenanceBlockedException(reason);
             return operation();
         }
         finally

@@ -34,7 +34,14 @@ internal sealed class UpdateResultsWindow : Window
         MinHeight = 520;
         var totals = new AppUpdateSummary(outcomes);
         var latest = totals.Latest
-            .OrderBy(outcome => outcome.Status switch { "Failed" => 0, "ApplicationOpenRequired" => 1, "WindowsRestartRequired" or "RestartRequired" => 2, _ => 3 })
+            .OrderBy(outcome => outcome.Status switch
+            {
+                "Failed" => 0,
+                "Unverified" => 1,
+                "ApplicationOpenRequired" => 2,
+                "WindowsRestartRequired" or "RestartRequired" => 3,
+                _ => 4
+            })
             .ThenBy(outcome => outcome.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(outcome => new UpdateResultRow
             {
@@ -159,11 +166,8 @@ internal sealed class UpdateResultsWindow : Window
                 copy.Content = UiTranslations.Translate("Kopyalamayı Tekrar Dene", language);
             }
         };
-        grid.SelectedItem = latest.FirstOrDefault(row => row.Status == TranslateStatus("Failed", language))
-            ?? latest.FirstOrDefault(row => row.Status == TranslateStatus("ApplicationOpenRequired", language))
-            ?? latest.FirstOrDefault(row => row.Status == TranslateStatus("WindowsRestartRequired", language))
-            ?? latest.FirstOrDefault(row => row.Status == TranslateStatus("RestartRequired", language))
-            ?? latest.FirstOrDefault();
+        // The first row is already the most actionable result, independent of UI language.
+        grid.SelectedItem = latest.FirstOrDefault();
         layout.Children.Add(grid);
         SizeChanged += (_, e) =>
         {

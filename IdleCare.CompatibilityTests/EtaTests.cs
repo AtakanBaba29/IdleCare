@@ -91,6 +91,22 @@ internal static class EtaTests
         retry.BeginAttempt(retry: true);
         check(retry.Snapshot is { Sample: null, HasHistory: false, Processed: 0 },
             "transient retry cannot reuse timing from the failed attempt");
+        var fromWinget = previous with { Source = "winget", DurationSeconds = 10 };
+        var fromEpic = previous with { Source = EpicPreviewUpdates.Source, DurationSeconds = 160 };
+        WingetUpgradeEntry[] mixedOffers = [new("A", "A", "1", "2", "winget"),
+            new("B", "B", "1", "2", EpicPreviewUpdates.Source)];
+        var partial = new AppBatchTracker(mixedOffers, 0, [fromWinget, fromWinget]);
+        partial.Begin("winget", 1000);
+        check(partial.Snapshot is { HasHistory: true, QueueKnown: false },
+            "WinGet timings cannot make an unknown Epic queue look measured");
+        var mixedSources = new AppBatchTracker(mixedOffers, 0, [fromWinget, fromEpic, fromWinget, fromEpic]);
+        mixedSources.Begin("WinGet", 1000);
+        check(mixedSources.Snapshot is { CurrentSeconds: 10, QueuedSeconds: 160, QueueKnown: true },
+            "ETA separates Epic and WinGet observations even when package sources vary in case");
+        mixedSources.Finish(fromWinget);
+        mixedSources.Begin(EpicPreviewUpdates.Source, 2000);
+        check(mixedSources.Snapshot is { CurrentSeconds: 160, QueuedSeconds: 0, Processed: 1, Total: 2 },
+            "last queued package uses its own source history");
         var state = new MonitorStatusReader.State(now.LocalDateTime, DateTime.MinValue, [], [], history,
             "Completed", UpdatedTick: 1000);
         string View(MonitorStatusReader.State snapshot, MonitorStatusReader.Status? running = null,

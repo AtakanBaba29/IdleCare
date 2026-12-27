@@ -90,13 +90,44 @@ public partial class MainWindow
         _networkStatus = new TextBox { Height = 110, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(2, 8, 2, 2), BorderBrush = new SolidColorBrush(Color.FromRgb(220, 229, 240)), Background = new SolidColorBrush(Color.FromRgb(248, 250, 253)) };
         DiagnosticsPanel.Children.Add(CreateSection("Güncelleme Bağlantısı", networkButtons, _networkStatus));
 
+        DiagnosticsPanel.Children.Add(CreateRecoverySection(
+            () => _maintenanceRunning || HasElevatedMaintenanceWorker || _maintenanceDialogActive ||
+                MonitorStatusReader.IsMaintenanceRunning() || MonitorStatusReader.IsRestartPending(),
+            Process.Start));
+
         var tools = new WrapPanel();
         tools.Children.Add(CreateButton("Windows Bellek Tanılama", RamRepair_Click, 170));
         tools.Children.Add(CreateButton("Sistem onarımı", Repair_Click, 150));
-        tools.Children.Add(CreateButton("Sistem Koruması’nı Aç", OpenSystemProtection_Click, 190));
         tools.Children.Add(CreateButton("Defender Tam Tarama", DefenderScan_Click, 165));
         _repairStatus = new TextBlock { TextWrapping = TextWrapping.Wrap };
         DiagnosticsPanel.Children.Add(CreateSection("Tanılama ve onarım araçları", tools, _repairStatus));
+    }
+
+    internal Border CreateRecoverySection(Func<bool> isBusy, Func<ProcessStartInfo, Process?> start,
+        MaintenanceGate? gate = null)
+    {
+        var status = new TextBlock
+        {
+            Text = "Windows sihirbazında bir geri yükleme noktası seçebilirsiniz. Geri yüklemeyi onaylamadan önce çalışmalarınızı kaydedin. Bilgisayar yeniden başlatılır.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 6, 2, 0)
+        };
+        var actions = new WrapPanel();
+        actions.Children.Add(CreateButton("Sistemi Geri Yükle", (_, _) =>
+        {
+            if (isBusy())
+            {
+                SetStatus(status, "Bakım veya yeniden başlatma tamamlandığında tekrar deneyin.");
+                return;
+            }
+            OpenRecoveryTool(status, info => (gate ?? MaintenanceService.Gate).Run(() => start(info)), "rstrui.exe",
+                "Geri yükleme noktasını Windows sihirbazında seçin. Onaylamadan önce çalışmalarınızı kaydedin.",
+                "Sistem Geri Yükleme sihirbazı açılamadı.");
+        }, 190));
+        actions.Children.Add(CreateButton("Sistem Koruması’nı Aç", (_, _) =>
+            OpenRecoveryTool(status, start, "SystemPropertiesProtection.exe",
+                "Sistem Koruması penceresinde sistem sürücüsünün koruma durumunu ve ayrılan alanı kontrol edin.",
+                "Sistem Koruması açılamadı."), 190));
+        return CreateSection("Windows Sistem Geri Yükleme", actions, status);
     }
 
     private void BuildStartupPanel()

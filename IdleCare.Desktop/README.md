@@ -39,15 +39,15 @@ dotnet build .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release
 Çalışma ortamını içeren tek dosyalı Windows x64 paketi için şu komutu kullanın.
 
 ```powershell
-dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.8.1-current
+dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.8.2-current
 ```
 
 ### Kurulum paketini oluşturma
 
-Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.8.1-current\IdleCare-4.8.1-Setup.exe` konumuna yazılır.
+Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.8.2-current\IdleCare-4.8.2-Setup.exe` konumuna yazılır.
 
 ~~~powershell
-$payload = '..\outputs\IdleCare-4.8.1-current'
+$payload = '..\outputs\IdleCare-4.8.2-current'
 dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -p:DebugType=None -o $payload
 if ($LASTEXITCODE -ne 0) { throw "Derleme başarısız." }
 Copy-Item -LiteralPath .\README.txt, .\History.txt -Destination $payload -Force
@@ -139,6 +139,7 @@ IdleCare oluşturduğu noktanın sıra numarasını ve benzersiz açıklamasın�
 
 ## Tanılama ve önizleme
 
+- **Tanılama ve Onarım → Sistemi Geri Yükle** düğmesi Windows’un geri yükleme sihirbazını açar. Noktayı seçip işlemi Windows’ta onaylayana kadar geri yükleme başlamaz. Onaylamadan önce çalışmalarınızı kaydedin. **Sistem Koruması’nı Aç** düğmesiyle koruma ayarlarını ve ayrılan alanı kontrol edebilirsiniz.
 - Elle başlatılan tam bakım öncesinde temizlik adayları, tahmini boyutlar ve geri döndürülemez işlemler gösterilir. Tahminler kullanımda olan veya erişilemeyen dosyalar nedeniyle değişebilir; güncelleme indirmeleri ve geri yükleme noktası alanı önceden hesaplanamaz.
 - Tanılama ve Onarım sekmesi sürücü sağlığı ve pil kapasitesi ölçümlerini gösterir.
 - Uygulamalar sekmesindeki başlangıç yöneticisi kullanıcıya ait Run/RunOnce ve Başlangıç klasörü girdilerini açıp kapatabilir. Tüm kullanıcılar için kayıtlı başlangıç öğeleri salt okunur gösterilir; Windows Başlangıç Ayarları bağlantısı işletim sisteminin etki ölçümünü açar.

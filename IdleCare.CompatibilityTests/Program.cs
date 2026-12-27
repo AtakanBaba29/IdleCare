@@ -140,6 +140,8 @@ Check(!Visible(offer, success with { Status = "ApplicationOpenRequired" }), "ver
 Check(Visible(offer, success with { Status = "Failed" }, success), "new failure supersedes old success at the same timestamp");
 Check(Visible(offer, success with { Status = "Unverified" }, success), "latest verification failure is visible");
 Check(Visible(offer, success with { At = now.AddHours(3) }), "clock correction does not hide an update");
+Check(Visible(offer, success with { At = now.AddHours(3), Status = "Failed" }, success),
+    "clock rollback cannot revive a superseded success and hide a failed package");
 Check(Visible(offer, success with { At = now.AddMinutes(-11) }), "known version cooldown expires");
 Check(Visible(offer, success with { Source = "msstore" }), "different source never suppresses update");
 Check(Visible(offer with { Available = "3" }, success), "new target bypasses cooldown");

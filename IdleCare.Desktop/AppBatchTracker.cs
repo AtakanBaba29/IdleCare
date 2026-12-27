@@ -40,12 +40,15 @@ internal sealed record WindowsUpdateProgress(bool Installing, int Percent, DateT
 
 internal sealed class AppBatchTracker
 {
-    private int _storeLeft;
-    private int _wingetLeft;
-    private double _storeSeconds = 40;
-    private double _wingetSeconds = 30;
-    private int _storeSamples;
-    private int _wingetSamples;
+    private sealed class SourceTiming(int left, double seconds)
+    {
+        internal int Left = left;
+        internal double Seconds = seconds;
+        internal int Samples;
+        internal bool HasHistory => Samples >= 2;
+    }
+
+    private readonly Dictionary<string, SourceTiming> _sources;
     private long _phaseStart;
     private readonly Stopwatch _clock = new();
     public AppBatchProgress Snapshot { get; private set; }
@@ -53,29 +56,31 @@ internal sealed class AppBatchTracker
     public AppBatchTracker(IReadOnlyCollection<WingetUpgradeEntry> updates, int alreadyProcessed = 0,
         IEnumerable<AppUpdateOutcome>? history = null)
     {
-        _storeLeft = updates.Count(item => item.Source == StoreAppUpdates.Source);
-        _wingetLeft = updates.Count - _storeLeft;
+        // A working WinGet estimate says nothing about the separate Store or Epic installer.
+        _sources = updates.GroupBy(item => item.Source, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => new SourceTiming(group.Count(),
+                group.Key.Equals(StoreAppUpdates.Source, StringComparison.OrdinalIgnoreCase) ? 40 : 30),
+                StringComparer.OrdinalIgnoreCase);
         foreach (var previous in history ?? AppUpdateHistoryStore.ReadLatest(60).Reverse()) Learn(previous);
         Snapshot = new(updates.Count + alreadyProcessed, alreadyProcessed, 0, null, 0, QueuedSeconds);
     }
 
-    private double QueuedSeconds => _storeLeft * _storeSeconds + _wingetLeft * _wingetSeconds;
-    private bool QueueKnown => (_storeLeft == 0 || _storeSamples >= 2) && (_wingetLeft == 0 || _wingetSamples >= 2);
+    private double QueuedSeconds => _sources.Values.Sum(source => source.Left * source.Seconds);
+    private bool QueueKnown => _sources.Values.All(source => source.Left == 0 || source.HasHistory);
 
     public void Begin(string source, long? nowTick = null)
     {
-        var store = source == StoreAppUpdates.Source;
-        if (store) _storeLeft--;
-        else _wingetLeft--;
+        var timing = _sources[source];
+        timing.Left--;
         _phaseStart = nowTick ?? Environment.TickCount64;
         Snapshot = Snapshot with
         {
             Started = DateTimeOffset.Now,
             StartedTick = _phaseStart,
             Sample = null,
-            HasHistory = (store ? _storeSamples : _wingetSamples) >= 2,
+            HasHistory = timing.HasHistory,
             QueueKnown = QueueKnown,
-            CurrentSeconds = store ? _storeSeconds : _wingetSeconds,
+            CurrentSeconds = timing.Seconds,
             QueuedSeconds = QueuedSeconds
         };
         _clock.Restart();
@@ -128,15 +133,13 @@ internal sealed class AppBatchTracker
     {
         // A quick failure or a skipped package says little about the next installation.
         if (!outcome.IsUpdated || outcome.DurationSeconds is not (>= 1 and <= 86400)) return;
-        var store = outcome.Source == StoreAppUpdates.Source;
-        ref int samples = ref (store ? ref _storeSamples : ref _wingetSamples);
-        ref double average = ref (store ? ref _storeSeconds : ref _wingetSeconds);
-        if (++samples == 1)
+        if (!_sources.TryGetValue(outcome.Source, out var timing)) return;
+        if (++timing.Samples == 1)
         {
-            average = outcome.DurationSeconds;
+            timing.Seconds = outcome.DurationSeconds;
             return;
         }
-        var sample = Math.Clamp(outcome.DurationSeconds, average / 4, average * 4);
-        average += 0.3 * (sample - average);
+        var sample = Math.Clamp(outcome.DurationSeconds, timing.Seconds / 4, timing.Seconds * 4);
+        timing.Seconds += 0.3 * (sample - timing.Seconds);
     }
 }

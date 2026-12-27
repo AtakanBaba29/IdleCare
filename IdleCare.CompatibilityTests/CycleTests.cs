@@ -121,6 +121,9 @@ internal static class CycleTests
             && backoff.Until("Example.App", "winget", "1.5", "2") is null, "new version or different source remains eligible");
         bool Held(params AppUpdateOutcome[] items) => new UpdateBackoff(items, now).Until("Example.App", "winget", "1", "2") is not null;
         check(!Held(failure) && !Held(failure, failure with { Status = "Updated" }, prior), "one failure or success resets the streak");
+        check(!Held(failure with { At = now.AddHours(2), Status = "Updated" }, failure, prior)
+            && !Held(failure, failure with { At = now.AddDays(-8), Status = "Updated" }, prior),
+            "clock changes cannot revive a superseded pair of failures");
         check(!Held(failure with { At = now.AddHours(-48) }, prior with { At = now.AddDays(-3) })
             && !Held(failure, prior with { At = now.AddDays(-7) }) && !Held(failure with { At = now.AddHours(2) }, prior), "stale or future attempts never hold updates");
 

@@ -1083,11 +1083,11 @@ internal static class SystemMaintenanceSteps
         // invalidates the older success. A clock correction must not extend the cooldown.
         var latest = new Dictionary<PackageKey, AppUpdateOutcome>();
         foreach (var attempt in newestFirst)
-            if (attempt.At <= now) latest.TryAdd(new(attempt.Id, attempt.Source), attempt);
+            latest.TryAdd(new(attempt.Id, attempt.Source), attempt);
 
         return updates.Where(update =>
         {
-            if (!latest.TryGetValue(new(update.Id, update.Source), out var attempt) || !attempt.IsUpdated)
+            if (!latest.TryGetValue(new(update.Id, update.Source), out var attempt) || !attempt.IsUpdated || attempt.At > now)
                 return true;
             var unknown = update.Current.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
             return now - attempt.At > (unknown ? TimeSpan.FromDays(7) : TimeSpan.FromMinutes(10))

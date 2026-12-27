@@ -1,7 +1,9 @@
-IdleCare 4.8.1
+IdleCare 4.8.2
 Bilgisayar bakım ve izleme uygulaması
 
 SİSTEM AYARLARI
+
+Tanılama ve Onarım → Sistemi Geri Yükle düğmesi Windows sihirbazını açar. Geri yüklemeyi onaylamadan önce çalışmalarınızı kaydedin. Onay sonrasında bilgisayar yeniden başlatılır.
 
 Geri yükleme noktası doğrulanamadığında tam bakım durur. Tanılama ve Onarım → Sistem Koruması’nı Aç ile Windows'un kurulu olduğu sürücünün koruma durumunu ve ayrılan alanı kontrol edebilirsiniz.
 

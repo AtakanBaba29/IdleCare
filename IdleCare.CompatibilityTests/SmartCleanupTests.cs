@@ -68,6 +68,78 @@ internal static class SmartCleanupTests
         check(actions.Contains("Sürücü Sağlığını Tara") && !actions.Contains("Yönetici izniyle ölç") &&
             actions.Contains("Windows Pil Raporunu Aç"), "one WPF disk scan and Windows battery report actions");
         check(actions.Contains("Sistem Koruması’nı Aç"), "diagnostics provides a way to inspect restore settings");
+        check(actions.Count(label => label == "Sistemi Geri Yükle") == 1,
+            "diagnostics provides one System Restore wizard button");
+        // Exercise both WPF click handlers without starting a Windows recovery process.
+        var busy = true;
+        var launchProtected = false;
+        var gateName = @"Local\IdleCare.Test." + Guid.NewGuid().ToString("N");
+        bool restartPending = false, wizardOpen = false;
+        var gate = new MaintenanceGate(gateName, () => restartPending, () => wizardOpen);
+        var requests = new List<System.Diagnostics.ProcessStartInfo>();
+        int? error = null;
+        var recovery = window.CreateRecoverySection(() => busy, info =>
+        {
+            requests.Add(info);
+            if (error is int code) throw new System.ComponentModel.Win32Exception(code);
+            if (info.FileName.EndsWith("rstrui.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                launchProtected = Task.Run(() =>
+                {
+                    using var mutex = new Mutex(false, gateName);
+                    if (!mutex.WaitOne(0)) return true;
+                    mutex.ReleaseMutex();
+                    return false;
+                }).GetAwaiter().GetResult();
+            }
+            return new System.Diagnostics.Process();
+        }, gate);
+        var buttons = Controls(recovery).OfType<Button>().ToDictionary(b => b.Content.ToString()!);
+        var message = Controls(recovery).OfType<TextBlock>().Last();
+        void ClickRecovery(string label) => buttons[label].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        string Local(string text) => UiTranslations.Translate(text, new MaintenanceSettings().Language);
+        ClickRecovery("Sistemi Geri Yükle");
+        check(requests.Count == 0 && message.Text == Local("Bakım veya yeniden başlatma tamamlandığında tekrar deneyin."),
+            "restore button waits during maintenance or restart");
+        busy = false;
+        ClickRecovery("Sistemi Geri Yükle");
+        check(requests.Count == 1 && requests[0].FileName == Path.Combine(Environment.SystemDirectory, "rstrui.exe") &&
+            requests[0].UseShellExecute && requests[0].Arguments == "" && requests[0].ArgumentList.Count == 0 &&
+            message.Text == Local("Geri yükleme noktasını Windows sihirbazında seçin. Onaylamadan önce çalışmalarınızı kaydedin."),
+            "restore button opens only the Windows wizard without selecting or applying a point");
+        check(launchProtected, "maintenance cannot race the restore wizard launch");
+        wizardOpen = true;
+        ClickRecovery("Sistemi Geri Yükle");
+        check(requests.Count == 1 && message.Text == Local(MaintenanceGate.RestoreBusy),
+            "another click cannot start a duplicate while the wizard is open");
+        var maintenanceStarted = false;
+        try { gate.Run(() => maintenanceStarted = true); }
+        catch (MaintenanceBlockedException ex) when (ex.Message == MaintenanceGate.RestoreBusy) { }
+        check(!maintenanceStarted, "maintenance cannot start while the wizard is open");
+        check(gate.Run(() => true, allowDuringRestore: true), "stopping monitoring remains possible during recovery");
+        var denied = new MaintenanceGate(gateName, () => false, () => throw new System.ComponentModel.Win32Exception(5));
+        check(denied.RestoreBlockReason() == MaintenanceGate.RestoreUnknown, "unavailable wizard status prevents an unsafe start");
+        ClickRecovery("Sistem Koruması’nı Aç");
+        check(requests.Count == 2 && requests[1].FileName == Path.Combine(Environment.SystemDirectory, "SystemPropertiesProtection.exe"),
+            "recovery tools keep System Protection separate");
+        wizardOpen = false;
+        restartPending = true;
+        ClickRecovery("Sistemi Geri Yükle");
+        check(requests.Count == 2 && message.Text == Local("Yeniden başlatma bekleniyor."),
+            "recovery lock rechecks restart after the UI check");
+        restartPending = false;
+        check(gate.Run(() => true), "recovery lock released when wizard closes");
+        error = 1223;
+        ClickRecovery("Sistemi Geri Yükle");
+        check(message.Text == Local("Yönetici onayı iptal edildi."), "restore button handles cancelled UAC");
+        check(Task.Run(() => gate.Run(() => true)).GetAwaiter().GetResult(), "recovery lock released after cancelled UAC");
+        error = 2;
+        ClickRecovery("Sistemi Geri Yükle");
+        check(message.Text == Local("Sistem Geri Yükleme sihirbazı açılamadı.") + " (0x00000002)",
+            "missing restore wizard shows the Windows error code");
+        foreach (var language in new[] { "en-US", "ru-RU" })
+            check(new[] { "Sistemi Geri Yükle", "Windows Sistem Geri Yükleme", "Sistem Geri Yükleme sihirbazı açılamadı." }
+                .All(key => UiTranslations.Translate(key, language) != key), "restore button localized in " + language);
         var drives = Controls(window.DiagnosticsPanel).OfType<DataGrid>().Single();
         foreach (var language in new[] { "en-US", "ru-RU", "tr-TR", "en-US" })
         {
@@ -94,6 +166,15 @@ internal static class SmartCleanupTests
         foreach (var language in new[] { "tr-TR", "en-US", "ru-RU" })
         {
             string T(string text) => UiTranslations.Translate(text, language);
+            var ok = new AppUpdateOutcome(DateTimeOffset.Now, "A", "Alpha", "1", "2", "Updated", "", "winget");
+            var uncertain = ok with { Id = "Z", Name = "Zulu", Status = "Unverified", Detail = "0xDEMO" };
+            var results = new UpdateResultsWindow(owner, [ok, uncertain], language);
+            var selected = Controls(results).OfType<DataGrid>().Single().SelectedItem as UpdateResultRow;
+            check(selected?.Outcome == uncertain &&
+                Controls(results).OfType<Button>().Single(b => Equals(b.Content, T("Hata Ayrıntısını Kopyala"))).IsEnabled &&
+                Controls(results).OfType<TextBox>().Any(box => box.Text.Contains("0xDEMO")),
+                "unverified update details and copy button immediately available " + language);
+            results.Close();
             var preview = new UpdatePreviewWindow(owner, [skipped, unknown], string.Join("\n", Enumerable.Repeat("Warning", 20)),
                 language, (_, _, _, _) => Task.FromResult(""));
             var grid = Controls(preview).OfType<DataGrid>().Single();

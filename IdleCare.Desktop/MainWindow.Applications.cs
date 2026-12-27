@@ -43,7 +43,7 @@ public partial class MainWindow
 
     private async void UpdateAllApps_Click(object sender, RoutedEventArgs e)
     {
-        await WithMaintenanceControlsLockedAsync(ReviewAppUpdatesAsync);
+        await WithMaintenanceControlsLockedAsync(ReviewAppUpdatesAsync, AppListStatusText);
     }
 
     internal static string UpdateConfirmation(MaintenanceSettings settings)

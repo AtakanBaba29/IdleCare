@@ -1,3 +1,11 @@
+IdleCare 4.8.2
+
+- Tanılama ve Onarım → Sistemi Geri Yükle düğmesi Windows sihirbazını açar. Geri yükleme noktasını seçip işlemi Windows’ta onaylayabilirsin.
+- IdleCare bakım sırasında sihirbazı açmaz. Sihirbaz açıkken ikinci bir kopya veya yeni bir bakım başlatmaz.
+- Sistem saati geri alındığında eski denemeler artık başarısız bir güncellemeyi gizlemez veya gereksiz bir 48 saatlik ertelemeye yol açmaz.
+- Kalan süre hesaplanırken WinGet, Microsoft Store ve Epic Preview güncellemelerinin süreleri ayrı değerlendirilir.
+- Güncelleme sonuçlarında önce başarısız olan uygulamaların, ardından sürümü doğrulanamayanların ayrıntıları gösterilir.
+
 IdleCare 4.8.1
 
 - Duraklatılan bakımın planı, geri yükleme denetimi başarısız olursa ilk 24 saatlik süresi içinde korunur. Yeniden yapılan adımların eski uyarıları tekrarlanmaz.

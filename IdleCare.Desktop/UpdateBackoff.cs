@@ -8,11 +8,13 @@ internal sealed class UpdateBackoff
 
     internal UpdateBackoff(IEnumerable<AppUpdateOutcome> newestFirst, DateTimeOffset now)
     {
-        foreach (var group in newestFirst.Where(a => a.At <= now && now - a.At < TimeSpan.FromDays(7)
-            && a.Status != "Skipped").GroupBy(a => new PackageKey(a.Id, a.Source)))
+        // Pick attempts in file order before checking dates. A clock adjustment
+        // must not remove a success between two failures and create a streak.
+        foreach (var group in newestFirst.Where(a => a.Status != "Skipped").GroupBy(a => new PackageKey(a.Id, a.Source)))
         {
             var attempts = group.Take(2).ToArray();
             if (attempts.Length == 2 && attempts.All(a => a.Status is "Failed" or "Unverified")
+                && attempts.All(a => a.At <= now && now - a.At < TimeSpan.FromDays(7))
                 && now - attempts[0].At < TimeSpan.FromHours(48)
                 && SameVersions(attempts[0], attempts[1].CurrentVersion, attempts[1].AvailableVersion))
                 _held[group.Key] = attempts[0];
