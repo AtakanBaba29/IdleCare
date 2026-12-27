@@ -52,14 +52,20 @@ internal static class DiagnosticsService
         var output = await ElevatedDiskRead(script, token);
         if (output.ExitCode != 0)
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(output.Error) ? "Windows sürücü sağlık bilgilerini okuyamadı." : output.Error.Trim());
-        if (string.IsNullOrWhiteSpace(output.Output)) return [];
-        using var document = JsonDocument.Parse(output.Output);
+        return ParseDiskHealth(output.Output);
+    }
+
+    internal static IReadOnlyList<DiskHealthEntry> ParseDiskHealth(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        using var document = JsonDocument.Parse(json);
         var rows = document.RootElement.ValueKind == JsonValueKind.Array ? document.RootElement.EnumerateArray().ToArray() : [document.RootElement];
-        return rows.Select(item => new DiskHealthEntry(
+        return rows.Where(item => item.ValueKind == JsonValueKind.Object).Select(item => new DiskHealthEntry(
             ReadString(item, "Name", "Bilinmeyen sürücü"), ReadString(item, "Media", "Bilinmiyor"), ReadString(item, "Health", "Bilinmiyor"),
             ReadMetric(item, "Temperature", "°C"), ReadMetric(item, "Wear", "%"),
             JoinMetrics(ReadMetric(item, "ReadErrors", ""), ReadMetric(item, "WriteErrors", "")),
-            item.TryGetProperty("Size", out var size) && size.TryGetInt64(out var bytes) ? MaintenanceResult.FormatBytes(bytes) : "—"))
+            item.TryGetProperty("Size", out var size) && size.ValueKind == JsonValueKind.Number &&
+                size.TryGetInt64(out var bytes) && bytes > 0 ? MaintenanceResult.FormatBytes(bytes) : "—"))
             .ToArray();
     }
 
@@ -459,7 +465,9 @@ internal static class DiagnosticsService
         return new(process.ExitCode, await stdout, await stderr);
     }
 
-    private static string ReadString(JsonElement item, string property, string fallback) =>
-        item.TryGetProperty(property, out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)
-            ? value.ToString() : fallback;
+    private static string ReadString(JsonElement item, string property, string fallback)
+    {
+        var text = item.TryGetProperty(property, out var value) ? value.ToString() : null;
+        return string.IsNullOrWhiteSpace(text) ? fallback : text;
+    }
 }

@@ -135,18 +135,14 @@ public partial class MainWindow
                 };
                 startInfo.ArgumentList.Add("--manual-maintenance-worker");
                 startInfo.ArgumentList.Add(WindowsContext.CurrentUserSid());
-                var process = new Process { StartInfo = startInfo };
                 _elevatedMaintenanceStarting = true;
                 SetStatus(HeaderStatusText, "Yönetici izni bekleniyor");
                 SetStatus(MaintenanceStatusText, "Bu bakım için Yönetici izni isteniyor. Onaylarsan bu pencere açık kalacak.");
                 SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
                 RefreshMonitoringControls();
                 UpdateStatusPolling();
-                if (!await Task.Run(() => process.Start()))
-                {
-                    process.Dispose();
-                    throw new InvalidOperationException("Yönetici bakım işlemi başlatılamadı.");
-                }
+                var process = await Task.Run(() => Process.Start(startInfo))
+                    ?? throw new InvalidOperationException("Yönetici bakım işlemi başlatılamadı.");
                 _elevatedMaintenanceProcess = process;
                 _elevatedMaintenanceStarting = false;
                 SetStatus(HeaderStatusText, "Bakım çalışıyor");
@@ -159,11 +155,12 @@ public partial class MainWindow
                 UpdateStatusPolling();
                 if (process.HasExited) ElevatedMaintenanceWorker_Exited(process, EventArgs.Empty);
             }
-            catch (System.ComponentModel.Win32Exception)
+            catch (System.ComponentModel.Win32Exception ex)
             {
                 _elevatedMaintenanceStarting = false;
-                SetStatus(HeaderStatusText, "Bakım tamamlanamadı");
-                SetStatus(MaintenanceStatusText, "Bakım için Yönetici izni verilmedi.");
+                var failure = ManualMaintenanceWorker.StartFailure(ex.NativeErrorCode);
+                SetStatus(HeaderStatusText, failure.Title);
+                SetStatus(MaintenanceStatusText, failure.Message);
                 SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
                 RefreshMonitoringControls();
                 UpdateStatusPolling();

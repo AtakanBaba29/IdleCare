@@ -74,6 +74,7 @@ internal static class CleanupEngine
             result.SummaryLines.Add("GeriYukleme|S|" + restorePointSummary);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var gameMode = SystemMaintenanceSteps.EnsureGameMode(settings);
         if (gameMode is not null)
         {

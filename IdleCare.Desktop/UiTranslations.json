@@ -1,4 +1,14 @@
 {
+  "Bakım başlatılamadı": ["Bakım başlatılamadı","Maintenance could not start","Не удалось начать обслуживание"],
+  "Bilinmeyen sürücü": ["Bilinmeyen sürücü","Unknown drive","Неизвестный диск"],
+  "Windows sürücü sağlık bilgilerini okuyamadı.": ["Windows sürücü sağlık bilgilerini okuyamadı.","Windows could not read drive health information.","Windows не удалось получить сведения о состоянии диска."],
+  "Sürücü taraması zaman aşımına uğradı. Yeniden deneyin.": ["Sürücü taraması zaman aşımına uğradı. Yeniden deneyin.","The drive scan timed out. Try again.","Истекло время ожидания проверки диска. Повторите попытку."],
+  "Bakımın yeniden deneneceği zaman: ": ["Bakımın yeniden deneneceği zaman: ","Next maintenance attempt at ","Следующая попытка обслуживания в "],
+  "Geri yükleme noktası oluşturuldu; saklama sayısı okunamadı.": ["Geri yükleme noktası oluşturuldu; saklama sayısı okunamadı.","Restore point created. The number of retained points is unavailable.","Точка восстановления создана. Не удалось определить количество сохранённых точек."],
+  "1 IdleCare geri yükleme noktası saklanıyor; diğer noktalar korunuyor.": ["1 IdleCare geri yükleme noktası saklanıyor; diğer noktalar korunuyor.","1 IdleCare restore point retained. Other restore points were preserved.","Сохранена 1 точка восстановления IdleCare. Остальные точки не затронуты."],
+  " IdleCare geri yükleme noktası saklanıyor; diğer noktalar korunuyor": [" IdleCare geri yükleme noktası saklanıyor; diğer noktalar korunuyor"," IdleCare restore points retained. Other restore points were preserved"," — количество сохранённых точек восстановления IdleCare. Остальные точки не затронуты"],
+  "; eski IdleCare noktaları temizlendi.": ["; eski IdleCare noktaları temizlendi.",". Older IdleCare points were removed.",". Старые точки IdleCare удалены."],
+  " adımı tamamlanamadı; ayrıntılara bakın.": [" adımı tamamlanamadı; ayrıntılara bakın."," step could not be completed. See details."," — не удалось завершить этап. См. подробности."],
   "Geri yükleme için yönetici iznini ve Sistem Koruması ilkelerini kontrol edin.": ["Geri yükleme için yönetici iznini ve Sistem Koruması ilkelerini kontrol edin.","Check administrator permissions and System Protection policies for restore points.","Проверьте права администратора и политики защиты системы для создания точки восстановления."],
   "Geri yükleme için disk alanını ve Sistem Koruması depolama sınırını kontrol edin.": ["Geri yükleme için disk alanını ve Sistem Koruması depolama sınırını kontrol edin.","Check free disk space and the System Protection storage limit.","Проверьте свободное место и ограничение объёма для защиты системы."],
   "Sistem Koruması ve Birim Gölge Kopyası hizmetinin etkin olduğunu kontrol edin.": ["Sistem Koruması ve Birim Gölge Kopyası hizmetinin etkin olduğunu kontrol edin.","Check that System Protection and the Volume Shadow Copy service are enabled.","Проверьте, включены ли защита системы и служба теневого копирования томов."],
@@ -55,7 +65,6 @@
   "RAM temizliği tamamlandı": ["RAM temizliği tamamlandı","RAM cleanup finished","Очистка памяти завершена"],
   "Bazı işlemler Windows tarafından uygulanamadı.": ["Bazı işlemler Windows tarafından uygulanamadı.","Windows could not perform some operations.","Windows не удалось выполнить некоторые операции."],
   "Pil sağlığı: {0:P1}": ["Pil sağlığı: {0:P1}","Battery health: {0:P1}","Состояние батареи: {0:P1}"],
-  "Yönetici onayı iptal edildi.": ["Yönetici onayı iptal edildi.","Administrator approval was cancelled.","Запрос прав администратора отменён."],
   "Son 5 doğrulanmış IdleCare noktası saklanır. Kendi oluşturduğunuz noktalar ve kaynağı doğrulanamayan eski noktalar korunur.": ["Son 5 doğrulanmış IdleCare noktası saklanır. Kendi oluşturduğunuz noktalar ve kaynağı doğrulanamayan eski noktalar korunur.","IdleCare keeps its last 5 verified restore points. Your own points and older points of uncertain origin are preserved.","IdleCare хранит 5 последних подтверждённых точек. Ваши точки и старые точки неизвестного происхождения сохраняются."],
   "Yeni nokta doğrulanamadı. Eski geri yükleme noktaları korundu.": ["Yeni nokta doğrulanamadı. Eski geri yükleme noktaları korundu.","The new point could not be verified. Older restore points were preserved.","Новая точка не подтверждена. Старые точки восстановления сохранены."],
   "Bakım uyarılarla tamamlandı.": ["Bakım uyarılarla tamamlandı.","Maintenance completed with warnings.","Обслуживание завершено с предупреждениями."],
@@ -346,11 +355,6 @@
     "Language saved.",
     "Язык сохранён."
   ],
-  "Yönetici izni gerekli": [
-    "Yönetici izni gerekli",
-    "Administrator permission required",
-    "Требуются права администратора"
-  ],
   "IdleCare · Güncelleme": [
     "IdleCare · Güncelleme",
     "IdleCare · Update",
@@ -365,11 +369,6 @@
     "IdleCare · Güncelleme Hatası",
     "IdleCare · Update Error",
     "IdleCare · Ошибка обновления"
-  ],
-  "Uygulama güncelleme adımı tamamlandı.": [
-    "Uygulama güncelleme adımı tamamlandı.",
-    "The app update step has finished.",
-    "Этап обновления приложений завершён."
   ],
   "Uygulama güncellemesi tamamlanamadı:": [
     "Uygulama güncellemesi tamamlanamadı:",
@@ -553,11 +552,6 @@
     "Detailed report saved:",
     "Подробный отчёт сохранён:"
   ],
-  "Rapor kaydedilemedi:": [
-    "Rapor kaydedilemedi:",
-    "Could not save the report:",
-    "Не удалось сохранить отчёт:"
-  ],
   "Önceki Etkinlik Günlüğü": [
     "Önceki Etkinlik Günlüğü",
     "Previous Activity Log",
@@ -668,11 +662,6 @@
     "Memory Diagnostic is open. Choose when to run the test and restart in the Windows dialog.",
     "Средство диагностики памяти открыто. Выберите время проверки и перезагрузки в окне Windows."
   ],
-  "Bellek Tanılama başlatılamadı:": [
-    "Bellek Tanılama başlatılamadı:",
-    "Could not start Memory Diagnostic:",
-    "Не удалось запустить диагностику памяти:"
-  ],
   "Defender tam taraması Yönetici izniyle açıldı; tarama başlamadan önce süre uyarısı gösterilecek.": [
     "Defender tam taraması Yönetici izniyle açıldı; tarama başlamadan önce süre uyarısı gösterilecek.",
     "Defender Full Scan opened with administrator permission; a duration notice appears before it starts.",
@@ -703,30 +692,15 @@
     "Could not change monitoring:",
     "Не удалось изменить мониторинг:"
   ],
-  "Yeniden başlatma iptal edildi.": [
-    "Yeniden başlatma iptal edildi.",
-    "Restart canceled.",
-    "Перезагрузка отменена."
-  ],
   "İptal istendi; çalışan adım güvenli biçimde tamamlanınca duracak.": [
     "İptal istendi; çalışan adım güvenli biçimde tamamlanınca duracak.",
     "Cancellation requested; the current step will finish safely before stopping.",
     "Запрошена отмена; текущий этап безопасно завершится перед остановкой."
   ],
-  "İptal isteği gönderilemedi:": [
-    "İptal isteği gönderilemedi:",
-    "Could not send the cancellation request:",
-    "Не удалось отправить запрос на отмену:"
-  ],
   "Masaüstü kısayolu oluşturuldu:": [
     "Masaüstü kısayolu oluşturuldu:",
     "Desktop shortcut created:",
     "Ярлык на рабочем столе создан:"
-  ],
-  "Kısayol oluşturulamadı:": [
-    "Kısayol oluşturulamadı:",
-    "Could not create the shortcut:",
-    "Не удалось создать ярлык:"
   ],
   "Etkinlik Günlüğü": [
     "Etkinlik Günlüğü",
@@ -752,11 +726,6 @@
     "Ayrıntı Günlüğü · ayrinti.log",
     "Diagnostic Log · ayrinti.log",
     "Подробный журнал · ayrinti.log"
-  ],
-  "Sürücü güncellemeleri": [
-    "Sürücü güncellemeleri",
-    "Driver updates",
-    "Обновления драйверов"
   ],
   "Tamamlanan adımlar:": [
     "Tamamlanan adımlar:",
@@ -797,11 +766,6 @@
     "Pil",
     "Battery",
     "Батарея"
-  ],
-  "Yeniden başlatma gerekli": [
-    "Yeniden başlatma gerekli",
-    "Restart pending",
-    "Требуется перезагрузка"
   ],
   "Çalışma günü": [
     "Çalışma günü",
@@ -907,11 +871,6 @@
     "Bakım aralığı",
     "Maintenance interval",
     "Интервал обслуживания"
-  ],
-  "Windows güncellemeleri": [
-    "Windows güncellemeleri",
-    "Windows updates",
-    "Обновления Windows"
   ],
   "Otomatik uygulama güncellemesi": [
     "Otomatik uygulama güncellemesi",
@@ -1344,11 +1303,6 @@
     "Select None",
     "Снять все отметки"
   ],
-  "Listeyi Yenile": [
-    "Listeyi Yenile",
-    "Refresh List",
-    "Обновить список"
-  ],
   " İpucu: Güncellenmesini istemediğiniz uygulamanın \"Güncelle\" kutucuğundaki işaretini kaldırmanız yeterlidir.": [
     " İpucu: Güncellenmesini istemediğiniz uygulamanın \"Güncelle\" kutucuğundaki işaretini kaldırmanız yeterlidir.",
     " Tip: Clear an app's Update checkbox to exclude it from updates.",
@@ -1423,11 +1377,6 @@
     "Seçileni Tekrar Dene",
     "Retry Selected",
     "Повторить выбранное"
-  ],
-  "Yenile": [
-    "Yenile",
-    "Refresh",
-    "Обновить"
   ],
   "Henüz güncelleme kaydı yok": [
     "Henüz güncelleme kaydı yok",
@@ -1869,16 +1818,6 @@
     "Yönetici izni istendi; uygulama güncellemeleri yeni pencerede başlayacak.",
     "Administrator permission requested; app updates will start in a new window.",
     "Запрошены права администратора; обновление приложений начнётся в новом окне."
-  ],
-  "Güncelleme başlatılamadı:": [
-    "Güncelleme başlatılamadı:",
-    "Could not start the update:",
-    "Не удалось запустить обновление:"
-  ],
-  "Varsayılan ayarlar uygulandı ve kaydedildi.": [
-    "Varsayılan ayarlar uygulandı ve kaydedildi.",
-    "Default settings applied and saved.",
-    "Настройки по умолчанию применены и сохранены."
   ],
   "Güncelleme geçmişi okunamadı:": [
     "Güncelleme geçmişi okunamadı:",

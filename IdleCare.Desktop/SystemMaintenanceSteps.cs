@@ -74,8 +74,16 @@ internal static class SystemMaintenanceSteps
             try { code = create(); }
             catch (COMException ex) { code = unchecked((uint)ex.ErrorCode); }
             if (code == 0) return VerifyNewRestorePoint(description, read, token, delayMs);
-            if (attempt >= 2 || !TransientRestoreError(code))
+            token.ThrowIfCancellationRequested();
+            if (!TransientRestoreError(code))
                 throw new COMException(RestoreIssue(code), unchecked((int)code));
+            if (attempt >= 2)
+            {
+                // The provider may have completed even if its reply failed. Only read
+                // on the last attempt and retain the original error if nothing appears.
+                return VerifyNewRestorePoint(description, read, token, delayMs)
+                    ?? throw new COMException(RestoreIssue(code), unchecked((int)code));
+            }
             WaitForRestore(delayMs * (attempt == 0 ? 3 : 8), token);
             // The WMI provider itself may still be restarting. Never send another
             // request until a successful read shows that the point is absent.
@@ -88,6 +96,7 @@ internal static class SystemMaintenanceSteps
                     WaitForRestore(delayMs * (retry + 1), token);
                 }
             }
+            token.ThrowIfCancellationRequested();
             var matches = points.Count(p => p.Description == description);
             if (matches > 0) return matches == 1 ? points : null;
         }
@@ -109,6 +118,7 @@ internal static class SystemMaintenanceSteps
             {
                 continue;
             }
+            token.ThrowIfCancellationRequested();
             int matches = points.Count(p => p.Description == description);
             if (matches == 1) return points;
             if (matches > 1) break;
@@ -241,10 +251,11 @@ internal static class SystemMaintenanceSteps
                     "Yeni nokta doğrulanamadı. Tanılama bölümünden Sistem Koruması'nı ve ayrılan alanı kontrol edin.");
                 return false;
             }
+            token.ThrowIfCancellationRequested();
             created = true;
             result.RestorePoint = description;
             result.Details.Add("Bakım öncesinde Windows sistem geri yükleme noktası oluşturuldu.");
-            ApplyRestorePointRetention(reader, result, points);
+            ApplyRestorePointRetention(reader, result, points, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception exception)
@@ -300,7 +311,7 @@ internal static class SystemMaintenanceSteps
         }
     }
 
-    private static void ApplyRestorePointRetention(object services, MaintenanceResult result, List<RestorePointInfo> points)
+    private static void ApplyRestorePointRetention(object services, MaintenanceResult result, List<RestorePointInfo> points, CancellationToken token)
     {
         try
         {
@@ -316,11 +327,14 @@ internal static class SystemMaintenanceSteps
             {
                 try
                 {
+                    token.ThrowIfCancellationRequested();
                     if (!ReadSystemRestorePoints(services).Contains(point)) continue;
+                    token.ThrowIfCancellationRequested();
                     RemoveSystemRestorePoint(point.SequenceNumber);
                     removed.Add(point.SequenceNumber);
                     result.Details.Add($"Geri yükleme saklama: eski IdleCare noktası kaldırıldı (SequenceNumber {point.SequenceNumber}).");
                 }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                 catch (Exception exception)
                 {
                     failed.Add(point.SequenceNumber);
@@ -334,6 +348,7 @@ internal static class SystemMaintenanceSteps
             result.Details.Add($"Geri yükleme saklama: son {RetainedIdleCareRestorePoints} IdleCare noktası korunur; Windows ve diğer uygulamaların noktalarına dokunulmaz.");
             result.SummaryLines.Add($"GeriYukleme|{(failed.Count == 0 ? "S" : "W")}|{remainingIdleCare} IdleCare geri yükleme noktası saklanıyor; diğer noktalar korunuyor{(removed.Count > 0 ? "; eski IdleCare noktaları temizlendi" : string.Empty)}.");
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
             result.Details.Add($"Geri yükleme noktası saklama sayısı okunamadı: {exception.Message} (0x{exception.HResult:X8}).");
@@ -1497,7 +1512,7 @@ internal static class SystemMaintenanceSteps
             Warn(DefenderFailure(scan.ExitCode, output));
             if (output.Length > 0) result.Details.Add("Defender · " + Tail(output));
         }
-        catch (System.ComponentModel.Win32Exception ex) { Warn(DefenderFailure(ex.NativeErrorCode, "")); }
+        catch (System.ComponentModel.Win32Exception ex) { Warn(DefenderLaunchFailure(ex.NativeErrorCode)); }
         catch (TimeoutException)
         {
             Warn("Defender taraması zaman aşımına uğradı. Windows Güvenliği’nde tarama durumunu kontrol edin.");
@@ -1856,6 +1871,17 @@ internal static class SystemMaintenanceSteps
             @"No packages need an update|No available upgrade found|No applicable upgrade found|No installed package found|Доступные обновления не найдены|Применимые обновления не найдены|Не найдены установленные пакеты|Uygun yükseltme bulunamadı|Güncelleştirilecek paket bulunamadı|Yüklü paket bulunamadı",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    internal static string DefenderLaunchFailure(int code)
+    {
+        var reason = code switch
+        {
+            2 or 3 => "Microsoft Defender komut satırı aracı bulunamadı.",
+            5 or 740 => "Defender tarama için erişim izni vermedi. Windows Güvenliği’ni ve yönetici iznini kontrol edin.",
+            _ => "Hızlı tarama başlatılamadı."
+        };
+        return $"{reason} (0x{code:X8})";
+    }
+
     internal static string DefenderFailure(int exitCode, string output)
     {
         // MpCmdRun exit 2 covers both scan errors and unresolved detections.
@@ -1868,7 +1894,7 @@ internal static class SystemMaintenanceSteps
             0x800106BA or 0x80070422 or 0x80070426 or 1058 or 1062 =>
                 "Defender hizmeti kullanılamıyor. Windows Güvenliği’nde etkin antivirüsü kontrol edin.",
             5 or 0x80070005 => "Defender tarama için erişim izni vermedi. Windows Güvenliği’ni ve yönetici iznini kontrol edin.",
-            _ when exitCode == 2 => "Defender taraması işlem gerektirebilir. Windows Güvenliği’nde Koruma geçmişi bölümünü kontrol edin.",
+            _ when code == 2 => "Defender taraması işlem gerektirebilir. Windows Güvenliği’nde Koruma geçmişi bölümünü kontrol edin.",
             _ => "Defender hızlı taraması başarısız oldu."
         };
         return $"{message} (0x{code:X8})";

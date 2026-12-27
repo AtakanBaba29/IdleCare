@@ -41,7 +41,12 @@ public partial class MainWindow
     private void RenderDiskHealth()
     {
         if (_diskRows is not null && _diskGrid is not null)
-            _diskGrid.ItemsSource = _diskRows.Select(row => row with { Media = LocalizeDiskValue(row.Media), Health = LocalizeDiskValue(row.Health), Temperature = T(row.Temperature), Wear = T(row.Wear), Errors = T(row.Errors) }).ToArray();
+            _diskGrid.ItemsSource = _diskRows.Select(row => row with
+            {
+                Name = row.Name == "Bilinmeyen sürücü" ? T(row.Name) : row.Name,
+                Media = LocalizeDiskValue(row.Media), Health = LocalizeDiskValue(row.Health),
+                Temperature = T(row.Temperature), Wear = T(row.Wear), Errors = T(row.Errors)
+            }).ToArray();
     }
 
 
@@ -230,7 +235,9 @@ public partial class MainWindow
         {
             if (exception is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 })
                 SetStatus(_diskStatus!, "Yönetici onayı iptal edildi.");
-            else SetStatus(_diskStatus!, "Sürücü sağlığı okunamadı:", " " + exception.Message);
+            else if (exception is TimeoutException)
+                SetStatus(_diskStatus!, "Sürücü taraması zaman aşımına uğradı. Yeniden deneyin.");
+            else SetStatus(_diskStatus!, () => T("Sürücü sağlığı okunamadı:") + " " + T(exception.Message));
         }
         finally { _diskButtons.IsEnabled = true; }
     }

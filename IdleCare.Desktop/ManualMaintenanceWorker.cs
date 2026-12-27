@@ -10,6 +10,13 @@ internal static class ManualMaintenanceWorker
     private const string CompletionFileName = "manual-maintenance-result.json";
     private const string CancellationSignalName = "manual.cancel.request";
 
+    internal static (string Title, string Message) StartFailure(int code) => code switch
+    {
+        1223 => (MaintenanceResult.Title("Cancelled"), "Yönetici onayı iptal edildi."),
+        5 or 740 => ("Bakım başlatılamadı", $"Bakım için Yönetici izni verilmedi. (0x{code:X8})"),
+        _ => ("Bakım başlatılamadı", $"Bakım Yönetici izniyle başlatılamadı: 0x{code:X8}")
+    };
+
     public static async Task<int> RunAsync()
     {
         ClearCompletion();

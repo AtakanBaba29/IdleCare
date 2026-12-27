@@ -7,7 +7,9 @@ public static class UiTranslations
 {
     private static readonly Dictionary<string, string[]> Entries = Load();
     private static readonly string[] KeysByLength = Entries.Keys
-        // Column labels are complete terms. Never substitute "Tür" inside a word.
+        // Column labels and singular counts are exact matches. Do not replace
+        // "Tür" inside a word or "1 IdleCare" inside "11 IdleCare".
+        .Where(key => !key.StartsWith("1 IdleCare ", StringComparison.Ordinal))
         .Where(key => key is not ("Sürücü" or "Tür" or "Durum" or "Sıcaklık" or "Yıpranma" or "Hatalar" or "Kapasite"))
         .OrderByDescending(key => key.Length).ToArray();
 

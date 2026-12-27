@@ -307,7 +307,7 @@ public static class BackgroundMonitor
         if (pauseUntil is { } end && end > now)
             return (end - now, AutomaticMaintenancePause.WaitingMessage);
         if (retryAfter is { } retry && retry > now)
-            return (retry - now, $"Bakım tekrar denenmeden önce {retry:dd.MM.yyyy HH:mm} bekleniyor.");
+            return (retry - now, $"Bakımın yeniden deneneceği zaman: {retry:dd.MM.yyyy HH:mm}");
         if (settings.InvalidMaintenanceTimestamp || settings.LastMaintenanceAt > now)
             return (TimeSpan.FromMinutes(30), MaintenancePlan.InvalidLastRun);
         if (settings.LastMaintenanceAt is { } lastRun)

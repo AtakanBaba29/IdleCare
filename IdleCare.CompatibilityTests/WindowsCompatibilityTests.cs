@@ -7,6 +7,11 @@ internal static class WindowsCompatibilityTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        using var stream = typeof(UiTranslations).Assembly.GetManifestResourceStream("IdleCare.Desktop.UiTranslations.json")!;
+        using var translations = System.Text.Json.JsonDocument.Parse(stream);
+        var entries = translations.RootElement.EnumerateObject().ToArray();
+        check(entries.All(e => e.Value.GetArrayLength() == 3) && entries.Select(e => e.Name).Distinct(StringComparer.Ordinal).Count() == entries.Length,
+            "every translation has a unique key with one value per language");
         string[] headers = ["Sürücü", "Tür", "Durum", "Sıcaklık", "Yıpranma", "Hatalar", "Kapasite"];
         string[] expected = ["Drive", "Type", "Status", "Temperature", "Wear", "Errors", "Capacity"];
         check(headers.Select(h => UiTranslations.Translate(h, "en-US")).SequenceEqual(expected),
@@ -23,6 +28,37 @@ internal static class WindowsCompatibilityTests
 
         check(UiTranslations.Translate(DiagnosticsService.JoinMetrics("0", "0"), "en-US") == "Read: 0 · Write: 0",
             "equal drive error counts retain both translated labels");
+        check(UiTranslations.Translate("5 IdleCare geri yükleme noktası saklanıyor; diğer noktalar korunuyor; eski IdleCare noktaları temizlendi.", "en-US")
+            == "5 IdleCare restore points retained. Other restore points were preserved. Older IdleCare points were removed.",
+            "restore retention counts and cleanup notes are fully translated");
+        check(UiTranslations.Translate("11 IdleCare geri yükleme noktası saklanıyor; diğer noktalar korunuyor.", "en-US")
+            .StartsWith("11 IdleCare restore points retained."), "multi-digit retention count cannot match the singular form");
+        check(UiTranslations.Translate("Geri yükleme noktası oluşturuldu; saklama sayısı okunamadı.", "ru-RU")
+            .StartsWith("Точка восстановления создана"), "unavailable restore retention count is localized");
+        var now = new DateTimeOffset(2026, 12, 27, 13, 12, 0, TimeSpan.Zero);
+        var retry = BackgroundMonitor.WaitBeforeSampling(new(), now, TimeSpan.FromMinutes(20), null, now.AddMinutes(30));
+        check(retry.HasValue && UiTranslations.Translate(retry.Value.Reason, "en-US") == "Next maintenance attempt at 27.12.2026 13:42",
+            "automatic retry after a safety stop is localized with the correct time");
+        check(UiTranslations.Translate("Bilinmeyen sürücü", "en-US") == "Unknown drive"
+            && UiTranslations.Translate("Windows sürücü sağlık bilgilerini okuyamadı.", "en-US") == "Windows could not read drive health information.",
+            "missing drive names and failed measurements are localized");
+        var unnamed = DiagnosticsService.ParseDiskHealth("""[{"Name":"  ","Health":"","Media":"","Size":0}]""").Single();
+        check(unnamed.Name == "Bilinmeyen sürücü" && unnamed.Media == "Bilinmiyor" && unnamed.Health == "Bilinmiyor" && unnamed.Size == "—",
+            "empty Windows disk properties do not produce blanks or a false zero capacity");
+        var noTool = UiTranslations.Translate(SystemMaintenanceSteps.DefenderLaunchFailure(2), "en-US");
+        check(noTool.Contains("not found") && noTool.Contains("0x00000002") && !noTool.Contains("Protection history"),
+            "a missing Defender executable is not scan result 2");
+        var rejection = ManualMaintenanceWorker.StartFailure(1223);
+        check(rejection.Title == MaintenanceResult.Title("Cancelled") &&
+            UiTranslations.Translate(rejection.Message, "en-US") == "Administrator approval was cancelled.",
+            "a cancelled elevation dialog does not mark manual maintenance as failed");
+        var missing = ManualMaintenanceWorker.StartFailure(2);
+        check(missing.Message != rejection.Message && missing.Message.Contains("0x00000002")
+            && missing.Message != ManualMaintenanceWorker.StartFailure(5).Message,
+            "a missing maintenance worker is not mistaken for denied administrator permission");
+        var wmi = UiTranslations.Translate(SystemMaintenanceSteps.RestoreIssue(0x80041003), "en-US");
+        check(wmi.Contains("0x80041003") && wmi.Contains("administrator"),
+            "restore provider access errors keep the actual WMI code and remedy");
         WinGet(check);
         Defender(check);
         Restore(check);
@@ -58,6 +94,33 @@ internal static class WindowsCompatibilityTests
         catch (System.Runtime.InteropServices.COMException) { verified = null; }
         check(calls == 1 && reads == 2 && verified?.Single() == delayed,
             "retry a temporary read failure before making another restore request");
+        calls = reads = 0;
+        try
+        {
+            verified = SystemMaintenanceSteps.CreateVerifiedPoint(delayed.Description,
+                () => { calls++; return 0x8001010A; }, () => ++reads >= 3 ? [delayed] : [], default, 0);
+        }
+        catch (System.Runtime.InteropServices.COMException) { verified = null; }
+        check(calls <= 3 && verified?.Single() == delayed, "last temporary response still checks for a late restore point");
+        calls = 0;
+        var lastFailure = 0;
+        try
+        {
+            SystemMaintenanceSteps.CreateVerifiedPoint(delayed.Description,
+                () => { calls++; return 0x80042316; }, () => [], default, 0);
+        }
+        catch (System.Runtime.InteropServices.COMException ex) { lastFailure = ex.ErrorCode; }
+        check(calls == 3 && lastFailure == unchecked((int)0x80042316),
+            "temporary failure with no confirmed point stops after three requests and preserves the Windows code");
+        using var finishing = new CancellationTokenSource();
+        bool cancelledDuringRead = false;
+        try
+        {
+            SystemMaintenanceSteps.CreateVerifiedPoint(delayed.Description, () => 0,
+                () => { finishing.Cancel(); return [delayed]; }, finishing.Token, 0);
+        }
+        catch (OperationCanceledException) { cancelledDuringRead = true; }
+        check(cancelledDuringRead, "cancellation during the WMI read prevents retention and cleanup");
         var denied = new MaintenanceResult();
         calls = 0;
         try
@@ -108,8 +171,20 @@ internal static class WindowsCompatibilityTests
             "a process that actually ran cannot trigger a second installation");
         bool denied = false;
         try { WinGetLauncher.Start(start, Launch, () => null); }
-        catch (InvalidOperationException e) { denied = e.Message == WinGetLauncher.Denied && !e.Message.Contains(alias); }
+        catch (InvalidOperationException e) { denied = e.Message.Contains(WinGetLauncher.Denied) && !e.Message.Contains(alias)
+            && e.Message.Contains("0x00000005"); }
         check(denied, "missing registered fallback yields a localized explanation without profile paths");
+        bool detailed = false;
+        try
+        {
+            WinGetLauncher.Start<int>(start, info => throw new Win32Exception(info.FileName == alias ? 5 : 2), () => registered);
+        }
+        catch (InvalidOperationException e)
+        {
+            detailed = e.Message.Contains("0x00000005") && e.Message.Contains("0x00000002")
+                && !e.Message.Contains(registered) && !e.Message.Contains(alias);
+        }
+        check(detailed, "WinGet reports both launch errors without disclosing account paths");
         var other = new ProcessStartInfo(@"C:\Tools\winget.exe");
         bool untouched = false;
         try { WinGetLauncher.Start<int>(other, _ => throw new Win32Exception(5), () => throw new Exception()); }
@@ -124,6 +199,9 @@ internal static class WindowsCompatibilityTests
             "Defender service error is more useful than generic exit 2");
         check(UiTranslations.Translate(SystemMaintenanceSteps.DefenderFailure(2, ""), "en-US").Contains("Protection history"),
             "Defender exit 2 is not reported as a clean scan");
+        var scanError = UiTranslations.Translate(SystemMaintenanceSteps.DefenderFailure(2, "Failed: 0x80004005"), "en-US");
+        check(scanError.Contains("0x80004005") && scanError.Contains("quick scan failed") && !scanError.Contains("Protection history"),
+            "a definitive scan error is not classified as a possible threat");
         var root = Directory.CreateTempSubdirectory("IdleCare-Defender-");
         try
         {

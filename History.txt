@@ -1,6 +1,8 @@
 IdleCare 4.8.1
 
-- SSD / HDD tablosunun başlıkları ve bakım uyarılarının çevirileri düzeltildi.
+- SSD / HDD tablosunun başlıkları ve bakım uyarılarının çevirileri düzeltildi. Bildirilmeyen kapasite artık 0 B olarak gösterilmez.
+- Geri yükleme noktası doğrulanırken iptal edilen bakım eski noktaları temizlemeye geçmez.
+- Yönetici onayının iptal edilmesi ile bakımın başlatılamaması ayrı gösterilir. WinGet başlatma hatalarında Windows kodları korunur.
 - Windows'un geç bildirdiği geri yükleme noktaları için doğrulama süresi uzatıldı. Geçici hizmet hatalarında yeniden deneme eklendi.
 - Geri yükleme doğrulanamazsa bakım güvenli biçimde durur. Tanılama ve Onarım bölümünden Sistem Koruması açılabilir.
 - WinGet kısayolu başlatılamazsa kayıtlı Microsoft Uygulama Yükleyicisi üzerinden yeniden denenir.

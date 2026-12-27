@@ -26,7 +26,7 @@ internal static class WinGetLauncher
             ex.NativeErrorCode is 2 or 3 or 5 or 1920)
         {
             var executable = registered();
-            if (executable == null) throw new InvalidOperationException(Denied, ex);
+            if (executable == null) throw new InvalidOperationException($"{Denied} (0x{ex.NativeErrorCode:X8})", ex);
             try
             {
                 info.FileName = executable;
@@ -34,7 +34,7 @@ internal static class WinGetLauncher
             }
             catch (Win32Exception retry)
             {
-                throw new InvalidOperationException($"{Denied} (Windows {retry.NativeErrorCode})", retry);
+                throw new InvalidOperationException($"{Denied} (0x{ex.NativeErrorCode:X8} → 0x{retry.NativeErrorCode:X8})", retry);
             }
             finally { info.FileName = original; }
         }
