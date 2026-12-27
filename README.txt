@@ -1,7 +1,9 @@
-IdleCare 4.8.0
+IdleCare 4.8.1
 Bilgisayar bakım ve izleme uygulaması
 
 SİSTEM AYARLARI
+
+Geri yükleme noktası doğrulanamadığında tam bakım durur. Tanılama ve Onarım → Sistem Koruması’nı Aç ile Windows'un kurulu olduğu sürücünün koruma durumunu ve ayrılan alanı kontrol edebilirsiniz.
 
 Sistem ve Güncellemeler → Windows gizliliği bölümünde DiagTrack hizmetini kontrol edebilirsiniz. Hizmeti kapatmak tüm kullanıcıları etkiler ve yönetici izni gerektirir. Geri almak için aynı bölümde Önceki ayarı geri yükle düğmesini kullanın. Bu işlem Windows'un tüm veri aktarımını durdurmaz. Tanılama, reklam ve öneri tercihlerini ilgili Windows ayarlarından yönetebilirsiniz.
 

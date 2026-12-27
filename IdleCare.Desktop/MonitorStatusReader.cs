@@ -586,6 +586,9 @@ public static class MonitorStatusReader
     }
 
     internal static string ResultDescription(string message) =>
+        message.StartsWith("WinGet: An error occurred trying to start process ", StringComparison.OrdinalIgnoreCase)
+            && message.Contains(@"\Microsoft\WindowsApps\winget.exe", StringComparison.OrdinalIgnoreCase)
+            ? WinGetLauncher.Denied :
         message == "DISM sağlık taraması başarısız veya depo onarım gerektiriyor; temizlik atlandı."
             ? "Bileşen deposunun sağlığı doğrulanamadı. DISM temizliği atlandı."
             : message;

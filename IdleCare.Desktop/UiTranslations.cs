@@ -6,7 +6,10 @@ namespace IdleCare.Desktop;
 public static class UiTranslations
 {
     private static readonly Dictionary<string, string[]> Entries = Load();
-    private static readonly string[] KeysByLength = Entries.Keys.OrderByDescending(key => key.Length).ToArray();
+    private static readonly string[] KeysByLength = Entries.Keys
+        // Column labels are complete terms. Never substitute "Tür" inside a word.
+        .Where(key => key is not ("Sürücü" or "Tür" or "Durum" or "Sıcaklık" or "Yıpranma" or "Hatalar" or "Kapasite"))
+        .OrderByDescending(key => key.Length).ToArray();
 
     public static string Translate(string? text, string language)
     {

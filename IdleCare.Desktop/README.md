@@ -39,15 +39,15 @@ dotnet build .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release
 Çalışma ortamını içeren tek dosyalı Windows x64 paketi için şu komutu kullanın.
 
 ```powershell
-dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.8.0-current
+dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.8.1-current
 ```
 
 ### Kurulum paketini oluşturma
 
-Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.8.0-current\IdleCare-4.8.0-Setup.exe` konumuna yazılır.
+Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.8.1-current\IdleCare-4.8.1-Setup.exe` konumuna yazılır.
 
 ~~~powershell
-$payload = '..\outputs\IdleCare-4.8.0-current'
+$payload = '..\outputs\IdleCare-4.8.1-current'
 dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -p:DebugType=None -o $payload
 if ($LASTEXITCODE -ne 0) { throw "Derleme başarısız." }
 Copy-Item -LiteralPath .\README.txt, .\History.txt -Destination $payload -Force

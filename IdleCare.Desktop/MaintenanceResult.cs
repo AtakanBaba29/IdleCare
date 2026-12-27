@@ -56,6 +56,15 @@ public sealed class MaintenanceResult
     }
     public string? HistoryWarning { get; set; }
     public bool SafetyStopped { get; set; }
+    internal string RestoreMessage { get; private set; } = "Geri yükleme noktası oluşturulamadı; bakım güvenlik için durduruldu.";
+
+    internal void StopForRestore(string reason)
+    {
+        SafetyStopped = true;
+        RestoreMessage = reason;
+        Details.Add(reason);
+        SummaryLines.Add("GeriYukleme|W|" + reason);
+    }
     internal AutomaticCycle? Cycle { get; init; }
     internal string[] StageOrder { get; set; } = [];
     internal string? RestorePoint { get; set; }

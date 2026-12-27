@@ -58,7 +58,7 @@ public partial class MainWindow
         DiagnosticsPanel.Children.Add(new TextBlock { Text = "Sistem Tanılama", FontSize = 21, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(27, 53, 84)), Margin = new Thickness(2, 0, 0, 8) });
         var diskButtons = _diskButtons = new WrapPanel();
         diskButtons.Children.Add(CreateButton("Sürücü Sağlığını Tara", DiskHealth_Click, 190));
-        _diskGrid = CreateGrid(("Sürücü", nameof(DiskHealthEntry.Name), 1.5), ("Tür", nameof(DiskHealthEntry.Media), 85), ("Durum", nameof(DiskHealthEntry.Health), 90), ("Sıcaklık", nameof(DiskHealthEntry.Temperature), 85), ("Yıpranma", nameof(DiskHealthEntry.Wear), 85), ("Hatalar", nameof(DiskHealthEntry.Errors), 1.4), ("Kapasite", nameof(DiskHealthEntry.Size), 105));
+        _diskGrid = CreateGrid(("Sürücü", nameof(DiskHealthEntry.Name), 1.5), ("Tür", nameof(DiskHealthEntry.Media), 85), ("Durum", nameof(DiskHealthEntry.Health), 90), ("Sıcaklık", nameof(DiskHealthEntry.Temperature), 118), ("Yıpranma", nameof(DiskHealthEntry.Wear), 85), ("Hatalar", nameof(DiskHealthEntry.Errors), 1.4), ("Kapasite", nameof(DiskHealthEntry.Size), 105));
         _diskStatus = new TextBlock { TextWrapping = TextWrapping.Wrap };
         _diskGrid.MaxHeight = 210;
         _diskGrid.MinHeight = 76;
@@ -88,6 +88,7 @@ public partial class MainWindow
         var tools = new WrapPanel();
         tools.Children.Add(CreateButton("Windows Bellek Tanılama", RamRepair_Click, 170));
         tools.Children.Add(CreateButton("Sistem onarımı", Repair_Click, 150));
+        tools.Children.Add(CreateButton("Sistem Koruması’nı Aç", OpenSystemProtection_Click, 190));
         tools.Children.Add(CreateButton("Defender Tam Tarama", DefenderScan_Click, 165));
         _repairStatus = new TextBlock { TextWrapping = TextWrapping.Wrap };
         DiagnosticsPanel.Children.Add(CreateSection("Tanılama ve onarım araçları", tools, _repairStatus));

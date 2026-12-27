@@ -61,9 +61,7 @@ internal static class CleanupEngine
         if (settings.GeriYuklemeNoktasi && result.Cycle?.ReuseRestorePoint(result) != true
             && !SystemMaintenanceSteps.CreateRestorePoint(result, cancellationToken))
         {
-            result.SafetyStopped = true;
-            result.Details.Add("Geri yükleme noktası oluşturulamadı. Güvenlik için diğer bakım adımları başlatılmadı; IdleCare'i Yönetici olarak açıp Sistem Korumasını kontrol edin.");
-            result.SummaryLines.Add("GeriYukleme|W|Geri yükleme noktası oluşturulamadı; bakım güvenlik için durduruldu.");
+            if (!result.SafetyStopped) result.StopForRestore(result.RestoreMessage);
             return result;
         }
         result.CompletedSteps.Add("GeriYukleme");

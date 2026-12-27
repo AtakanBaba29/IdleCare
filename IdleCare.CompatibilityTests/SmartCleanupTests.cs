@@ -67,6 +67,20 @@ internal static class SmartCleanupTests
         var actions = Controls(window.DiagnosticsPanel).OfType<Button>().Select(c => c.Content?.ToString()).ToList();
         check(actions.Contains("Sürücü Sağlığını Tara") && !actions.Contains("Yönetici izniyle ölç") &&
             actions.Contains("Windows Pil Raporunu Aç"), "one WPF disk scan and Windows battery report actions");
+        check(actions.Contains("Sistem Koruması’nı Aç"), "diagnostics provides a way to inspect restore settings");
+        var drives = Controls(window.DiagnosticsPanel).OfType<DataGrid>().Single();
+        foreach (var language in new[] { "en-US", "ru-RU", "tr-TR", "en-US" })
+        {
+            window.LocalizeDataGridHeaders(drives, language);
+            var temperature = drives.Columns[3];
+            var heading = new TextBlock { Text = temperature.Header.ToString(), FontWeight = FontWeights.SemiBold,
+                FontSize = 13, Padding = new Thickness(8, 5, 8, 5) };
+            heading.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            check(!temperature.Width.IsAbsolute || temperature.Width.Value >= heading.DesiredSize.Width,
+                "temperature heading fits the drive table in " + language);
+            var errors = language switch { "tr-TR" => "Hatalar", "ru-RU" => "Ошибки", _ => "Errors" };
+            check(drives.Columns[5].Header.ToString() == errors, "drive error column switches cleanly to " + language);
+        }
         window.BuildCleanupHistoryPanel();
         check(Controls(window.CleaningSettingsPanel).OfType<CheckBox>().Any(c => c.Content?.ToString() == "Akıllı önbellek temizliği"),
             "WPF adaptive cleanup setting is in cleaning");

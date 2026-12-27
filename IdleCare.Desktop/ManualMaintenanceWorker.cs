@@ -42,9 +42,9 @@ internal static class ManualMaintenanceWorker
                 await SafeRestartService.HandleIfRequiredAsync(settings, result, cancellation.Token);
 
             var message = result.SafetyStopped
-                ? "Geri yükleme noktası oluşturulamadı; bakım güvenlik için durduruldu. IdleCare'i Yönetici olarak açıp Sistem Korumasını kontrol edin."
+                ? result.RestoreMessage
                 : result.SummaryForLanguage(settings.Language);
-            WriteCompletion(new(true, result.SafetyStopped, message, result.Details.ToList(), result.SkippedFiles, result.Outcome));
+            WriteCompletion(new(!result.SafetyStopped, result.SafetyStopped, message, result.Details.ToList(), result.SkippedFiles, result.Outcome));
             return 0;
         }
         catch (OperationCanceledException)

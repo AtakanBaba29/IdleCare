@@ -17,9 +17,12 @@ internal static class WindowsContext
     internal static bool SameAccount(string? sid) =>
         !string.IsNullOrEmpty(sid) && string.Equals(sid, CurrentUserSid(), StringComparison.Ordinal);
 
-    internal static string? FindWinget() => ResolveWinget(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        Environment.GetEnvironmentVariable("PATH"), File.Exists);
+    internal static string? FindWinget()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return ResolveWinget(local, null, File.Exists) ?? WinGetLauncher.RegisteredPath()
+            ?? ResolveWinget(local, Environment.GetEnvironmentVariable("PATH"), File.Exists);
+    }
 
     internal static string? ResolveWinget(string local, string? searchPath, Func<string, bool> exists)
     {

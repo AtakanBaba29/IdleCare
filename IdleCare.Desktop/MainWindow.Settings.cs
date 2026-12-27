@@ -58,7 +58,7 @@ public partial class MainWindow
             foreach (var (element, render) in _statusMessages.ToArray()) SetStatus(element, render);
             RenderDiskHealth();
             AboutLink.Inlines.Clear();
-            AboutLink.Inlines.Add(new Run(T("IdleCare 4.8.0 · Hakkında")));
+            AboutLink.Inlines.Add(new Run(T("IdleCare 4.8.1 · Hakkında")));
         }
         finally
         {
@@ -97,16 +97,16 @@ public partial class MainWindow
             content.Content = T(GetOriginal(content, text));
         if (element is TabItem tab && tab.Header is string header)
             tab.Header = T(GetOriginal(tab, header));
-        if (element is DataGrid grid) LocalizeDataGridHeaders(grid);
+        if (element is DataGrid grid) LocalizeDataGridHeaders(grid, _settings.Language);
     }
 
-    private void LocalizeDataGridHeaders(DataGrid grid)
+    internal void LocalizeDataGridHeaders(DataGrid grid, string language)
     {
         foreach (var column in grid.Columns)
         {
             if (column.Header is not string heading) continue;
             if (!_originalUiText.TryGetValue(column, out var original)) _originalUiText[column] = original = heading;
-            column.Header = T(original);
+            column.Header = UiTranslations.Translate(original, language);
         }
     }
 

@@ -58,7 +58,7 @@ internal static class DiagnosticsService
         return rows.Select(item => new DiskHealthEntry(
             ReadString(item, "Name", "Bilinmeyen sürücü"), ReadString(item, "Media", "Bilinmiyor"), ReadString(item, "Health", "Bilinmiyor"),
             ReadMetric(item, "Temperature", "°C"), ReadMetric(item, "Wear", "%"),
-            JoinMetrics(ReadMetric(item, "ReadErrors", "okuma"), ReadMetric(item, "WriteErrors", "yazma")),
+            JoinMetrics(ReadMetric(item, "ReadErrors", ""), ReadMetric(item, "WriteErrors", "")),
             item.TryGetProperty("Size", out var size) && size.TryGetInt64(out var bytes) ? MaintenanceResult.FormatBytes(bytes) : "—"))
             .ToArray();
     }
@@ -127,10 +127,12 @@ internal static class DiagnosticsService
     private static string ReadMetric(JsonElement item, string property, string unit)
     {
         if (!item.TryGetProperty(property, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return item.TryGetProperty("Denied", out var denied) && denied.ValueKind == JsonValueKind.True ? "Yönetici izni gerekli" : "Sürücü bildirmiyor";
-        return value.ValueKind == JsonValueKind.Number ? $"{value.GetRawText()} {unit}" : $"{value.ToString()} {unit}";
+        return value.ValueKind == JsonValueKind.Number ? (value.GetRawText() + " " + unit).TrimEnd() : (value.ToString() + " " + unit).TrimEnd();
     }
 
-    private static string JoinMetrics(string read, string write) => read == write ? read : $"Okuma {read}; yazma {write}";
+    internal static string JoinMetrics(string read, string write) =>
+        read == write && read is "Sürücü bildirmiyor" or "Yönetici izni gerekli"
+            ? read : $"Okuma: {read} · Yazma: {write}";
 
     public static async Task<BatteryHealthResult> ReadBatteryHealthAsync(CancellationToken token)
     {
@@ -442,7 +444,7 @@ internal static class DiagnosticsService
             StandardErrorEncoding = System.Text.Encoding.UTF8
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{Path.GetFileName(executable)} başlatılamadı.");
+        using var process = WinGetLauncher.Start(start) ?? throw new InvalidOperationException($"{Path.GetFileName(executable)} başlatılamadı.");
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(token);

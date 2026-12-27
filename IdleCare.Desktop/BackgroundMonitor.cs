@@ -205,7 +205,7 @@ public static class BackgroundMonitor
             if (result.SafetyStopped)
             {
                 retryAfter = DateTimeOffset.Now.AddMinutes(30);
-                lastInfo = "Geri yükleme noktası oluşturulamadı; güvenlik için bakım durduruldu. Yönetici izni ve Sistem Korumasını kontrol edin.";
+                lastInfo = result.RestoreMessage;
             }
             else
             {

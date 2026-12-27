@@ -54,14 +54,31 @@ public partial class MainWindow
         catch (Exception exception) { SetStatus(_repairStatus!, "Bellek Tanılama başlatılamadı:" + " " + exception.Message); }
     }
 
+    private void OpenSystemProtection_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,
+                "SystemPropertiesProtection.exe")) { UseShellExecute = true });
+            SetStatus(_repairStatus!, "Sistem Koruması penceresinde sistem sürücüsünün koruma durumunu ve ayrılan alanı kontrol edin.");
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            SetStatus(_repairStatus!, "Yönetici onayı iptal edildi.");
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            SetStatus(_repairStatus!, "Sistem Koruması açılamadı.", $" (0x{ex.HResult:X8})");
+        }
+    }
+
     private void DefenderScan_Click(object sender, RoutedEventArgs e)
     {
         var answer = MessageBox.Show(this, T("Microsoft Defender tam taraması tüm dosyaları ve çalışan programları kontrol eder. Uzun sürebilir ve bilgisayarı yavaşlatabilir. Başlatılsın mı?"), T("IdleCare · Defender Tam Tarama"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (answer != MessageBoxResult.Yes) return;
         try
         {
-            var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Windows Defender");
-            var tool = Directory.Exists(root) ? Directory.EnumerateFiles(root, "MpCmdRun.exe").FirstOrDefault() : null;
+            var tool = SystemMaintenanceSteps.FindDefenderTool();
             if (tool is null) throw new FileNotFoundException("Microsoft Defender tarama aracı bulunamadı.");
             StartElevated(tool, "-Scan -ScanType 2");
             SetStatus(_repairStatus!, "Defender tam taraması Yönetici izniyle başlatıldı.");

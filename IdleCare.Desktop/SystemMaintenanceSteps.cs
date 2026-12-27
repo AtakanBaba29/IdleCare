@@ -39,16 +39,76 @@ internal static class SystemMaintenanceSteps
 
     private const string RestoreOwnershipKey = @"SOFTWARE\IdleCare\RestorePoints";
 
+    private static bool TransientRestoreError(uint code) => code is
+        0x80042316 or 0x800423F3 or 0x80070425 or 1061 or 0x8001010A or 0x800706BA or 1722;
+
+    internal static string RestoreIssue(uint code)
+    {
+        var message = code switch
+        {
+            0x80070005 or 0x80041003 or 5 => "Geri yükleme için yönetici iznini ve Sistem Koruması ilkelerini kontrol edin.",
+            0x8004231F or 0x80070070 or 112 => "Geri yükleme için disk alanını ve Sistem Koruması depolama sınırını kontrol edin.",
+            0x80070422 or 1058 => "Sistem Koruması ve Birim Gölge Kopyası hizmetinin etkin olduğunu kontrol edin.",
+            0x80041010 or 0x8004100E => "Windows Sistem Geri Yükleme sağlayıcısı bulunamadı. Sistem Koruması'nı kontrol edin.",
+            _ when TransientRestoreError(code) => "Gölge kopya hizmeti meşgul. Diğer yedekleme işlemleri bitince yeniden deneyin.",
+            _ => "Geri yükleme noktası oluşturulamadı. Tanılama bölümünden Sistem Koruması'nı kontrol edin."
+        };
+        return $"{message} (0x{code:X8})";
+    }
+
+    private static void WaitForRestore(int delayMs, CancellationToken token)
+    {
+        if (delayMs > 0) token.WaitHandle.WaitOne(delayMs);
+        token.ThrowIfCancellationRequested();
+    }
+
+    internal static List<RestorePointInfo>? CreateVerifiedPoint(string description, Func<uint> create,
+        Func<List<RestorePointInfo>> read, CancellationToken token, int delayMs = 400)
+    {
+        // The SystemRestore provider can return a status or throw a COM error.
+        // Retry only explicit temporary failures, never a successful request.
+        for (int attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            uint code;
+            try { code = create(); }
+            catch (COMException ex) { code = unchecked((uint)ex.ErrorCode); }
+            if (code == 0) return VerifyNewRestorePoint(description, read, token, delayMs);
+            if (attempt >= 2 || !TransientRestoreError(code))
+                throw new COMException(RestoreIssue(code), unchecked((int)code));
+            WaitForRestore(delayMs * (attempt == 0 ? 3 : 8), token);
+            // The WMI provider itself may still be restarting. Never send another
+            // request until a successful read shows that the point is absent.
+            List<RestorePointInfo> points;
+            for (int retry = 0; ; retry++)
+            {
+                try { points = read(); break; }
+                catch (COMException ex) when (retry < 2 && TransientRestoreError(unchecked((uint)ex.ErrorCode)))
+                {
+                    WaitForRestore(delayMs * (retry + 1), token);
+                }
+            }
+            var matches = points.Count(p => p.Description == description);
+            if (matches > 0) return matches == 1 ? points : null;
+        }
+    }
+
     internal static List<RestorePointInfo>? VerifyNewRestorePoint(string description,
         Func<List<RestorePointInfo>> read, CancellationToken token, int delayMs = 400)
     {
         // A successful CreateRestorePoint call can be throttled. Wait for the unique
         // description to become visible before allowing any destructive work.
-        for (int attempt = 0; attempt < 4; attempt++)
+        // Allow up to 12.8 seconds for a new point to appear on slower machines.
+        const int attempts = 9;
+        for (int attempt = 0; attempt < attempts; attempt++)
         {
-            if (attempt > 0 && delayMs > 0) token.WaitHandle.WaitOne(delayMs);
-            token.ThrowIfCancellationRequested();
-            var points = read();
+            WaitForRestore(attempt == 0 ? 0 : Math.Min(2000, delayMs << (attempt - 1)), token);
+            List<RestorePointInfo> points;
+            try { points = read(); }
+            catch (COMException ex) when (attempt + 1 < attempts && TransientRestoreError(unchecked((uint)ex.ErrorCode)))
+            {
+                continue;
+            }
             int matches = points.Count(p => p.Description == description);
             if (matches == 1) return points;
             if (matches > 1) break;
@@ -149,8 +209,16 @@ internal static class SystemMaintenanceSteps
             dynamic services = locator.ConnectServer(".", "root\\default");
             dynamic systemRestore = services.Get("SystemRestore");
             var volume = WindowsContext.SystemVolume(Environment.SystemDirectory);
-            try { systemRestore.Enable(volume); }
-            catch (COMException ex) { result.Details.Add($"Sistem koruması ({volume}): {ex.Message}"); }
+            uint enableStatus;
+            try
+            {
+                dynamic enable = systemRestore.Methods_.Item("Enable").InParameters.SpawnInstance_();
+                enable.Drive = volume;
+                enableStatus = RestoreReturnCode((object)services.ExecMethod("SystemRestore", "Enable", enable));
+            }
+            catch (COMException ex) { enableStatus = unchecked((uint)ex.ErrorCode); }
+            if (enableStatus != 0) result.Details.Add($"SystemRestore.Enable ({volume}) · 0x{enableStatus:X8}");
+            token.ThrowIfCancellationRequested();
             try
             {
                 restoreFrequencySnapshot = TemporarilyDisableRestorePointFrequencyLimit();
@@ -164,15 +232,13 @@ internal static class SystemMaintenanceSteps
             input.Description = description;
             input.RestorePointType = 12; // MODIFY_SETTINGS
             input.EventType = 100; // BEGIN_SYSTEM_CHANGE
-            dynamic output = services.ExecMethod("SystemRestore", "CreateRestorePoint", input);
-            object? status = output.Properties_.Item("ReturnValue").Value;
-            var returnValue = status is null ? -1 : Convert.ToInt32(status, CultureInfo.InvariantCulture);
-            if (returnValue != 0) throw new InvalidOperationException($"Windows System Restore returned error {returnValue}.");
             object reader = services;
-            var points = VerifyNewRestorePoint(description, () => ReadSystemRestorePoints(reader), token);
+            uint Create() => RestoreReturnCode((object)services.ExecMethod("SystemRestore", "CreateRestorePoint", input));
+            var points = CreateVerifiedPoint(description, Create, () => ReadSystemRestorePoints(reader), token);
             if (points is null)
             {
-                result.Details.Add("Yeni nokta doğrulanamadı. Eski geri yükleme noktaları korundu.");
+                result.StopForRestore(enableStatus != 0 ? RestoreIssue(enableStatus) :
+                    "Yeni nokta doğrulanamadı. Tanılama bölümünden Sistem Koruması'nı ve ayrılan alanı kontrol edin.");
                 return false;
             }
             created = true;
@@ -183,17 +249,25 @@ internal static class SystemMaintenanceSteps
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
-            result.Details.Add("Geri yükleme noktası oluşturulamadı: " + exception.Message);
+            result.StopForRestore(RestoreIssue(unchecked((uint)exception.HResult)));
+            result.Details.Add("SystemRestore · " + exception.Message);
         }
         finally
         {
             if (restoreFrequencySnapshot is not null && !RestoreRestorePointFrequencyLimit(restoreFrequencySnapshot, result))
             {
                 created = false;
-                result.SummaryLines.Add("GeriYukleme|W|Windows'un geri yükleme sıklığı ayarı geri alınamadı; bakım güvenlik için durduruldu.");
+                result.StopForRestore("Windows'un geri yükleme sıklığı ayarı geri alınamadı; bakım güvenlik için durduruldu.");
             }
         }
         return created;
+    }
+
+    private static uint RestoreReturnCode(dynamic output)
+    {
+        object? status = output.Properties_.Item("ReturnValue").Value;
+        if (status is null) throw new InvalidDataException("SystemRestore.ReturnValue is missing.");
+        return unchecked((uint)Convert.ToInt64(status, CultureInfo.InvariantCulture));
     }
 
     private static RestoreFrequencySnapshot TemporarilyDisableRestorePointFrequencyLimit()
@@ -1410,9 +1484,30 @@ internal static class SystemMaintenanceSteps
             result.SummaryLines.Add("Defender|W|Hızlı tarama başlatılamadı.");
             return;
         }
-        var scan = RunCapture(tool, ["-Scan", "-ScanType", "1"], TimeSpan.FromMinutes(45), token);
-        result.Details.Add(scan.ExitCode == 0 ? "Microsoft Defender hızlı taraması tamamlandı." : "Defender hızlı taraması tamamlanamadı: " + Tail(scan.Error.Length > 0 ? scan.Error : scan.Output));
-        result.SummaryLines.Add($"Defender|{(scan.ExitCode == 0 ? "S" : "W")}|{(scan.ExitCode == 0 ? "Defender hızlı taraması tamamlandı." : "Defender hızlı taraması başarısız oldu.")}");
+        try
+        {
+            var scan = RunCapture(tool, ["-Scan", "-ScanType", "1"], TimeSpan.FromMinutes(45), token);
+            if (scan.ExitCode == 0)
+            {
+                result.Details.Add("Microsoft Defender hızlı taraması tamamlandı.");
+                result.SummaryLines.Add("Defender|S|Defender hızlı taraması tamamlandı.");
+                return;
+            }
+            var output = (scan.Error + Environment.NewLine + scan.Output).Trim();
+            Warn(DefenderFailure(scan.ExitCode, output));
+            if (output.Length > 0) result.Details.Add("Defender · " + Tail(output));
+        }
+        catch (System.ComponentModel.Win32Exception ex) { Warn(DefenderFailure(ex.NativeErrorCode, "")); }
+        catch (TimeoutException)
+        {
+            Warn("Defender taraması zaman aşımına uğradı. Windows Güvenliği’nde tarama durumunu kontrol edin.");
+        }
+
+        void Warn(string message)
+        {
+            result.Details.Add(message);
+            result.SummaryLines.Add("Defender|W|" + message);
+        }
     }
 
     public static bool RunHeavyCleanup(MaintenanceSettings settings, MaintenanceResult result, CancellationToken token)
@@ -1761,27 +1856,46 @@ internal static class SystemMaintenanceSteps
             @"No packages need an update|No available upgrade found|No applicable upgrade found|No installed package found|Доступные обновления не найдены|Применимые обновления не найдены|Не найдены установленные пакеты|Uygun yükseltme bulunamadı|Güncelleştirilecek paket bulunamadı|Yüklü paket bulunamadı",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static string? FindDefenderTool()
+    internal static string DefenderFailure(int exitCode, string output)
     {
-        var roots = new[]
+        // MpCmdRun exit 2 covers both scan errors and unresolved detections.
+        // Prefer the more specific HRESULT when the tool prints one.
+        var code = unchecked((uint)exitCode);
+        var hr = Regex.Match(output, @"\b0x([89A-F][0-9A-F]{7})\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (hr.Success) code = uint.Parse(hr.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        var message = code switch
         {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Windows Defender"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft", "Windows Defender", "Platform")
+            0x800106BA or 0x80070422 or 0x80070426 or 1058 or 1062 =>
+                "Defender hizmeti kullanılamıyor. Windows Güvenliği’nde etkin antivirüsü kontrol edin.",
+            5 or 0x80070005 => "Defender tarama için erişim izni vermedi. Windows Güvenliği’ni ve yönetici iznini kontrol edin.",
+            _ when exitCode == 2 => "Defender taraması işlem gerektirebilir. Windows Güvenliği’nde Koruma geçmişi bölümünü kontrol edin.",
+            _ => "Defender hızlı taraması başarısız oldu."
         };
-        foreach (var root in roots)
+        return $"{message} (0x{code:X8})";
+    }
+
+    internal static string? FindDefenderTool() => FindDefenderTool(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "Microsoft", "Windows Defender", "Platform"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Windows Defender", "MpCmdRun.exe"));
+
+    internal static string? FindDefenderTool(string platform, string legacy)
+    {
+        var current = Path.Combine(platform, "CurrentVersion", "MpCmdRun.exe");
+        if (File.Exists(current)) return current;
+        try
         {
-            if (!Directory.Exists(root)) continue;
-            var direct = Path.Combine(root, "MpCmdRun.exe");
-            if (File.Exists(direct)) return direct;
-            try
-            {
-                var newest = Directory.EnumerateDirectories(root).OrderByDescending(Directory.GetLastWriteTimeUtc).FirstOrDefault();
-                if (newest is not null && File.Exists(Path.Combine(newest, "MpCmdRun.exe"))) return Path.Combine(newest, "MpCmdRun.exe");
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            var tool = Directory.EnumerateDirectories(platform)
+                .Select(dir => (Path: Path.Combine(dir, "MpCmdRun.exe"), Name: Path.GetFileName(dir)))
+                .Where(item => Regex.IsMatch(item.Name, @"\A[0-9]+(?:\.[0-9]+){3}(?:-[0-9]+)?\z"))
+                .Select(item => (item.Path, Version: Version.TryParse(item.Name.Split('-')[0], out var v) ? v : null))
+                .Where(item => item.Version != null)
+                .OrderByDescending(item => item.Version)
+                .Select(item => item.Path).FirstOrDefault(File.Exists);
+            if (tool != null) return tool;
         }
-        return null;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return File.Exists(legacy) ? legacy : null;
     }
 
     internal sealed record ProcessOutput(int ExitCode, string Output, string Error);
@@ -1795,7 +1909,7 @@ internal static class SystemMaintenanceSteps
             RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{Path.GetFileName(executable)} başlatılamadı.");
+        using var process = WinGetLauncher.Start(start) ?? throw new InvalidOperationException($"{Path.GetFileName(executable)} başlatılamadı.");
         var stdout = reportPercent is null ? process.StandardOutput.ReadToEndAsync() : ReadProgressOutputAsync(process.StandardOutput, reportPercent);
         var stderr = process.StandardError.ReadToEndAsync();
         using var registration = token.Register(() =>

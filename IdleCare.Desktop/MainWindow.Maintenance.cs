@@ -205,7 +205,7 @@ public partial class MainWindow
         ResultList.Items.Clear();
         if (completion is not null)
         {
-            foreach (var detail in completion.Details) ResultList.Items.Add(detail);
+            foreach (var detail in completion.Details) ResultList.Items.Add(completion.SafetyStopped ? T(detail) : detail);
             if (completion.SkippedFiles > 0)
                 ResultList.Items.Add($"{T("Atlanan dosya")}: {completion.SkippedFiles:N0}");
 
@@ -276,12 +276,12 @@ public partial class MainWindow
 
             ResultList.Items.Clear();
             if (result.Details.Count == 0) ResultList.Items.Add("No eligible files were found.");
-            else foreach (var detail in result.Details) ResultList.Items.Add(detail);
+            else foreach (var detail in result.Details) ResultList.Items.Add(result.SafetyStopped ? T(detail) : detail);
             if (result.SkippedFiles > 0) ResultList.Items.Add($"{T("Atlanan dosya")}: {result.SkippedFiles:N0}");
 
             SetStatus(HeaderStatusText, MaintenanceResult.Title(result.Outcome));
             SetStatus(MaintenanceStatusText, () => result.SafetyStopped
-                ? T("Geri yükleme noktası oluşturulamadı; güvenlik için bakım durduruldu. IdleCare'i Yönetici olarak açıp Sistem Korumasını kontrol edin.")
+                ? T(result.RestoreMessage)
                 : result.SummaryForLanguage(_settings.Language));
             SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
             RefreshMonitoring();

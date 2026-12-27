@@ -1,3 +1,11 @@
+IdleCare 4.8.1
+
+- SSD / HDD tablosunun başlıkları ve bakım uyarılarının çevirileri düzeltildi.
+- Windows'un geç bildirdiği geri yükleme noktaları için doğrulama süresi uzatıldı. Geçici hizmet hatalarında yeniden deneme eklendi.
+- Geri yükleme doğrulanamazsa bakım güvenli biçimde durur. Tanılama ve Onarım bölümünden Sistem Koruması açılabilir.
+- WinGet kısayolu başlatılamazsa kayıtlı Microsoft Uygulama Yükleyicisi üzerinden yeniden denenir.
+- Defender taramalarında güncel araç tercih edilir. Tarama sorunlarında Windows hata kodu ve sonraki adım gösterilir.
+
 IdleCare 4.8.0
 
 - Tarayıcı yeniden açılırsa veya oturum verileri oluşursa bekleyen önbellek temizliği durur.
