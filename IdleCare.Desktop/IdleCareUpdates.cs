@@ -5,17 +5,24 @@ using System.Security.Cryptography;
 namespace IdleCare.Desktop;
 
 internal sealed record IdleCareRelease(Version Version, Uri Download, long Size, string Sha256);
+internal sealed class UpdateLimitException(DateTimeOffset retryAt, Exception cause)
+    : HttpRequestException("GitHub rate limit", cause)
+{
+    internal DateTimeOffset RetryAt { get; } = retryAt;
+}
 
 internal static class IdleCareUpdates
 {
     private const string Repo = "AtakanBaba29/IdleCare";
     private const long MaxSize = 180 * 1024 * 1024;
     private static readonly Uri Latest = new($"https://api.github.com/repos/{Repo}/releases/latest");
+    private static readonly Uri Manifest = new($"https://github.com/{Repo}/releases/latest/download/IdleCare-update.json");
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
     {
         MaxResponseContentBufferSize = 1024 * 1024,
         Timeout = TimeSpan.FromSeconds(45)
     };
+    private static readonly ReleaseChecker Checker = new(Client, TimeProvider.System);
 
     internal static Version Installed
     {
@@ -33,18 +40,66 @@ internal static class IdleCareUpdates
         return request;
     }
 
-    internal static async Task<IdleCareRelease?> CheckAsync(CancellationToken token)
+    internal static Task<IdleCareRelease?> CheckAsync(CancellationToken token) => Checker.CheckAsync(Installed, token);
+
+    // Only user-initiated checks run here. Remember the server's deadline without a timer or disk writes.
+    internal sealed class ReleaseChecker(HttpClient client, TimeProvider time)
     {
-        using var request = Request(Latest);
-        using var response = await Client.SendAsync(request, token).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        return Parse(await response.Content.ReadAsStringAsync(token).ConfigureAwait(false), Installed);
+        private DateTimeOffset _retryAt;
+
+        internal async Task<IdleCareRelease?> CheckAsync(Version installed, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (time.GetUtcNow() >= _retryAt)
+            {
+                using var request = Request(Latest);
+                using var response = await client.SendAsync(request, token).ConfigureAwait(false);
+                var body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+                if (response.IsSuccessStatusCode) return Parse(body, installed);
+                var exhausted = response.Headers.TryGetValues("X-RateLimit-Remaining", out var left) && left.Contains("0");
+                var limited = response.StatusCode == HttpStatusCode.TooManyRequests ||
+                    response.StatusCode == HttpStatusCode.Forbidden && (exhausted || response.Headers.RetryAfter != null ||
+                        body.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ||
+                        response.ReasonPhrase?.Contains("rate limit", StringComparison.OrdinalIgnoreCase) == true);
+                if (!limited) response.EnsureSuccessStatusCode();
+                var now = time.GetUtcNow();
+                var retry = response.Headers.RetryAfter;
+                var deadline = retry?.Date ?? now.AddSeconds(Math.Clamp(retry?.Delta?.TotalSeconds ?? 60, 1, 86400));
+                if (exhausted && response.Headers.TryGetValues("X-RateLimit-Reset", out var reset) &&
+                    long.TryParse(reset.FirstOrDefault(), out var seconds) && seconds > now.ToUnixTimeSeconds() &&
+                    seconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds())
+                {
+                    var resetAt = DateTimeOffset.FromUnixTimeSeconds(seconds);
+                    if (retry == null || resetAt > deadline) deadline = resetAt;
+                }
+                _retryAt = deadline > now ? deadline : now.AddMinutes(1);
+            }
+
+            // This asset is published with the installer and follows the same latest stable release.
+            // Use the same strict release parser, download constraints and hash check on both paths.
+            try
+            {
+                using var manifest = await OpenAsync(client, Manifest, token, HttpCompletionOption.ResponseContentRead)
+                    .ConfigureAwait(false);
+                var json = await manifest.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+                return Parse(json, installed);
+            }
+            catch (HttpRequestException ex) { throw new UpdateLimitException(_retryAt, ex); }
+        }
     }
 
     internal static IdleCareRelease? Parse(string body, Version installed)
     {
         using var document = JsonDocument.Parse(body);
-        var root = document.RootElement;
+        try { return ParseRelease(document.RootElement, installed); }
+        catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException)
+        {
+            throw new InvalidDataException("Invalid release metadata.", ex);
+        }
+    }
+
+    private static IdleCareRelease? ParseRelease(JsonElement root, Version installed)
+    {
         if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean()) return null;
         var tag = root.GetProperty("tag_name").GetString();
         if (tag is not ['v', ..] || !Version.TryParse(tag[1..], out var next)
@@ -69,17 +124,18 @@ internal static class IdleCareUpdates
         && uri.IsDefaultPort && uri.UserInfo.Length == 0
         && uri.Host is "github.com" or "release-assets.githubusercontent.com" or "objects.githubusercontent.com";
 
-    private static async Task<HttpResponseMessage> OpenAsync(Uri uri, CancellationToken token)
+    private static async Task<HttpResponseMessage> OpenAsync(HttpClient client, Uri uri, CancellationToken token,
+        HttpCompletionOption completion = HttpCompletionOption.ResponseHeadersRead)
     {
         for (int i = 0; i <= 4; i++)
         {
             using var request = Request(uri);
-            var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            var response = await client.SendAsync(request, completion, token).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.OK) return response;
             using (response)
             {
                 if ((int)response.StatusCode is not (301 or 302 or 303 or 307 or 308)
-                    || response.Headers.Location is not { } location) throw new HttpRequestException();
+                    || response.Headers.Location is not { } location) throw new HttpRequestException(null, null, response.StatusCode);
                 uri = new Uri(uri, location);
                 if (!AllowedRedirect(uri)) throw new InvalidDataException();
             }
@@ -112,7 +168,7 @@ internal static class IdleCareUpdates
 
     internal static async Task InstallAsync(IdleCareRelease release, Func<string, bool> launch, CancellationToken token)
     {
-        using var response = await OpenAsync(release.Download, token);
+        using var response = await OpenAsync(Client, release.Download, token);
         if (response.Content.Headers.ContentLength is long size && size != release.Size) throw new InvalidDataException();
         var folder = Directory.CreateTempSubdirectory("IdleCare-");
         var path = Path.Combine(folder.FullName, $"IdleCare-{release.Version}-Setup.exe");

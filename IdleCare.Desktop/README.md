@@ -39,22 +39,26 @@ dotnet build .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release
 Çalışma ortamını içeren tek dosyalı Windows x64 paketi için şu komutu kullanın.
 
 ```powershell
-dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.8.2-current
+dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.8.3-current
 ```
 
 ### Kurulum paketini oluşturma
 
-Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.8.2-current\IdleCare-4.8.2-Setup.exe` konumuna yazılır.
+Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.8.3-current\IdleCare-4.8.3-Setup.exe` konumuna yazılır.
 
 ~~~powershell
-$payload = '..\outputs\IdleCare-4.8.2-current'
+$payload = '..\outputs\IdleCare-4.8.3-current'
 dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -p:DebugType=None -o $payload
 if ($LASTEXITCODE -ne 0) { throw "Derleme başarısız." }
 Copy-Item -LiteralPath .\README.txt, .\History.txt -Destination $payload -Force
 ISCC.exe .\IdleCare.Installer\IdleCareSetup.iss
+if ($LASTEXITCODE -ne 0) { throw "Kurulum paketi oluşturulamadı." }
+.\IdleCare.Installer\New-UpdateManifest.ps1 -Installer "$payload\IdleCare-4.8.3-Setup.exe"
 ~~~
 
 ISCC.exe komutu bulunamazsa Inno Setup derleyicisinin tam yolunu kullanın.
+
+Kararlı sürümü yayımlarken kurulum dosyasıyla birlikte aynı klasördeki `IdleCare-update.json` dosyasını da GitHub sürümüne ekleyin. Kurulum dosyası imzalanırsa veya yeniden derlenirse bu dosyayı son kurulum paketinden tekrar üretin. GitHub API istek sınırına ulaşıldığında IdleCare sürüm bilgilerini bu dosyadan okur. Her iki yolda da aynı dosya adı, indirme adresi, boyut ve SHA-256 denetimleri uygulanır.
 
 ## Windows 10 ve 11 x64 uyumluluğu
 

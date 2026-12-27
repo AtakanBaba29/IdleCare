@@ -66,7 +66,17 @@ public partial class MainWindow
         {
             SetStatus(IdleCareUpdateStatus, "Sürüm veya dosya doğrulanamadı. Kurulum başlatılmadı.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Net.Http.HttpRequestException
+        catch (UpdateLimitException ex)
+        {
+            SetStatus(IdleCareUpdateStatus, () => string.Format(
+                T("GitHub istek sınırına ulaşıldı. {0:HH:mm:ss} sonrasında tekrar deneyin."), ex.RetryAt.ToLocalTime()));
+        }
+        catch (System.Net.Http.HttpRequestException ex)
+        {
+            SetStatus(IdleCareUpdateStatus, "GitHub üzerinden güncelleme alınamadı. Daha sonra tekrar deneyin.",
+                ex.StatusCode is { } code ? $" (HTTP {(int)code})" : "");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
             or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             SetStatus(IdleCareUpdateStatus, "Güncelleme işlemi tamamlanamadı.", " " + ex.Message);

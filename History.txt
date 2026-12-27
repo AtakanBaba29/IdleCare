@@ -1,3 +1,9 @@
+IdleCare 4.8.3
+
+- Genel → IdleCare Güncellemelerini Denetle artık GitHub istek sınırına ulaşıldığında sürüm bilgilerini doğrudan son kararlı sürümün dosyalarından alır.
+- Her iki yöntemde de kurulum dosyasının adresi, boyutu ve SHA-256 değeri doğrulanır.
+- İki yöntem de kullanılamazsa IdleCare, GitHub’ın bildirdiği yeniden deneme saatini yerel saatle gösterir.
+
 IdleCare 4.8.2
 
 - Tanılama ve Onarım → Sistemi Geri Yükle düğmesi Windows sihirbazını açar. Geri yükleme noktasını seçip işlemi Windows’ta onaylayabilirsin.

@@ -1,4 +1,6 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
 using IdleCare.Desktop;
@@ -166,5 +168,84 @@ internal static class CycleTests
         void Copy(int size) => IdleCareUpdates.WriteAsync(new MemoryStream(bytes), new MemoryStream(), size, CancellationToken.None).GetAwaiter().GetResult();
         Copy(3);
         check(Reject(() => Copy(4)) && Reject(() => Copy(2)), "strict stream size check");
+        CheckLimitedUpdates(check, JsonSerializer.Serialize(data), release);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        internal DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private sealed class TestServer(Func<Uri, HttpResponseMessage> reply) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(reply(request.RequestUri!));
+        }
+    }
+
+    private static void CheckLimitedUpdates(Action<bool, string> check, string json, IdleCareRelease release)
+    {
+        const string asset = "https://github.com/AtakanBaba29/IdleCare/releases/latest/download/IdleCare-update.json";
+        var clock = new Clock();
+        int api = 0, manifests = 0;
+        HttpResponseMessage Json() => new(HttpStatusCode.OK) { Content = new StringContent(json) };
+        Func<HttpResponseMessage> fallback = Json;
+        Func<HttpResponseMessage> primary = () =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.Forbidden);
+            response.Headers.Add("X-RateLimit-Remaining", "0");
+            response.Headers.Add("X-RateLimit-Reset", clock.Now.AddMinutes(5).ToUnixTimeSeconds().ToString());
+            return response;
+        };
+        using var client = new HttpClient(new TestServer(uri =>
+        {
+            if (uri.AbsoluteUri == asset) { manifests++; return fallback(); }
+            if (uri.AbsoluteUri != "https://api.github.com/repos/AtakanBaba29/IdleCare/releases/latest")
+                throw new InvalidOperationException("unexpected update request");
+            api++;
+            return primary();
+        }));
+        var checker = new IdleCareUpdates.ReleaseChecker(client, clock);
+        IdleCareRelease? Read(Version? installed = null) =>
+            checker.CheckAsync(installed ?? new Version(4,8,1), CancellationToken.None).GetAwaiter().GetResult();
+        check(Read() == release && api == 1 && manifests == 1, "403 quota uses official release manifest");
+        primary = Json;
+        clock.Now = clock.Now.AddMinutes(4);
+        check(Read(release.Version) == null && api == 1 && manifests == 2, "no API retry or reinstall during quota window");
+        clock.Now = clock.Now.AddMinutes(1);
+        check(Read() == release && api == 2 && manifests == 2, "normal check resumes at server reset");
+        primary = () => new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            { Headers = { RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(90)) } };
+        fallback = () => new HttpResponseMessage(HttpStatusCode.NotFound);
+        bool blocked = false;
+        try { Read(); }
+        catch (UpdateLimitException ex) { blocked = ex.RetryAt == clock.Now.AddSeconds(90); }
+        check(blocked, "429 and missing manifest report Retry-After instead of claiming current");
+        fallback = () => new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = new StringContent(json.Replace("sha256:", "invalid:")) };
+        bool rejected = false;
+        try { Read(); } catch (InvalidDataException) { rejected = true; }
+        check(rejected && api == 3, "rate limit cannot bypass digest validation");
+        fallback = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") };
+        rejected = false;
+        try { Read(); } catch (InvalidDataException) { rejected = true; }
+        check(rejected, "invalid manifest structure is a verification failure");
+        fallback = () => new HttpResponseMessage(HttpStatusCode.Found)
+            { Headers = { Location = new Uri("https://example.org/fake.json") } };
+        rejected = false;
+        try { Read(); } catch (InvalidDataException) { rejected = true; }
+        check(rejected, "manifest cannot redirect off GitHub");
+        clock.Now = clock.Now.AddSeconds(90);
+        primary = () => new HttpResponseMessage(HttpStatusCode.Forbidden);
+        var prior = manifests;
+        rejected = false;
+        try { Read(); } catch (HttpRequestException ex) { rejected = ex.StatusCode == HttpStatusCode.Forbidden; }
+        check(rejected && manifests == prior, "ordinary access denial is not a rate limit");
+        primary = () => new HttpResponseMessage(HttpStatusCode.Forbidden) { ReasonPhrase = "rate limit exceeded" };
+        fallback = Json;
+        check(Read() == release, "403 rate limit reason without reset header uses manifest");
     }
 }
