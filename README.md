@@ -35,6 +35,10 @@ Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.8.3
 - **General → Check for IdleCare updates** now reads release information directly from the latest stable release assets when GitHub rate-limits the API.
 - Both paths verify the installer URL, size and SHA-256 checksum.
 - If the release file is also unavailable, IdleCare displays the retry time in your local time zone.
+- WinGet reuses the working executable for installation and verification. Microsoft Store keeps valid updates visible if another package cannot be checked.
+- Diagnostics and Repair now shows individual repair steps and the last memory test result. You can cancel a connectivity test.
+- Defender reports access errors separately. You can open the Windows battery report even if capacity readings are unavailable.
+- Fixed a save failure when the background monitor was reading settings.
 
 ## Cleanup and update preferences
 

@@ -28,30 +28,81 @@ public partial class MainWindow
         MessageBox.Show(this, $"IdleCare {uiVersion}\n{T("Otomatik bakım sürümü")}: {taskVersion}", T("IdleCare Hakkında"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    private void Repair_Click(object sender, RoutedEventArgs e)
+    private async void Repair_Click(object sender, RoutedEventArgs e)
     {
         var drive = WindowsContext.SystemVolume(Environment.SystemDirectory)[..2];
-        var answer = MessageBox.Show(this, string.Format(T("Windows onarım paketi: DISM sağlık kontrolü ve onarımı, SFC sistem dosyası taraması, {0} disk denetimi, bileşen temizliği ve DNS önbelleği yenilemesi Yönetici izniyle çalışacak. Uzun sürebilir; otomatik yeniden başlatma yapılmaz. Devam edilsin mi?"), drive), T("Sistem onarımı"), MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+        var answer = MessageBox.Show(this, string.Format(T("Windows onarım paketi: DISM sağlık kontrolü ve onarımı, SFC sistem dosyası taraması, {0} disk denetimi, bileşen temizliği ve DNS önbelleği yenilemesi Yönetici izniyle çalışacak. Uzun sürebilir; otomatik yeniden başlatma yapılmaz. Devam edilsin mi?"), drive), T("Sistem onarımı"), MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
         if (answer != MessageBoxResult.OK) return;
-        var commands = new[]
-        {
-            "title IdleCare - Windows Repair", "echo === DISM component store check ===", "dism.exe /Online /Cleanup-Image /CheckHealth",
-            "echo === DISM component store scan ===", "dism.exe /Online /Cleanup-Image /ScanHealth", "echo === DISM component store repair ===",
-            "dism.exe /Online /Cleanup-Image /RestoreHealth", "echo === Windows system file repair ===", "sfc.exe /scannow",
-            $"echo === Online disk scan: {drive} ===", $"chkdsk.exe {drive} /scan", "echo === Remove superseded Windows components ===",
-            "dism.exe /Online /Cleanup-Image /StartComponentCleanup", "echo === Refresh DNS resolver cache ===", "ipconfig.exe /flushdns",
-            "echo === IdleCare repair sequence finished. Review any errors above. ===", "pause"
-        };
-        try { StartElevated("cmd.exe", "/k " + string.Join(" & ", commands)); SetStatus(_repairStatus!, "Sistem onarım araçları Yönetici izniyle açıldı."); }
-        catch (Exception exception) { SetStatus(_repairStatus!, "Onarım başlatılamadı:" + " " + exception.Message); }
+        await RunDiagnosticAsync(false);
     }
 
-    private void RamRepair_Click(object sender, RoutedEventArgs e)
+    private bool BeginDiagnostic()
     {
-        var answer = MessageBox.Show(this, T("Windows Bellek Tanılama açılacak. Testi başlatırsanız bilgisayar yeniden başlar; önce açık çalışmalarınızı kaydedin. Açayım mı?"), T("Windows Bellek Tanılama"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.Yes) return;
-        try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "mdsched.exe")) { UseShellExecute = true }); }
-        catch (Exception exception) { SetStatus(_repairStatus!, "Bellek Tanılama başlatılamadı:" + " " + exception.Message); }
+        if (_repairActions?.IsEnabled != true) return false;
+        _repairStatus!.Visibility = Visibility.Visible;
+        if (_maintenanceRunning || HasElevatedMaintenanceWorker || _maintenanceDialogActive ||
+            MonitorStatusReader.IsMaintenanceRunning() || MonitorStatusReader.IsRestartPending())
+        {
+            SetStatus(_repairStatus, "Bakım veya yeniden başlatma tamamlandığında tekrar deneyin.");
+            return false;
+        }
+        _repairActions.IsEnabled = false;
+        return true;
+    }
+
+    private async Task RunDiagnosticAsync(bool fullScan)
+    {
+        if (!BeginDiagnostic()) return;
+        var status = _repairStatus!;
+        status.BringIntoView();
+        var rows = new Dictionary<string, RepairLine>();
+        void Report(RepairLine line)
+        {
+            RepairTools.UpdateRows(rows, line);
+            SetStatus(status, () => string.Join(Environment.NewLine, rows.Values.Select(item =>
+                (item.Step == "" ? "" : T(item.Step) + " · ") + T(item.Status) +
+                (item.Code.HasValue ? $" (0x{item.Code.Value:X8})" : ""))));
+            status.ScrollToEnd();
+        }
+        SetStatus(status, "Yönetici onayı bekleniyor…");
+        try
+        {
+            await WithMaintenanceControlsLockedAsync(() => RepairTools.RunAsync(fullScan, Report), status);
+        }
+        catch (MaintenanceBlockedException ex) { SetStatus(status, ex.Message); }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            SetStatus(status, "Yönetici onayı iptal edildi.");
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException
+            or UnauthorizedAccessException or OperationCanceledException or JsonException or InvalidDataException)
+        {
+            Report(new("", "Araç sonucu doğrulanamadı.", ex is System.ComponentModel.Win32Exception win ? win.NativeErrorCode : ex.HResult));
+        }
+        finally { _repairActions!.IsEnabled = true; }
+    }
+
+    private async void RamRepair_Click(object sender, RoutedEventArgs e)
+    {
+        if (!BeginDiagnostic()) return;
+        var status = _repairStatus!;
+        try { await WithMaintenanceControlsLockedAsync(ReviewMemoryAsync, status); }
+        finally { _repairActions!.IsEnabled = true; }
+
+        async Task ReviewMemoryAsync()
+        {
+            SetStatus(status, "Son bellek testi okunuyor…");
+            var last = await Task.Run(RepairTools.LastMemoryTest);
+            if (!IsLoaded) return;
+            string History() => last is null ? T("Önceki bellek testi sonucu bulunamadı.") : T("Son bellek testi") + " · " + last;
+            SetStatus(status, History);
+            var answer = MessageBox.Show(this, History() + "\n\n" + T("Windows Bellek Tanılama açılacak. Testi başlatırsanız bilgisayar yeniden başlar; önce açık çalışmalarınızı kaydedin. Açayım mı?"),
+                T("Windows Bellek Tanılama"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
+            OpenRecoveryTool(status, info => MaintenanceService.Gate.Run(() => Process.Start(info)), "mdsched.exe",
+                "Bellek Tanılama açıldı. Yeniden başlatma zamanını Windows’ta seçin. Testten sonra sonucu buradan okuyabilirsiniz.",
+                "Bellek Tanılama başlatılamadı.");
+        }
     }
 
     private void OpenRecoveryTool(FrameworkElement status, Func<ProcessStartInfo, Process?> start,
@@ -81,18 +132,11 @@ public partial class MainWindow
         }
     }
 
-    private void DefenderScan_Click(object sender, RoutedEventArgs e)
+    private async void DefenderScan_Click(object sender, RoutedEventArgs e)
     {
-        var answer = MessageBox.Show(this, T("Microsoft Defender tam taraması tüm dosyaları ve çalışan programları kontrol eder. Uzun sürebilir ve bilgisayarı yavaşlatabilir. Başlatılsın mı?"), T("IdleCare · Defender Tam Tarama"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        var answer = MessageBox.Show(this, T("Microsoft Defender tam taraması tüm dosyaları ve çalışan programları kontrol eder. Uzun sürebilir ve bilgisayarı yavaşlatabilir. Başlatılsın mı?"), T("IdleCare · Defender Tam Tarama"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
-        try
-        {
-            var tool = SystemMaintenanceSteps.FindDefenderTool();
-            if (tool is null) throw new FileNotFoundException("Microsoft Defender tarama aracı bulunamadı.");
-            StartElevated(tool, "-Scan -ScanType 2");
-            SetStatus(_repairStatus!, "Defender tam taraması Yönetici izniyle başlatıldı.");
-        }
-        catch (Exception exception) { SetStatus(_repairStatus!, "Defender taraması başlatılamadı:" + " " + exception.Message); }
+        await RunDiagnosticAsync(true);
     }
 
     private void CreateShortcut_Click(object sender, RoutedEventArgs e)
@@ -148,8 +192,6 @@ public partial class MainWindow
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { SetStatus(MaintenanceStatusText, "Rapor kaydedilemedi:", " " + exception.Message); }
     }
-
-    private static void StartElevated(string fileName, string arguments) => Process.Start(new ProcessStartInfo(fileName, arguments) { UseShellExecute = true, Verb = "runas" });
 
     private static bool IsAdministrator() => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
 }

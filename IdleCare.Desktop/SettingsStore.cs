@@ -18,7 +18,6 @@ public sealed class SettingsStore
     private readonly string _lastRunPath;
     private readonly string _lastHeavyPath;
     private readonly string _reviewMarkerPath;
-    private string? _pathBeingRead;
     private bool _settingsReadFailed;
     private string? _migrationWarning;
 
@@ -47,26 +46,22 @@ public sealed class SettingsStore
 
     // Include the permissions used by the pending shader queue between runs.
     // Always load and validate the complete settings before a new maintenance run.
-    internal Task<MaintenanceSettings> LoadMonitorAsync()
+    internal Task<MaintenanceSettings> LoadMonitorAsync() => Task.FromResult(LoadLocked(monitorOnly: true));
+
+    private MaintenanceSettings? TryLoadPlan()
     {
-        if (_migrationWarning is null && !File.Exists(_reviewMarkerPath) && File.Exists(_settingsPath))
+        if (LastLoadWarning != null || !File.Exists(_settingsPath)) return null;
+        try
         {
-            try
-            {
-                using var stream = File.OpenRead(_settingsPath);
-                if (stream.Length <= 128 * 1024)
-                {
-                    using var doc = JsonDocument.Parse(stream);
-                    var plan = ReadMonitorPlan(doc.RootElement);
-                    LoadRunTime(plan);
-                    LastLoadWarning = null;
-                    return Task.FromResult(plan);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-                or JsonException or InvalidOperationException or FormatException) { }
+            using var stream = File.OpenRead(_settingsPath);
+            if (stream.Length > 128 * 1024) return null;
+            using var doc = JsonDocument.Parse(stream);
+            var plan = ReadMonitorPlan(doc.RootElement);
+            LoadRunTime(plan);
+            return plan;
         }
-        return LoadAsync();
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or JsonException or InvalidOperationException or FormatException) { return null; }
     }
 
     internal static MaintenanceSettings ReadMonitorPlan(JsonElement root)
@@ -91,64 +86,62 @@ public sealed class SettingsStore
         return plan;
     }
 
-    public async Task<MaintenanceSettings> LoadAsync()
+    // On Windows an open reader can prevent replacement of settings.json. Keep
+    // selection, reading and any recovery under the writer's mutex on one thread.
+    public Task<MaintenanceSettings> LoadAsync() => Task.Run(() => LoadLocked(monitorOnly: false));
+
+    private MaintenanceSettings LoadLocked(bool monitorOnly)
     {
-        _pathBeingRead = null;
-        _settingsReadFailed = false;
-        LastLoadWarning = _migrationWarning ?? (File.Exists(_reviewMarkerPath) ? SettingsReviewWarning : null);
+        MaintenanceSettings? loaded = null;
         try
         {
-            if (!File.Exists(_settingsPath))
+            WithSaveLock(() =>
             {
-                if (File.Exists(_previousSettingsPath))
+                _settingsReadFailed = false;
+                LastLoadWarning = _migrationWarning ?? (File.Exists(_reviewMarkerPath) ? SettingsReviewWarning : null);
+                if (monitorOnly && TryLoadPlan() is { } plan)
                 {
-                    _pathBeingRead = _previousSettingsPath;
-                    await using var previousStream = File.OpenRead(_previousSettingsPath);
-                    return LoadLastRun(Normalize(await JsonSerializer.DeserializeAsync<MaintenanceSettings>(previousStream, JsonOptions)
-                        ?? throw new JsonException("Expected a settings object.")));
+                    loaded = plan;
+                    return;
                 }
-                if (File.Exists(_legacyDesktopSettingsPath))
+                var path = CurrentSettingsPath();
+                try { loaded = ReadSettings(path); }
+                catch (JsonException)
                 {
-                    _pathBeingRead = _legacyDesktopSettingsPath;
-                    await using var legacyStream = File.OpenRead(_legacyDesktopSettingsPath);
-                    return LoadLastRun(Normalize(await JsonSerializer.DeserializeAsync<MaintenanceSettings>(legacyStream, JsonOptions)
-                        ?? throw new JsonException("Expected a settings object.")));
+                    if (!TryCreateReviewMarker())
+                    {
+                        _settingsReadFailed = true;
+                        LastLoadWarning = "Ayarlar dosyası bozuk ve kurtarma işareti yazılamadı; bakım durduruldu, ayarların üzerine yazılması engellendi.";
+                        return;
+                    }
+                    var backupPath = PreserveInvalidSettingsFile(path);
+                    _settingsReadFailed = backupPath is null && File.Exists(path);
+                    LastLoadWarning = _settingsReadFailed
+                        ? "Ayarlar dosyası bozuk ve yedeklenemedi; dosyanın üzerine yazılmasını önlemek için kaydetme engellendi."
+                        : SettingsReviewWarning;
                 }
-                return LoadLastRun(new MaintenanceSettings());
-            }
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _settingsReadFailed = true;
+            LastLoadWarning = "Ayarlar dosyası okunamadı. Dosya kurtarılana kadar ayarların üzerine yazılması engellendi.";
+        }
+        return loaded ?? LoadLastRun(Normalize(new MaintenanceSettings()));
+    }
 
-            _pathBeingRead = _settingsPath;
-            await using var stream = File.OpenRead(_settingsPath);
-            return LoadLastRun(Normalize(await JsonSerializer.DeserializeAsync<MaintenanceSettings>(stream, JsonOptions)
-                ?? throw new JsonException("Expected a settings object.")));
-        }
-        catch (JsonException)
-        {
-            if (!TryCreateReviewMarker())
-            {
-                _settingsReadFailed = true;
-                LastLoadWarning = "Ayarlar dosyası bozuk ve kurtarma işareti yazılamadı; bakım durduruldu, ayarların üzerine yazılması engellendi.";
-                return LoadLastRun(Normalize(new MaintenanceSettings()));
-            }
-            var backupPath = PreserveInvalidSettingsFile(_pathBeingRead);
-            _settingsReadFailed = backupPath is null && File.Exists(_pathBeingRead);
-            LastLoadWarning = _settingsReadFailed
-                ? "Ayarlar dosyası bozuk ve yedeklenemedi; dosyanın üzerine yazılmasını önlemek için kaydetme engellendi."
-                : SettingsReviewWarning;
-            return LoadLastRun(Normalize(new MaintenanceSettings()));
-        }
-        catch (IOException)
-        {
-            _settingsReadFailed = true;
-            LastLoadWarning = "Ayarlar dosyası okunamadı. Dosya kurtarılana kadar ayarların üzerine yazılması engellendi.";
-            return LoadLastRun(Normalize(new MaintenanceSettings()));
-        }
-        catch (UnauthorizedAccessException)
-        {
-            _settingsReadFailed = true;
-            LastLoadWarning = "Ayarlar dosyası okunamadı. Dosya kurtarılana kadar ayarların üzerine yazılması engellendi.";
-            return LoadLastRun(Normalize(new MaintenanceSettings()));
-        }
+    private string? CurrentSettingsPath() =>
+        File.Exists(_settingsPath) ? _settingsPath :
+        File.Exists(_previousSettingsPath) ? _previousSettingsPath :
+        File.Exists(_legacyDesktopSettingsPath) ? _legacyDesktopSettingsPath : null;
+
+    private MaintenanceSettings ReadSettings(string? path)
+    {
+        if (path == null) return LoadLastRun(Normalize(new MaintenanceSettings()));
+        using var stream = File.OpenRead(path);
+        var settings = JsonSerializer.Deserialize<MaintenanceSettings>(stream, JsonOptions)
+            ?? throw new JsonException("Expected a settings object.");
+        return LoadLastRun(Normalize(settings));
     }
 
     public Task SaveLanguageAsync(string language)
@@ -230,28 +223,7 @@ public sealed class SettingsStore
 
     private MaintenanceSettings ReadCurrentSettingsForSave()
     {
-        try
-        {
-            MaintenanceSettings settings;
-            if (File.Exists(_settingsPath))
-            {
-                using var stream = File.OpenRead(_settingsPath);
-                settings = JsonSerializer.Deserialize<MaintenanceSettings>(stream, JsonOptions) ?? throw new JsonException("Expected a settings object.");
-            }
-            else if (File.Exists(_previousSettingsPath))
-            {
-                using var stream = File.OpenRead(_previousSettingsPath);
-                settings = JsonSerializer.Deserialize<MaintenanceSettings>(stream, JsonOptions) ?? throw new JsonException("Expected a settings object.");
-            }
-            else if (File.Exists(_legacyDesktopSettingsPath))
-            {
-                using var stream = File.OpenRead(_legacyDesktopSettingsPath);
-                settings = JsonSerializer.Deserialize<MaintenanceSettings>(stream, JsonOptions) ?? throw new JsonException("Expected a settings object.");
-            }
-            else settings = new MaintenanceSettings();
-
-            return LoadLastRun(Normalize(settings));
-        }
+        try { return ReadSettings(CurrentSettingsPath()); }
         catch (JsonException exception)
         {
             _settingsReadFailed = true;

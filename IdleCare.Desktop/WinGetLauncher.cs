@@ -5,6 +5,19 @@ using System.Text;
 
 namespace IdleCare.Desktop;
 
+// A scan chooses a working executable and switches. Keep that choice local to this batch.
+internal sealed record WinGetClient(string Path, bool DisableInteractivity, bool IncludeUnknown)
+{
+    internal string[] UpgradeArgs(WingetUpgradeEntry package) =>
+        ["upgrade", "--id", package.Id, "--source", package.Source, "--version", package.Available, "--exact",
+            "--accept-source-agreements", "--accept-package-agreements",
+            .. IncludeUnknown ? new[] { "--include-unknown" } : Array.Empty<string>()];
+
+    internal string[] VerifyArgs(WingetUpgradeEntry package) =>
+        ["list", "--id", package.Id, "--exact", "--source", package.Source,
+            .. DisableInteractivity ? new[] { "--disable-interactivity" } : Array.Empty<string>()];
+}
+
 internal static class WinGetLauncher
 {
     internal const string Denied = "WinGet başlatılamadı. Uygulama Yükleyicisi'ni ve WinGet yürütme diğer adını kontrol edin.";

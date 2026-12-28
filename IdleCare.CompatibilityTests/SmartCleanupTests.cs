@@ -247,6 +247,37 @@ internal static class SmartCleanupTests
             var missing = first.LoadAsync().GetAwaiter().GetResult();
             check(missing is { WindowsGuncelle: "kapali", SurucuGuncelle: "kur" },
                 "invalid null mode disables only the affected source, absent preferences use the profile default");
+
+            var writer = new SettingsStore(temp.FullName);
+            var reader = new SettingsStore(temp.FullName);
+            var model = new MaintenanceSettings { BostaDakika = 15 };
+            writer.SaveAsync(model).GetAwaiter().GetResult();
+            var writes = Task.Run(() =>
+            {
+                for (int i = 0; i < 20; i++)
+                {
+                    model.BostaDakika = 15 + i;
+                    writer.SaveAsync(model).GetAwaiter().GetResult();
+                }
+            });
+            var consistent = true;
+            for (int i = 0; i < 40; i++)
+            {
+                var snapshot = (i % 2 == 0 ? reader.LoadMonitorAsync() : reader.LoadAsync()).GetAwaiter().GetResult();
+                consistent &= snapshot.BostaDakika is >= 15 and <= 34 && reader.LastLoadWarning == null;
+            }
+            writes.GetAwaiter().GetResult();
+            check(consistent && reader.LoadAsync().GetAwaiter().GetResult().BostaDakika == 34,
+                "concurrent monitor and settings reads permit replacement and see complete snapshots");
+
+            File.WriteAllText(path, "{invalid");
+            reader.LoadMonitorAsync().GetAwaiter().GetResult();
+            var backups = Directory.GetFiles(temp.FullName, "settings.json.corrupt-*.bak");
+            check(reader.LastLoadWarning != null && backups.Length == 1 && File.ReadAllText(backups[0]) == "{invalid"
+                && File.Exists(path + ".needs-review"), "malformed settings are preserved and block automatic maintenance");
+            reader.SaveAsync(model).GetAwaiter().GetResult();
+            check(reader.AcknowledgeSettingsReview() && reader.LoadMonitorAsync().GetAwaiter().GetResult().BostaDakika == 34
+                && reader.LastLoadWarning == null, "reviewed settings are readable by the monitor after recovery");
         }
         finally { temp.Delete(true); }
     }

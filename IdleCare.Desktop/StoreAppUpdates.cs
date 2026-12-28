@@ -13,7 +13,7 @@ internal static class StoreAppUpdates
     private const string StoreFamily = "Microsoft.WindowsStore_8wekyb3d8bbwe";
     private static readonly TimeSpan QueryLimit = TimeSpan.FromSeconds(60);
     private static readonly string ToolPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "store.exe");
-    private sealed record Package(string Id, string Name, string Version, string Status, string? ProductId);
+    internal sealed record Package(string Id, string Name, string Version, string Status, string? ProductId);
 
     private static List<Package> Read(string command, IReadOnlyList<string> args, TimeSpan timeout, CancellationToken token, bool applying = false)
     {
@@ -24,7 +24,7 @@ internal static class StoreAppUpdates
         return Parse(output, command, applying);
     }
 
-    private static List<Package> Parse(SystemMaintenanceSteps.ProcessOutput output, string command, bool applying)
+    internal static List<Package> Parse(SystemMaintenanceSteps.ProcessOutput output, string command, bool applying)
     {
         var packages = new List<Package>();
         var completed = false;
@@ -46,11 +46,20 @@ internal static class StoreAppUpdates
                         // Some apply results only describe the operation. A separate query verifies the installed version.
                         if (applying) break;
                         var id = data.GetProperty("packageId").GetString();
-                        var version = data.GetProperty("version").GetString();
-                        if (!ValidFamily(id) || !Version.TryParse(version, out _))
+                        if (!ValidFamily(id))
                             throw new InvalidDataException("Microsoft Store paket kimliği veya sürümü okunamadı.");
-                        packages.Add(new(id!, data.GetProperty("displayName").GetString() ?? id!, version!,
-                            data.GetProperty("status").GetString() ?? "", data.TryGetProperty("storeId", out var product) ? product.GetString() : null));
+                        string? Field(string key) => data.TryGetProperty(key, out var value) &&
+                            value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                        var version = Field("version");
+                        var status = Field("status");
+                        if (!Version.TryParse(version, out _) || string.IsNullOrWhiteSpace(status))
+                        {
+                            // Count a defective list row, but never install from it. A single-package
+                            // response must still be complete before it can verify an installation.
+                            if (command != "updates") throw new InvalidDataException("Microsoft Store yanıtı doğrulanamadı.");
+                            status = "";
+                        }
+                        packages.Add(new(id!, Field("displayName") ?? id!, version ?? "", status, Field("storeId")));
                         break;
                     case "error":
                         error = data.GetProperty("message").GetString();
@@ -86,17 +95,45 @@ internal static class StoreAppUpdates
         throw new InvalidDataException("Microsoft Store paket kimliği doğrulanamadı.");
     }
 
-    internal static List<WingetUpgradeEntry> Scan(bool needProductIds, CancellationToken token)
+    internal static List<WingetUpgradeEntry> Scan(bool needProductIds, IReadOnlyCollection<PackageKey>? requested,
+        CancellationToken token, out HashSet<string> unavailable)
     {
         var packages = Read("updates", ["updates", "--format", "jsonl"], QueryLimit, token);
+        return Collect(packages, needProductIds, requested, id => Query(id, QueryLimit, token), token, out unavailable);
+    }
+
+    internal static List<WingetUpgradeEntry> Collect(IEnumerable<Package> packages, bool needProductIds,
+        IReadOnlyCollection<PackageKey>? requested, Func<string, Package> query, CancellationToken token, out HashSet<string> unavailable)
+    {
         var updates = new List<WingetUpgradeEntry>();
+        unavailable = new(StringComparer.OrdinalIgnoreCase);
         foreach (var row in packages.DistinctBy(item => item.Id, StringComparer.OrdinalIgnoreCase))
         {
-            var item = needProductIds && string.IsNullOrEmpty(row.ProductId) ? Query(row.Id, QueryLimit, token) : row;
-            if (item.Status == "AlreadyUpToDate") continue;
-            if (item.Status != "StoreUpdateAvailable") throw new InvalidDataException("Microsoft Store güncelleme durumu doğrulanamadı. " + item.Status);
-            updates.Add(new(item.Id, item.Name, item.Version, "Latest", Source, StoreProductId: item.ProductId));
+            token.ThrowIfCancellationRequested();
+            if (row.Status == "AlreadyUpToDate" || requested != null && !requested.Contains(new PackageKey(row.Id, Source))) continue;
+            if (row.Status != "StoreUpdateAvailable")
+            {
+                unavailable.Add(row.Id);
+                continue;
+            }
+            try
+            {
+                var item = needProductIds && string.IsNullOrWhiteSpace(row.ProductId) ? query(row.Id) : row;
+                if (item.Status == "AlreadyUpToDate") continue;
+                if (item.Status != "StoreUpdateAvailable" || needProductIds && string.IsNullOrWhiteSpace(item.ProductId))
+                {
+                    unavailable.Add(row.Id);
+                    continue;
+                }
+                updates.Add(new(item.Id, item.Name, item.Version, "Latest", Source, StoreProductId: item.ProductId));
+            }
+            catch (Exception ex) when (SystemMaintenanceSteps.IsUpdateSourceError(ex))
+            {
+                token.ThrowIfCancellationRequested();
+                unavailable.Add(row.Id);
+            }
         }
+        token.ThrowIfCancellationRequested();
         return updates;
     }
 

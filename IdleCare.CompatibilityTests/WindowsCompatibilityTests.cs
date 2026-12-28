@@ -7,6 +7,7 @@ internal static class WindowsCompatibilityTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        DiagnosticTests.Run(check);
         using var stream = typeof(UiTranslations).Assembly.GetManifestResourceStream("IdleCare.Desktop.UiTranslations.json")!;
         using var translations = System.Text.Json.JsonDocument.Parse(stream);
         var entries = translations.RootElement.EnumerateObject().ToArray();

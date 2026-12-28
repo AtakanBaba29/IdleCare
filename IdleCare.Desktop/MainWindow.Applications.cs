@@ -130,7 +130,7 @@ public partial class MainWindow
             (id, version, source, token) => source == StoreAppUpdates.Source
                 ? Task.Run(() => StoreAppUpdates.Details(id, token), token)
                 : source == EpicPreviewUpdates.Source ? Task.FromResult(T(EpicPreviewUpdates.Details))
-                : DiagnosticsService.GetWingetPackageDetailsAsync(id, version, source, token));
+                : DiagnosticsService.GetWingetPackageDetailsAsync(scan.Client, id, version, source, token));
         if (preview.ShowDialog() != true) { SetStatus(AppListStatusText, "Güncelleme başlatılmadı."); return; }
         if (preview.SaveOnly)
         {

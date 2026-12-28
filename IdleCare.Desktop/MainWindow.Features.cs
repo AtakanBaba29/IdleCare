@@ -23,7 +23,9 @@ public partial class MainWindow
     private Border? _batterySection;
     private TextBlock? _batteryStatus, _batteryPercent;
     private TextBox? _networkStatus;
-    private TextBlock? _repairStatus;
+    private WrapPanel? _repairActions;
+    private TextBox? _repairStatus;
+    private CancellationTokenSource? _connectionCheck;
     private string? _batteryReportPath;
     private IReadOnlyList<DiskHealthEntry>? _diskRows;
     private readonly Dictionary<FrameworkElement, Func<string>> _statusMessages = [];
@@ -36,17 +38,21 @@ public partial class MainWindow
         _statusMessages[element] = render;
         if (element is TextBlock block) block.Text = render();
         else if (element is TextBox box) box.Text = render();
+        else if (element is Button button) button.Content = render();
     }
 
     private void RenderDiskHealth()
     {
         if (_diskRows is not null && _diskGrid is not null)
+        {
+            _diskGrid.Visibility = _diskRows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             _diskGrid.ItemsSource = _diskRows.Select(row => row with
             {
                 Name = row.Name == "Bilinmeyen sürücü" ? T(row.Name) : row.Name,
                 Media = LocalizeDiskValue(row.Media), Health = LocalizeDiskValue(row.Health),
                 Temperature = T(row.Temperature), Wear = T(row.Wear), Errors = T(row.Errors)
             }).ToArray();
+        }
     }
 
 
@@ -64,7 +70,12 @@ public partial class MainWindow
         var diskButtons = _diskButtons = new WrapPanel();
         diskButtons.Children.Add(CreateButton("Sürücü Sağlığını Tara", DiskHealth_Click, 190));
         _diskGrid = CreateGrid(("Sürücü", nameof(DiskHealthEntry.Name), 1.5), ("Tür", nameof(DiskHealthEntry.Media), 85), ("Durum", nameof(DiskHealthEntry.Health), 90), ("Sıcaklık", nameof(DiskHealthEntry.Temperature), 118), ("Yıpranma", nameof(DiskHealthEntry.Wear), 85), ("Hatalar", nameof(DiskHealthEntry.Errors), 1.4), ("Kapasite", nameof(DiskHealthEntry.Size), 105));
-        _diskStatus = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        _diskGrid.Visibility = Visibility.Collapsed;
+        _diskStatus = new TextBlock
+        {
+            Text = "Tarama yönetici onayı ister. Yalnızca sürücünün bildirdiği ölçümler gösterilir.",
+            Margin = new Thickness(2, 6, 2, 0), TextWrapping = TextWrapping.Wrap
+        };
         _diskGrid.MaxHeight = 210;
         _diskGrid.MinHeight = 76;
         var diskPanel = new StackPanel();
@@ -87,7 +98,13 @@ public partial class MainWindow
 
         var networkButtons = new WrapPanel();
         networkButtons.Children.Add(CreateButton("İnternet ve WinGet Kaynaklarını Sına", NetworkCheck_Click, 250));
-        _networkStatus = new TextBox { Height = 110, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(2, 8, 2, 2), BorderBrush = new SolidColorBrush(Color.FromRgb(220, 229, 240)), Background = new SolidColorBrush(Color.FromRgb(248, 250, 253)) };
+        _networkStatus = new TextBox
+        {
+            MaxHeight = 150, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(2, 8, 2, 2),
+            Padding = new Thickness(8), BorderBrush = new SolidColorBrush(Color.FromRgb(220, 229, 240)),
+            Background = new SolidColorBrush(Color.FromRgb(248, 250, 253))
+        };
         DiagnosticsPanel.Children.Add(CreateSection("Güncelleme Bağlantısı", networkButtons, _networkStatus));
 
         DiagnosticsPanel.Children.Add(CreateRecoverySection(
@@ -95,11 +112,16 @@ public partial class MainWindow
                 MonitorStatusReader.IsMaintenanceRunning() || MonitorStatusReader.IsRestartPending(),
             Process.Start));
 
-        var tools = new WrapPanel();
+        var tools = _repairActions = new WrapPanel();
         tools.Children.Add(CreateButton("Windows Bellek Tanılama", RamRepair_Click, 170));
         tools.Children.Add(CreateButton("Sistem onarımı", Repair_Click, 150));
         tools.Children.Add(CreateButton("Defender Tam Tarama", DefenderScan_Click, 165));
-        _repairStatus = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        _repairStatus = new TextBox
+        {
+            IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            MaxHeight = 185, Margin = new Thickness(2, 8, 2, 2), Padding = new Thickness(8),
+            Visibility = Visibility.Collapsed
+        };
         DiagnosticsPanel.Children.Add(CreateSection("Tanılama ve onarım araçları", tools, _repairStatus));
     }
 
@@ -108,7 +130,7 @@ public partial class MainWindow
     {
         var status = new TextBlock
         {
-            Text = "Windows sihirbazında bir geri yükleme noktası seçebilirsiniz. Geri yüklemeyi onaylamadan önce çalışmalarınızı kaydedin. Bilgisayar yeniden başlatılır.",
+            Text = "Geri yükleme noktası seçmek için Sistemi Geri Yükle’yi, disk alanını ve korumayı denetlemek için Sistem Koruması’nı açın. Geri yüklemeyi onaylamadan önce çalışmalarınızı kaydedin.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 6, 2, 0)
         };
         var actions = new WrapPanel();
@@ -260,7 +282,15 @@ public partial class MainWindow
             var rows = await DiagnosticsService.ReadDiskHealthAsync(CancellationToken.None);
             _diskRows = rows;
             RenderDiskHealth();
-            SetStatus(_diskStatus!, rows.Count == 0 ? "Windows uyumlu fiziksel sürücü sağlık verisi sunmadı. Destek bilgisi olmayan diskin sağlıklı olduğu varsayılmaz." : "Windows’un sunduğu ölçümler gösteriliyor.");
+            if (rows.Count == 0)
+                SetStatus(_diskStatus!, "Windows uyumlu fiziksel sürücü sağlık verisi sunmadı. Destek bilgisi olmayan diskin sağlıklı olduğu varsayılmaz.");
+            else
+            {
+                var alerts = rows.Count(row => row.Health is "Warning" or "Unhealthy");
+                var unknown = rows.Count - alerts - rows.Count(row => row.Health == "Healthy");
+                SetStatus(_diskStatus!, () => string.Format(T("Sürücü sayısı {0} · Uyarı veya hata {1} · Durumu bilinmeyen {2}"),
+                    rows.Count, alerts, unknown));
+            }
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
         {
@@ -291,7 +321,7 @@ public partial class MainWindow
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
         {
-            SetStatus(_batteryStatus!, "Pil raporu alınamadı:", " " + exception.Message);
+            SetStatus(_batteryStatus!, () => T("Pil raporu alınamadı:") + " " + T(exception.Message));
         }
         finally { button.IsEnabled = true; _openBatteryReport.IsEnabled = File.Exists(_batteryReportPath); }
     }
@@ -300,6 +330,7 @@ public partial class MainWindow
     {
         if (string.IsNullOrWhiteSpace(_batteryReportPath) || !File.Exists(_batteryReportPath))
         {
+            _openBatteryReport!.IsEnabled = false;
             SetStatus(_batteryStatus!, "Önce ‘Pil Sağlığını Ölç’ düğmesiyle rapor oluştur.");
             return;
         }
@@ -344,14 +375,21 @@ public partial class MainWindow
     private async void NetworkCheck_Click(object sender, RoutedEventArgs e)
     {
         var button = (Button)sender;
-        button.IsEnabled = false;
+        if (_connectionCheck != null) { _connectionCheck.Cancel(); return; }
+        using var check = _connectionCheck = new CancellationTokenSource();
+        SetStatus(button, "Sınamayı İptal Et");
+        _networkStatus!.Visibility = Visibility.Visible;
         SetStatus(_networkStatus!, "WinGet kataloglarına bağlantı sınanıyor…");
-        try { SetStatus(_networkStatus!, await DiagnosticsService.CheckUpdateNetworkAsync(CancellationToken.None, "tr-TR")); }
-        catch (Exception exception) when (exception is System.Text.Json.JsonException or IOException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
+        try { SetStatus(_networkStatus!, await DiagnosticsService.CheckUpdateNetworkAsync(check.Token, "tr-TR")); }
+        catch (OperationCanceledException) when (check.IsCancellationRequested)
+        {
+            SetStatus(_networkStatus!, "Bağlantı sınaması iptal edildi.");
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or IOException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception or UnauthorizedAccessException or UriFormatException)
         {
             SetStatus(_networkStatus!, "Ağ tanılaması tamamlanamadı:" + " " + exception.Message);
         }
-        finally { button.IsEnabled = true; }
+        finally { _connectionCheck = null; SetStatus(button, "İnternet ve WinGet Kaynaklarını Sına"); }
     }
 
     private void RefreshCleanupHistory()

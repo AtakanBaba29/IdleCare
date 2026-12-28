@@ -741,7 +741,6 @@ internal static class SystemMaintenanceSteps
             progress?.Invoke("Ağ koşulları nedeniyle uygulama güncellemesi başlatılmadı.");
             return;
         }
-        var winget = WindowsContext.FindWinget();
         if (SystemStatus.GetSystemDriveSpace() is { } systemDrive && systemDrive.FreeBytes < 10L * 1024 * 1024 * 1024)
         {
             var free = MaintenanceResult.FormatBytes(systemDrive.FreeBytes);
@@ -749,7 +748,7 @@ internal static class SystemMaintenanceSteps
             result.SummaryLines.Add("Uygulamalar|W|Sistem sürücüsünde 10 GB'dan az boş alan var; güncellemeler yine de denenecek.");
             progress?.Invoke($"Uyarı: sistem sürücüsünde {free} boş alan var.");
         }
-        var scan = ScanAppUpdates(settings, winget, onlyPackageIds, token, progress);
+        var scan = ScanAppUpdates(settings, WindowsContext.FindWinget(), onlyPackageIds, token, progress);
         foreach (var note in scan.Notes.Values.Distinct())
         {
             result.Details.Add(note);
@@ -776,7 +775,7 @@ internal static class SystemMaintenanceSteps
                 }
                 var error = missingId.Source switch
                 {
-                    StoreAppUpdates.Source => scan.StoreWarning,
+                    StoreAppUpdates.Source => scan.StoreErrorFor(missingId.Id),
                     EpicPreviewUpdates.Source => scan.EpicWarning,
                     _ => scan.WingetWarning
                 };
@@ -844,6 +843,7 @@ internal static class SystemMaintenanceSteps
                 progress?.Invoke($"{progressPrefix} {update.Name}: {outcome.Detail}");
                 continue;
             }
+            var client = scan.Client ?? throw new InvalidOperationException("WinGet bulunamadı.");
             var policy = ProcessPolicy(settings, update);
             var processNames = GetPackageProcessNames(update.Id);
             var openProcesses = GetMatchingProcesses(processNames);
@@ -878,9 +878,7 @@ internal static class SystemMaintenanceSteps
                     progress?.Invoke($"{progressPrefix} {update.Name}: {reason}");
                     continue;
                 }
-                CloseProcesses(openProcesses, policy.Force);
-                var stillOpen = openProcesses.Count(process => IsRunning(process));
-                DisposeProcesses(openProcesses);
+                var stillOpen = CloseProcesses(openProcesses, policy.Force);
                 if (stillOpen > 0)
                 {
                     result.Details.Add($"{update.Name}: güncelleme için uygulama kapatılamadı; atlandı.");
@@ -895,8 +893,7 @@ internal static class SystemMaintenanceSteps
             // leave desktop app updates staged until a restart even when the default installer
             // can replace the app immediately. Do not pass --allow-reboot: IdleCare must never
             // restart Windows on the installer's behalf.
-            var args = new List<string> { "upgrade", "--id", update.Id, "--source", update.Source, "--version", update.Available, "--exact", "--accept-source-agreements", "--accept-package-agreements" };
-            if (settings.BilinmeyenSurumluleriDeGuncelle) args.Add("--include-unknown");
+            var args = client.UpgradeArgs(update);
             var timeout = TimeSpan.FromMinutes(settings.UygulamaZamanAsimiDakika);
             var packageClock = Stopwatch.StartNew();
             ProcessOutput? updated = null;
@@ -905,12 +902,12 @@ internal static class SystemMaintenanceSteps
             var applicationRunningAfterUpdate = false;
             try
             {
-                updated = RunCaptureWithTransientRetries(winget!, args, timeout, token, progress, update.Name, out updateAttempts, result.AppBatch);
+                updated = RunCaptureWithTransientRetries(client.Path, args, timeout, token, progress, update.Name, out updateAttempts, result.AppBatch);
                 if (UserPackageUpgrade.CanRetry(updated.ExitCode, update) && IsAdministrator())
                 {
                     result.AppBatch.BeginAttempt(retry: true);
                     progress?.Invoke($"{progressPrefix} {update.Name} · Kullanıcı hesabında yeniden deneniyor.");
-                    updated = UserPackageUpgrade.Retry(update, timeout - packageClock.Elapsed, token);
+                    updated = UserPackageUpgrade.Retry(client, update, timeout - packageClock.Elapsed, token);
                 }
             }
             catch (OperationCanceledException) { throw; }
@@ -946,7 +943,7 @@ internal static class SystemMaintenanceSteps
             var windowsRestartRequired = updated.ExitCode == 0 && !reportedFailure && WingetFailureDiagnostics.IsWindowsRestartRequired(failureText);
             var applicationRestartRequired = updated.ExitCode == 0 && !reportedFailure && WingetFailureDiagnostics.IsApplicationRestartRequired(failureText);
             var verificationFailure = updated.ExitCode == 0 && !reportedFailure && !windowsRestartRequired
-                ? VerifyKnownVersionUpdate(winget!, settings, update, token, timeout - packageClock.Elapsed)
+                ? VerifyKnownVersionUpdate(client, settings, update, token, timeout - packageClock.Elapsed)
                 : null;
 
             if (windowsRestartRequired)
@@ -1097,7 +1094,7 @@ internal static class SystemMaintenanceSteps
     }
 
     private static string? VerifyKnownVersionUpdate(
-        string winget,
+        WinGetClient client,
         MaintenanceSettings settings,
         WingetUpgradeEntry completedUpdate,
         CancellationToken token,
@@ -1107,7 +1104,7 @@ internal static class SystemMaintenanceSteps
         {
             if (WingetCompatibility.Check(completedUpdate) == WingetCompatibility.AudioNotice) return null;
             if (remaining <= TimeSpan.Zero) return "Kurulum tamamlandı ancak doğrulama süresi doldu.";
-            var check = RunCapture(winget, ["list", "--id", completedUpdate.Id, "--exact", "--source", completedUpdate.Source, "--disable-interactivity"], remaining < TimeSpan.FromSeconds(30) ? remaining : TimeSpan.FromSeconds(30), token);
+            var check = RunCapture(client.Path, client.VerifyArgs(completedUpdate), remaining < TimeSpan.FromSeconds(30) ? remaining : TimeSpan.FromSeconds(30), token);
             if (check.ExitCode == 0)
             {
                 var rows = WingetTableParser.Parse(check.Output, settings);
@@ -1133,9 +1130,15 @@ internal static class SystemMaintenanceSteps
 
     internal sealed record AppUpdateScan(List<WingetUpgradeEntry> Updates, string? WingetWarning, string? StoreWarning)
     {
+        public WinGetClient? Client { get; init; }
         public Dictionary<PackageKey, string> Notes { get; init; } = new();
         public string? EpicWarning { get; init; }
-        public IEnumerable<string> Warnings => new[] { WingetWarning, StoreWarning, EpicWarning }.OfType<string>();
+        public HashSet<string>? UnavailableStorePackages { get; init; }
+        private const string StoreIssue = "Microsoft Store güncelleme durumu doğrulanamadı. ";
+        internal string? StoreErrorFor(string id) =>
+            UnavailableStorePackages?.Contains(id) == true ? StoreIssue + id : StoreWarning;
+        public IEnumerable<string> Warnings => new[] { WingetWarning, StoreWarning, EpicWarning,
+            UnavailableStorePackages is { Count: > 0 } failed ? StoreIssue + string.Join(", ", failed) : null }.OfType<string>();
     }
 
     public static AppUpdateScan GetAvailableAppUpdates(MaintenanceSettings settings) =>
@@ -1147,22 +1150,19 @@ internal static class SystemMaintenanceSteps
         var updates = new List<WingetUpgradeEntry>();
         var notes = new Dictionary<PackageKey, string>();
         string? wingetWarning = null, storeWarning = null, epicWarning = null;
+        WinGetClient? client = null;
+        HashSet<string>? unavailableStorePackages = null;
         if (requested is null || requested.Any(key => key.Source is not (StoreAppUpdates.Source or EpicPreviewUpdates.Source)))
         {
             progress?.Invoke("WinGet güncellenebilir uygulamaları denetliyor...");
             try
             {
                 if (winget is null) throw new FileNotFoundException("WinGet bulunamadı.");
-                var listing = ReadAppUpgradeListing(winget, settings, token, progress, "güncelleme listesi", out var attempts);
-                if (listing.ExitCode != 0)
-                {
-                    var failure = listing.Error + Environment.NewLine + listing.Output;
-                    throw new InvalidOperationException(WingetFailureDiagnostics.Describe(failure, attempts) + " " + FormatWingetFailureOutput(failure));
-                }
+                var listing = ReadAppUpgradeListing(winget, settings, token, progress, out wingetWarning, out client);
                 var rows = WingetTableParser.ParseUpgrades(listing.Output, out var tableFound, out var rejected);
                 if (!tableFound && !IsNoWingetUpdatesMessage(listing.Output))
                     throw new InvalidDataException("WinGet çıktısı güvenle okunamadı.");
-                if (rejected > 0) wingetWarning = $"WinGet: {rejected} güncelleme satırı okunamadı.";
+                if (rejected > 0) wingetWarning = (wingetWarning is null ? "" : wingetWarning + " ") + $"WinGet: {rejected} güncelleme satırı okunamadı.";
                 foreach (var row in SuppressRecentlyCompletedUpdates(rows))
                 {
                     var key = new PackageKey(row.Id, row.Source);
@@ -1183,7 +1183,7 @@ internal static class SystemMaintenanceSteps
                 var needAliases = updates.Any(row => row.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase))
                     || settings.UygulamaHaricListesi.Concat(settings.KapatilmayacakUygulamalar)
                         .Any(id => Regex.IsMatch(id, "^[A-Za-z0-9]{10,20}$"));
-                var store = StoreAppUpdates.Scan(needAliases, token);
+                var store = StoreAppUpdates.Scan(needAliases, requested, token, out unavailableStorePackages);
                 var products = store.Where(row => row.StoreProductId is not null).Select(row => row.StoreProductId!).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 updates.RemoveAll(row => row.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) && products.Contains(row.Id));
                 updates.AddRange(store);
@@ -1217,31 +1217,91 @@ internal static class SystemMaintenanceSteps
                 epicWarning = EpicPreviewUpdates.ScanError;
             }
         }
-        return new(updates, wingetWarning, storeWarning) { Notes = notes, EpicWarning = epicWarning };
+        return new(updates, wingetWarning, storeWarning)
+        {
+            Notes = notes, EpicWarning = epicWarning, Client = client, UnavailableStorePackages = unavailableStorePackages
+        };
     }
 
     internal static bool IsUpdateSourceError(Exception ex) =>
         ex is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or TimeoutException;
 
-    private static ProcessOutput ReadAppUpgradeListing(
-        string winget,
-        MaintenanceSettings settings,
-        CancellationToken token,
-        Action<string>? progress,
-        string operationLabel,
-        out int attempts)
+    private static ProcessOutput ReadAppUpgradeListing(string winget, MaintenanceSettings settings,
+        CancellationToken token, Action<string>? progress, out string? warning, out WinGetClient client)
     {
-        var baseArguments = new List<string> { "upgrade", "--accept-source-agreements", "--disable-interactivity" };
-        if (settings.BilinmeyenSurumluleriDeGuncelle) baseArguments.Add("--include-unknown");
-        var listing = RunCaptureWithTransientRetries(winget, baseArguments, TimeSpan.FromMinutes(2), token, progress, operationLabel, out attempts);
-        if (listing.ExitCode != 0 || IsNoWingetUpdatesMessage(listing.Output) || WingetTableParser.HasUpgradeTable(listing.Output))
+        var clock = Stopwatch.StartNew();
+        return ReadUpgradeList(winget, settings.BilinmeyenSurumluleriDeGuncelle,
+            (path, args) => RunCaptureWithTransientRetries(path, args, TimeSpan.FromMinutes(2) - clock.Elapsed,
+                token, progress, "güncelleme listesi", out _), WinGetLauncher.RegisteredPath, out warning, out client);
+    }
+
+    // Only list upgrades here. Never retry an installation on the basis of empty output.
+    internal static ProcessOutput ReadUpgradeList(string winget, bool includeUnknown,
+        Func<string, IReadOnlyList<string>, ProcessOutput> read, Func<string?> registered, out string? warning, out WinGetClient client)
+    {
+        warning = null;
+        var args = new List<string> { "upgrade", "--accept-source-agreements", "--disable-interactivity" };
+        if (includeUnknown) args.Add("--include-unknown");
+        var listing = read(winget, args);
+        static uint Code(ProcessOutput r) => unchecked((uint)r.ExitCode);
+        static bool NoMatches(ProcessOutput r) => Code(r) is 0x8A150014 or 0x8A15002B;
+        static bool Silent(ProcessOutput r) => string.IsNullOrWhiteSpace(r.Error) && string.IsNullOrWhiteSpace(r.Output);
+        if (!NoMatches(listing) && Silent(listing) && registered() is { } path &&
+            !path.Equals(winget, StringComparison.OrdinalIgnoreCase))
+        {
+            winget = path;
+            listing = read(path, args);
+        }
+        // Older App Installer builds reject newer list switches. Keep the fallback read-only.
+        if (Code(listing) == 0x8A150002)
+        {
+            args = [.. args.Where(arg => arg != "--disable-interactivity")];
+            listing = read(winget, args);
+            if (includeUnknown && Code(listing) == 0x8A150002)
+            {
+                args = ["upgrade", "--accept-source-agreements"];
+                listing = read(winget, args);
+            }
+        }
+        client = new(winget, args.Contains("--disable-interactivity"), args.Contains("--include-unknown"));
+        // An unavailable Store source need not block the public WinGet catalog.
+        if (!NoMatches(listing) && ((Silent(listing) && Code(listing) is 0 or 1 or 0x80004005) ||
+            Code(listing) is 0x8A15000F or 0x8A15001B or 0x8A150038 or 0x8A150039))
+        {
+            var first = listing;
+            args = [.. args, "--source", "winget"];
+            listing = read(winget, args);
+            warning = "WinGet: Yalnızca winget kaynağı denetlenebildi." +
+                (first.ExitCode == 0 ? "" : $" (0x{first.ExitCode:X8})");
+            if (Silent(listing) && listing.ExitCode == 0 && first.ExitCode != 0) listing = first;
+        }
+        if (NoMatches(listing)) return new(0, "", "");
+        if (listing.ExitCode != 0 || string.IsNullOrWhiteSpace(listing.Output))
+            throw new InvalidOperationException(ListingFailure(listing));
+        if (IsNoWingetUpdatesMessage(listing.Output) || WingetTableParser.HasUpgradeTable(listing.Output))
             return listing;
 
         // A client using another display language may support an English listing.
-        var localizedArguments = new List<string>(baseArguments) { "--output-locale", "en-US" };
-        var localized = RunCaptureWithTransientRetries(winget, localizedArguments, TimeSpan.FromMinutes(2), token, progress, operationLabel, out var extraAttempts);
-        attempts += extraAttempts;
-        return localized.ExitCode == 0 ? localized : listing;
+        var localized = read(winget, [.. args, "--output-locale", "en-US"]);
+        return localized.ExitCode == 0 && !string.IsNullOrWhiteSpace(localized.Output) ? localized : listing;
+    }
+
+    internal static string ListingFailure(ProcessOutput listing)
+    {
+        var text = (listing.Error + Environment.NewLine + listing.Output).Trim();
+        var reason = unchecked((uint)listing.ExitCode) switch
+        {
+            0 => "WinGet güncelleme listesi döndürmedi. Uygulama Yükleyicisi’ni kontrol edin.",
+            5 or 0x80070005 => WinGetLauncher.Denied,
+            0x8A150002 => "WinGet bu komutu desteklemiyor. Uygulama Yükleyicisi’ni güncelleyin.",
+            0x8A15000B or 0x8A15000F or 0x8A150012 or 0x8A150015 =>
+                "WinGet kaynakları okunamadı. Tanılama ve Onarım bölümünde bağlantıyı sınayın.",
+            _ => "Güncelleme listesi alınamadı. Uygulama Yükleyicisi’ni ve WinGet kaynaklarını kontrol edin."
+        };
+        if (WingetFailureDiagnostics.IsTransient($"0x{listing.ExitCode:X8} " + text))
+            reason = "WinGet kaynaklarına geçici olarak erişilemiyor. Bağlantıyı sınayıp tekrar deneyin.";
+        return reason + (listing.ExitCode == 0 ? "" : $" (0x{listing.ExitCode:X8})") +
+            (text.Length == 0 ? "" : " " + FormatWingetFailureOutput(text));
     }
 
     private static ProcessOutput RunCaptureWithTransientRetries(
@@ -1270,7 +1330,8 @@ internal static class SystemMaintenanceSteps
             }
             var output = RunCapture(executable, arguments, remaining, token, batch is null ? null : Report);
             var message = string.Join(Environment.NewLine, new[] { output.Error, output.Output }.Where(value => !string.IsNullOrWhiteSpace(value)));
-            if (output.ExitCode == 0 || attempts >= maximumAttempts || !WingetFailureDiagnostics.IsTransient(message))
+            if (output.ExitCode == 0 || attempts >= maximumAttempts ||
+                !WingetFailureDiagnostics.IsTransient($"0x{output.ExitCode:X8} " + message))
                 return output;
 
             var delaySeconds = attempts == 1 ? 2 : 5;
@@ -1492,37 +1553,10 @@ internal static class SystemMaintenanceSteps
 
     public static void RunDefenderQuickScan(MaintenanceResult result, CancellationToken token)
     {
-        var tool = FindDefenderTool();
-        if (tool is null)
-        {
-            result.Details.Add("Microsoft Defender komut satırı aracı bulunamadı.");
-            result.SummaryLines.Add("Defender|W|Hızlı tarama başlatılamadı.");
-            return;
-        }
-        try
-        {
-            var scan = RunCapture(tool, ["-Scan", "-ScanType", "1"], TimeSpan.FromMinutes(45), token);
-            if (scan.ExitCode == 0)
-            {
-                result.Details.Add("Microsoft Defender hızlı taraması tamamlandı.");
-                result.SummaryLines.Add("Defender|S|Defender hızlı taraması tamamlandı.");
-                return;
-            }
-            var output = (scan.Error + Environment.NewLine + scan.Output).Trim();
-            Warn(DefenderFailure(scan.ExitCode, output));
-            if (output.Length > 0) result.Details.Add("Defender · " + Tail(output));
-        }
-        catch (System.ComponentModel.Win32Exception ex) { Warn(DefenderLaunchFailure(ex.NativeErrorCode)); }
-        catch (TimeoutException)
-        {
-            Warn("Defender taraması zaman aşımına uğradı. Windows Güvenliği’nde tarama durumunu kontrol edin.");
-        }
-
-        void Warn(string message)
-        {
-            result.Details.Add(message);
-            result.SummaryLines.Add("Defender|W|" + message);
-        }
+        var scan = DefenderScan.Run(false, token);
+        result.Details.Add(scan.Message);
+        if (!string.IsNullOrWhiteSpace(scan.Detail)) result.Details.Add("Defender · " + Tail(scan.Detail));
+        result.SummaryLines.Add("Defender|" + (scan.Success ? "S|" : "W|") + scan.Message);
     }
 
     public static bool RunHeavyCleanup(MaintenanceSettings settings, MaintenanceResult result, CancellationToken token)
@@ -1767,9 +1801,7 @@ internal static class SystemMaintenanceSteps
             DisposeProcesses(newlyStarted);
             return true;
         }
-        CloseProcesses(newlyStarted.ToArray(), force: false);
-        var stillOpen = newlyStarted.Count(IsRunning);
-        DisposeProcesses(newlyStarted);
+        var stillOpen = CloseProcesses(newlyStarted.ToArray(), force: false);
         result.Details.Add(stillOpen == 0
             ? $"{appName}: güncelleme öncesinde kapalıydı; kapalı tutuldu."
             : $"{appName}: güncelleme öncesinde kapalıydı ancak güncelleme sonrası süreç kapatılamadı.");
@@ -1867,21 +1899,45 @@ internal static class SystemMaintenanceSteps
         catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { return null; }
     }
 
-    private static void CloseProcesses(Process[] processes, bool force)
+    internal static bool ProcessMayBeRunning(Func<bool> hasExited)
     {
-        foreach (var process in processes) { try { process.CloseMainWindow(); } catch (InvalidOperationException) { } }
-        var waitStarted = Stopwatch.GetTimestamp();
-        while (Stopwatch.GetElapsedTime(waitStarted) < TimeSpan.FromSeconds(8) && processes.Any(IsRunning)) Thread.Sleep(300);
-        if (!force) return;
-        foreach (var process in processes)
-        {
-            try { if (!process.HasExited) process.Kill(); }
-            catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
-        }
-        foreach (var process in processes) { try { process.WaitForExit(3000); } catch (InvalidOperationException) { } }
+        try { return !hasExited(); }
+        catch (InvalidOperationException) { return false; }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or NotSupportedException or UnauthorizedAccessException)
+        { return true; }
     }
 
-    private static bool IsRunning(Process process) { try { return !process.HasExited; } catch (InvalidOperationException) { return false; } }
+    private static int CloseProcesses(Process[] processes, bool force)
+    {
+        static bool Running(Process p) => ProcessMayBeRunning(() => p.HasExited);
+        static void TryClose(Process p, bool kill)
+        {
+            try
+            {
+                if (!kill) p.CloseMainWindow();
+                else if (!p.HasExited) p.Kill();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                or NotSupportedException or UnauthorizedAccessException) { }
+        }
+        void WaitForGroup(int milliseconds)
+        {
+            var clock = Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < milliseconds && processes.Any(Running)) Thread.Sleep(200);
+        }
+        try
+        {
+            foreach (var process in processes) TryClose(process, false);
+            WaitForGroup(8000);
+            if (force)
+            {
+                foreach (var process in processes) TryClose(process, true);
+                WaitForGroup(3000);
+            }
+            return processes.Count(Running);
+        }
+        finally { DisposeProcesses(processes); }
+    }
     private static void DisposeProcesses(IEnumerable<Process> processes) { foreach (var process in processes) process.Dispose(); }
 
     private static bool IsNoWingetUpdatesMessage(string output) =>
@@ -1889,31 +1945,42 @@ internal static class SystemMaintenanceSteps
             @"No packages need an update|No available upgrade found|No applicable upgrade found|No installed package found|Доступные обновления не найдены|Применимые обновления не найдены|Не найдены установленные пакеты|Uygun yükseltme bulunamadı|Güncelleştirilecek paket bulunamadı|Yüklü paket bulunamadı",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    internal static string DefenderLaunchFailure(int code)
+    internal static string DefenderLaunchFailure(int code, bool full = false)
     {
         var reason = code switch
         {
             2 or 3 => "Microsoft Defender komut satırı aracı bulunamadı.",
             5 or 740 => "Defender tarama için erişim izni vermedi. Windows Güvenliği’ni ve yönetici iznini kontrol edin.",
-            _ => "Hızlı tarama başlatılamadı."
+            _ => full ? "Defender tam taraması başlatılamadı." : "Hızlı tarama başlatılamadı."
         };
         return $"{reason} (0x{code:X8})";
     }
 
-    internal static string DefenderFailure(int exitCode, string output)
+    internal static uint DefenderCode(int exitCode, string output)
     {
         // MpCmdRun exit 2 covers both scan errors and unresolved detections.
         // Prefer the more specific HRESULT when the tool prints one.
         var code = unchecked((uint)exitCode);
-        var hr = Regex.Match(output, @"\b0x([89A-F][0-9A-F]{7})\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        if (hr.Success) code = uint.Parse(hr.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        if (code is not (1 or 2 or 0x80004005)) return code;
+        // A generic wrapper error may precede the service or permission failure.
+        foreach (Match hr in Regex.Matches(output, @"\b0x([89A-F][0-9A-F]{7})\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        {
+            code = uint.Parse(hr.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            if (code != 0x80004005) break;
+        }
+        return code;
+    }
+
+    internal static string DefenderFailure(int exitCode, string output, bool full = false)
+    {
+        var code = DefenderCode(exitCode, output);
         var message = code switch
         {
             0x800106BA or 0x80070422 or 0x80070426 or 1058 or 1062 =>
                 "Defender hizmeti kullanılamıyor. Windows Güvenliği’nde etkin antivirüsü kontrol edin.",
             5 or 0x80070005 => "Defender tarama için erişim izni vermedi. Windows Güvenliği’ni ve yönetici iznini kontrol edin.",
             _ when code == 2 => "Defender taraması işlem gerektirebilir. Windows Güvenliği’nde Koruma geçmişi bölümünü kontrol edin.",
-            _ => "Defender hızlı taraması başarısız oldu."
+            _ => full ? "Defender tam taraması başarısız oldu." : "Defender hızlı taraması başarısız oldu."
         };
         return $"{message} (0x{code:X8})";
     }

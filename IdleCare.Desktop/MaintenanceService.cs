@@ -3,12 +3,12 @@ namespace IdleCare.Desktop;
 public sealed class MaintenanceService
 {
     internal static readonly MaintenanceGate Gate = new(@"Local\IdleCare.Maintenance",
-        MonitorStatusReader.IsRestartPending, IsRestoreWizardOpen);
+        MonitorStatusReader.IsRestartPending, () => IsWizardOpen("rstrui"), () => IsWizardOpen("mdsched"));
 
-    private static bool IsRestoreWizardOpen()
+    private static bool IsWizardOpen(string name)
     {
         // Only at the point of starting work. No background process polling.
-        var wizards = System.Diagnostics.Process.GetProcessesByName("rstrui");
+        var wizards = System.Diagnostics.Process.GetProcessesByName(name);
         foreach (var wizard in wizards) wizard.Dispose();
         return wizards.Length != 0;
     }
@@ -96,14 +96,15 @@ public sealed class MaintenanceService
 
 internal sealed class MaintenanceBlockedException(string message) : InvalidOperationException(message);
 
-internal sealed class MaintenanceGate(string mutexName, Func<bool> restartPending, Func<bool> restoreOpen)
+internal sealed class MaintenanceGate(string mutexName, Func<bool> restartPending, Func<bool> restoreOpen, Func<bool>? memoryOpen = null)
 {
+    internal const string MemoryBusy = "Windows Bellek Tanılama açık. Pencereyi kapattıktan sonra tekrar deneyin.";
     internal const string RestoreBusy = "Sistem Geri Yükleme sihirbazı açık. Pencereyi kapattıktan sonra tekrar deneyin.";
     internal const string RestoreUnknown = "Sistem Geri Yükleme durumu denetlenemedi. Daha sonra tekrar deneyin.";
 
     internal string? RestoreBlockReason()
     {
-        try { return restoreOpen() ? RestoreBusy : null; }
+        try { return restoreOpen() ? RestoreBusy : memoryOpen?.Invoke() == true ? MemoryBusy : null; }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
             or UnauthorizedAccessException) { return RestoreUnknown; }
     }

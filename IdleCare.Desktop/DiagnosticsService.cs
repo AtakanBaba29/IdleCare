@@ -61,7 +61,15 @@ internal static class DiagnosticsService
         using var document = JsonDocument.Parse(json);
         var rows = document.RootElement.ValueKind == JsonValueKind.Array ? document.RootElement.EnumerateArray().ToArray() : [document.RootElement];
         return rows.Where(item => item.ValueKind == JsonValueKind.Object).Select(item => new DiskHealthEntry(
-            ReadString(item, "Name", "Bilinmeyen sürücü"), ReadString(item, "Media", "Bilinmiyor"), ReadString(item, "Health", "Bilinmiyor"),
+            ReadString(item, "Name", "Bilinmeyen sürücü"),
+            ReadString(item, "Media", "Bilinmiyor") switch
+            {
+                "0" => "Unspecified", "3" => "HDD", "4" => "SSD", "5" => "SCM", var media => media
+            },
+            ReadString(item, "Health", "Bilinmiyor") switch
+            {
+                "0" => "Healthy", "1" => "Warning", "2" => "Unhealthy", "3" => "Unknown", var health => health
+            },
             ReadMetric(item, "Temperature", "°C"), ReadMetric(item, "Wear", "%"),
             JoinMetrics(ReadMetric(item, "ReadErrors", ""), ReadMetric(item, "WriteErrors", "")),
             item.TryGetProperty("Size", out var size) && size.ValueKind == JsonValueKind.Number &&
@@ -79,7 +87,7 @@ internal static class DiagnosticsService
         }, script, token);
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint clientId);
+    internal static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint clientId);
 
     internal static async Task<ProcessOutput> ReadDiskWorkerAsync(Func<string, Process?> launch, string script,
         CancellationToken token)
@@ -140,30 +148,45 @@ internal static class DiagnosticsService
         read == write && read is "Sürücü bildirmiyor" or "Yönetici izni gerekli"
             ? read : $"Okuma: {read} · Yazma: {write}";
 
-    public static async Task<BatteryHealthResult> ReadBatteryHealthAsync(CancellationToken token)
+    public static Task<BatteryHealthResult> ReadBatteryHealthAsync(CancellationToken token) =>
+        ReadBatteryHealthAsync(IdleCarePaths.GetWritableStateDirectory(), RunProcessAsync, token);
+
+    internal static async Task<BatteryHealthResult> ReadBatteryHealthAsync(string stateDirectory,
+        Func<string, string[], TimeSpan, CancellationToken, Task<ProcessOutput>> run, CancellationToken token)
     {
-        var stateDirectory = IdleCarePaths.GetWritableStateDirectory();
         var reportPath = Path.Combine(stateDirectory, "battery-report.html");
         var powercfg = Path.Combine(Environment.SystemDirectory, "powercfg.exe");
-        var report = await RunProcessAsync(powercfg, ["/batteryreport", "/output", reportPath], TimeSpan.FromSeconds(30), token);
-        if (report.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(report.Error) ? "Windows pil raporu oluşturamadı." : report.Error.Trim());
+        var fresh = Path.Combine(stateDirectory, $"battery-{Guid.NewGuid():N}.html");
+        try
+        {
+            var report = await run(powercfg, ["/batteryreport", "/output", fresh], TimeSpan.FromSeconds(30), token);
+            if (report.ExitCode != 0 || new FileInfo(fresh) is not { Exists: true, Length: > 0 })
+                throw new InvalidOperationException(string.IsNullOrWhiteSpace(report.Error) ? "Windows pil raporu oluşturamadı." : report.Error.Trim());
+            File.Move(fresh, reportPath, true);
+        }
+        finally
+        {
+            try { File.Delete(fresh); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
 
         var xml = Path.Combine(stateDirectory, $"battery-{Guid.NewGuid():N}.xml");
         try
         {
-            var current = await RunProcessAsync(powercfg, ["/batteryreport", "/xml", "/output", xml], TimeSpan.FromSeconds(30), token);
+            var current = await run(powercfg, ["/batteryreport", "/xml", "/output", xml], TimeSpan.FromSeconds(30), token);
             if (current.ExitCode == 0 && BatteryCapacity(XDocument.Load(xml)) is { } capacity)
                 return new($"Tasarım kapasitesi {capacity.Design:N0} mWh · Tam dolum kapasitesi {capacity.Full:N0} mWh", reportPath, capacity.Percent);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException or TimeoutException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException or TimeoutException
+            or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
+            token.ThrowIfCancellationRequested();
             // Keep the readable HTML report when the device does not provide valid measurements.
         }
         finally
         {
             try { File.Delete(xml); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
-        return new("Pil kapasitesi Windows tarafından okunamadı. Ayrıntılı Windows pil raporu oluşturuldu; açmak için rapor düğmesini kullanın.", reportPath, null);
+        return new("Windows pil kapasitesini okuyamadı. Ayrıntılar için pil raporunu açın.", reportPath, null);
     }
 
     internal static (long Design, long Full, double Percent)? BatteryCapacity(XDocument report)
@@ -338,21 +361,48 @@ internal static class DiagnosticsService
         File.Move(sourcePath, targetPath);
     }
 
+    internal static async Task<ProcessOutput> ReadWinGetSourcesAsync(string path, Func<string?> registered,
+        Func<string, string[], TimeSpan, CancellationToken, Task<ProcessOutput>> read, CancellationToken token)
+    {
+        var timer = Stopwatch.StartNew();
+        Task<ProcessOutput> Export(bool interactive = false)
+        {
+            token.ThrowIfCancellationRequested();
+            var remaining = TimeSpan.FromSeconds(30) - timer.Elapsed;
+            if (remaining <= TimeSpan.Zero) throw new TimeoutException();
+            return read(path, interactive ? ["source", "export"] : ["source", "export", "--disable-interactivity"], remaining, token);
+        }
+        var result = await Export();
+        if (string.IsNullOrWhiteSpace(result.Output) && string.IsNullOrWhiteSpace(result.Error) &&
+            unchecked((uint)result.ExitCode) != 0x8A150002 && registered() is { } fallback &&
+            !path.Equals(fallback, StringComparison.OrdinalIgnoreCase))
+        {
+            path = fallback;
+            result = await Export();
+        }
+        return unchecked((uint)result.ExitCode) == 0x8A150002 ? await Export(interactive: true) : result;
+    }
+
     public static async Task<string> CheckUpdateNetworkAsync(CancellationToken token, string language)
     {
+        token.ThrowIfCancellationRequested();
         string T(string text) => UiTranslations.Translate(text, language);
         var winget = WindowsContext.FindWinget();
         if (winget is null) return T("WinGet bulunamadı.");
-        var sources = await RunProcessAsync(winget, ["source", "export", "--disable-interactivity"], TimeSpan.FromSeconds(30), token);
+        var sources = await ReadWinGetSourcesAsync(winget, WinGetLauncher.RegisteredPath, RunProcessAsync, token);
+        token.ThrowIfCancellationRequested();
         if (sources.ExitCode != 0)
             return T("Kaynak listesi okunamadı.") + $" (WinGet 0x{sources.ExitCode:X8})";
+        if (string.IsNullOrWhiteSpace(sources.Output)) return T("Kaynak listesi okunamadı.");
 
         var lines = new List<string>();
         foreach (var line in sources.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
+            token.ThrowIfCancellationRequested();
             if (!line.StartsWith('{')) continue;
-            using var document = JsonDocument.Parse(line);
-            var source = document.RootElement;
+            JsonElement source;
+            try { source = JsonSerializer.Deserialize<JsonElement>(line); }
+            catch (JsonException) { lines.Add(T("Bir WinGet kaynağı okunamadı.")); continue; }
             var name = ReadString(source, "Name", "?");
             var type = ReadString(source, "Type", "");
             var address = ReadString(source, "Arg", "");
@@ -414,15 +464,17 @@ internal static class DiagnosticsService
             }
             catch (IOException ex) { lines.Add(name + " — " + T("Kaynak isteği başarısız.") + " " + ex.Message); }
         }
+        token.ThrowIfCancellationRequested();
         return lines.Count > 0 ? string.Join(Environment.NewLine, lines) : T("WinGet kaynak bildirmedi.");
     }
 
-    public static async Task<string> GetWingetPackageDetailsAsync(string packageId, string version, string source, CancellationToken token)
+    public static async Task<string> GetWingetPackageDetailsAsync(WinGetClient? client, string packageId, string version, string source, CancellationToken token)
     {
-        var winget = WindowsContext.FindWinget() ?? throw new FileNotFoundException("WinGet bulunamadı.");
-        var args = new List<string> { "show", "--id", packageId, "--exact", "--version", version, "--accept-source-agreements", "--disable-interactivity" };
+        if (client is null) throw new FileNotFoundException("WinGet bulunamadı.");
+        var args = new List<string> { "show", "--id", packageId, "--exact", "--version", version, "--accept-source-agreements" };
+        if (client.DisableInteractivity) args.Add("--disable-interactivity");
         if (!string.IsNullOrWhiteSpace(source)) { args.Add("--source"); args.Add(source); }
-        var output = await RunProcessAsync(winget, args, TimeSpan.FromSeconds(45), token);
+        var output = await RunProcessAsync(client.Path, args, TimeSpan.FromSeconds(45), token);
         var text = string.Join(Environment.NewLine, new[] { output.Output, output.Error }.Where(value => !string.IsNullOrWhiteSpace(value)));
         if (output.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(text) ? "WinGet paket ayrıntılarını okuyamadı." : text.Trim());
         var parsed = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
@@ -440,6 +492,7 @@ internal static class DiagnosticsService
 
     internal static async Task<ProcessOutput> RunProcessAsync(string executable, IEnumerable<string> arguments, TimeSpan timeout, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
@@ -455,14 +508,21 @@ internal static class DiagnosticsService
         var stderr = process.StandardError.ReadToEndAsync();
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeoutSource.CancelAfter(timeout);
-        try { await process.WaitForExitAsync(timeoutSource.Token); }
+        try
+        {
+            await process.WaitForExitAsync(timeoutSource.Token);
+            // A child can keep the output handles open after the original process has exited.
+            await Task.WhenAll(stdout, stderr).WaitAsync(timeoutSource.Token);
+            return new(process.ExitCode, await stdout, await stderr);
+        }
         catch (OperationCanceledException)
         {
             try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
+            process.StandardOutput.Dispose();
+            process.StandardError.Dispose();
             if (!token.IsCancellationRequested) throw new TimeoutException($"{Path.GetFileName(executable)} işlemi {timeout.TotalSeconds:N0} saniyede tamamlanmadı.");
             throw;
         }
-        return new(process.ExitCode, await stdout, await stderr);
     }
 
     private static string ReadString(JsonElement item, string property, string fallback)

@@ -29,15 +29,15 @@ internal static class UserPackageUpgrade
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
     }
 
-    internal static SystemMaintenanceSteps.ProcessOutput Retry(WingetUpgradeEntry update, TimeSpan remaining, CancellationToken token)
+    internal static SystemMaintenanceSteps.ProcessOutput Retry(WinGetClient client, WingetUpgradeEntry update, TimeSpan remaining, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var path = WindowsContext.FindWinget() ?? throw new FileNotFoundException("WinGet bulunamadı.");
         var args = $"upgrade --exact --source winget --scope user --id {update.Id} --version {update.Available} " +
-            "--disable-interactivity --silent --accept-source-agreements --accept-package-agreements";
+            (client.DisableInteractivity ? "--disable-interactivity " : "") +
+            "--silent --accept-source-agreements --accept-package-agreements";
         try
         {
-            var code = RunLimited(path, args, remaining, token);
+            var code = RunLimited(client.Path, args, remaining, token);
             return new(code, "", code == 0 ? "" : $"Kullanıcı oturumunda WinGet çıkış kodu: 0x{code:X8}");
         }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or System.Security.SecurityException)

@@ -35,6 +35,10 @@ Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.8.3
 - **Genel → IdleCare Güncellemelerini Denetle** artık GitHub istek sınırına ulaşıldığında sürüm bilgilerini doğrudan son kararlı sürümün dosyalarından alır.
 - Her iki yöntemde de kurulum dosyasının adresi, boyutu ve SHA-256 değeri doğrulanır.
 - İki yöntem de kullanılamazsa IdleCare, GitHub’ın bildirdiği yeniden deneme saatini yerel saatle gösterir.
+- WinGet artık taramada çalışan yolu kurulum ve doğrulamada da kullanır. Microsoft Store, bir paketin bilgisi okunamadığında geçerli güncellemeleri listelemeye devam eder.
+- Tanılama ve Onarım bölümünde sistem onarımının her adımını izleyebilir, son bellek testinin sonucunu görebilir ve bağlantı sınamasını iptal edebilirsin.
+- Defender taramasında erişim hataları ayrı gösterilir. Pil kapasitesi okunamasa bile oluşturulan Windows raporu açılabilir.
+- Arka plan izleyicisi ayarları okurken yapılan değişikliklerin kaydedilememesi sorunu giderildi.
 
 ## Temizlik ve güncelleme tercihleri
 
