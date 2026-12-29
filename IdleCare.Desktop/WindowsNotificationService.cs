@@ -8,12 +8,19 @@ internal static class WindowsNotificationService
     public static void ShowMaintenanceComplete(MaintenanceSettings settings, MaintenanceResult result)
     {
         if (!settings.Bildirim || result.SafetyStopped || result.AppUpdatesCancelled) return;
-        var message = result.SummaryForLanguage(settings.Language);
-        if (result.SummaryLines.Any(line => MaintenanceResult.SummaryLevel(line) is 'W' or 'E'))
-            message += "\n" + UiTranslations.Translate("Bakım notlarını İzleme sekmesinde görebilirsiniz.", settings.Language);
-        var title = result.Outcome == "Completed" ? "IdleCare Bakımı Tamamlandı" : MaintenanceResult.Title(result.Outcome);
+        var (title, message) = MaintenanceNotice(settings.Language, result);
         // The maintenance worker has no UI context and may exit immediately after this call.
-        SendAsync(UiTranslations.Translate(title, settings.Language), message).GetAwaiter().GetResult();
+        SendAsync(title, message).GetAwaiter().GetResult();
+    }
+
+    internal static (string Title, string Message) MaintenanceNotice(string language, MaintenanceResult result)
+    {
+        var message = result.SummaryForLanguage(language);
+        if (result.SummaryLines.Any(line => MaintenanceResult.SummaryLevel(line) is 'W' or 'E'))
+            message += "\n" + UiTranslations.Translate("Bakım notlarını İzleme sekmesinde görebilirsiniz.", language);
+        var outcome = result.Outcome;
+        var title = outcome == "Completed" ? "IdleCare Bakımı Tamamlandı" : MaintenanceResult.Title(outcome);
+        return (UiTranslations.Translate(title, language), message);
     }
 
     public static Task ShowAppUpdateComplete(MaintenanceSettings settings, AppUpdateSummary summary, string outcome) =>

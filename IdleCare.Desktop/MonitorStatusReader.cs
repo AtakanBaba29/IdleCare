@@ -87,8 +87,16 @@ public static class MonitorStatusReader
         var steps = applicationUpdateOnly
             ? Steps.Where(step => step.Name == "Uygulamalar").ToArray()
             : Steps.Where(step => MaintenancePlan.Includes(step.Name, settings, heavyDue)).ToArray();
-        if (active is { Manual: false } && state is { Outcome: "Running", Order.Length: > 0 })
-            steps = ApplyOrder(steps, state.Order);
+        if (active is { AppsOnly: false } && state is { Outcome: "Running", Order.Length: > 0 })
+        {
+            // Before plan validation finishes, Order only lists reused work and the restore check.
+            // Once the engine reports the real queue, settings edited mid-run apply to the next run.
+            if (!active.ValidatingPlan && active.StepName is { } current && current != "GeriYukleme"
+                && state.Order.Contains(current) && Steps.Any(step => step.Name == current))
+                steps = ApplyOrder(Steps, state.Order, completePlan: true);
+            else if (!active.Manual)
+                steps = ApplyOrder(steps, state.Order);
+        }
         done = steps.Where(step => done.Contains(step.Name)).Select(step => step.Name).ToList();
         var restartActive = restart is not null;
         // Persisted uptimes are comparable only within the current Windows session.
@@ -272,11 +280,11 @@ public static class MonitorStatusReader
 
     internal sealed record Estimate(int Seconds, int Percent, bool WaitingForCurrent, int Processed);
 
-    internal static Step[] ApplyOrder(Step[] steps, string[] order)
+    internal static Step[] ApplyOrder(Step[] steps, string[] order, bool completePlan = false)
     {
         var known = steps.ToDictionary(step => step.Name);
-        return order.Where(known.ContainsKey).Distinct().Select(id => known[id])
-            .Concat(steps.Where(step => !order.Contains(step.Name))).ToArray();
+        var ordered = order.Where(known.ContainsKey).Distinct().Select(id => known[id]);
+        return completePlan ? ordered.ToArray() : ordered.Concat(steps.Where(step => !order.Contains(step.Name))).ToArray();
     }
 
     private static int ActiveIndex(IReadOnlyList<Step> steps, string? name)

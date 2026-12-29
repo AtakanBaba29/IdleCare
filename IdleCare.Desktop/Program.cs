@@ -17,6 +17,8 @@ internal static class Program
         // polling threads for one file watcher that rarely fires.
         AppContext.SetSwitch("System.Threading.ThreadPool.UseWindowsThreadPool", true);
         using var efficiency = new MonitorEfficiency();
+        using var stop = new CancellationTokenSource();
+        using var tray = new TrayHost(stop.Cancel);
         // Do not create an Application, dispatcher or visual resources just to wait.
         // Keep the original STA available for prompts and notifications during maintenance.
         var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -25,10 +27,11 @@ internal static class Program
         {
             requested.TrySetResult();
             return ready.Task;
-        }, efficiency);
+        }, efficiency, stop.Token, tray.SetLanguage);
         if (Task.WhenAny(requested.Task, monitor).GetAwaiter().GetResult() == requested.Task)
             RunNotificationHost(ready, monitor);
-        monitor.GetAwaiter().GetResult();
+        try { monitor.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         return 0;
     }
 

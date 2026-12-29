@@ -23,6 +23,7 @@ public sealed record AppUpdateOutcome(DateTimeOffset At, string Id, string Name,
     public double DurationSeconds { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsUpdated => Status is "Updated" or "ApplicationOpenRequired";
+    internal bool IsSkipped => Status is "Skipped" or "NotAvailable";
 }
 
 public sealed class MaintenanceResult
@@ -105,9 +106,10 @@ public sealed class MaintenanceResult
         var apps = new AppUpdateSummary(previous.Concat(AppUpdateResults));
         if (SummaryLines.Any(line => SummaryLevel(line) == 'E')) return "Failed";
         if (RebootRequired || RestartPending || apps.Restart > 0) return "RestartRequired";
-        if (apps.Failed > 0 && apps.Failed == apps.Latest.Length &&
+        // A skipped or no-longer-listed package was never attempted.
+        if (apps.Failed > 0 && apps.Failed == apps.Latest.Length - apps.Skipped &&
             !CompletedSteps.Any(s => s is not ("Uygulamalar" or "GeriYukleme"))) return "Failed";
-        if (apps.Failed + apps.Unverified + apps.Skipped + apps.Reopen > 0 || WarningSteps.Count > 0 ||
+        if (HistoryWarning is { Length: > 0 } || apps.Failed + apps.Unverified + apps.Skipped + apps.Reopen > 0 || WarningSteps.Count > 0 ||
             SummaryLines.Any(line => SummaryLevel(line) == 'W')) return "Warnings";
         return "Completed";
     }

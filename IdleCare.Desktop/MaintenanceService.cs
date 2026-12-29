@@ -58,7 +58,11 @@ public sealed class MaintenanceService
                     result.NetBytes = DiskSpaceSnapshot.Delta(before, DiskSpaceSnapshot.Capture());
                 }
                 if (result.SafetyStopped) cycle?.PreserveAfterSafetyStop(result);
-                else if (settings.Bildirim) WindowsNotificationService.ShowMaintenanceComplete(settings, result);
+                // Commit once, while still holding the maintenance lock. The notification
+                // and both monitor modes must see any error raised by history storage.
+                MaintenanceHistoryStore.Append(result);
+                if (!result.SafetyStopped && settings.Bildirim)
+                    WindowsNotificationService.ShowMaintenanceComplete(settings, result);
                 return result;
             }
             catch (OperationCanceledException)

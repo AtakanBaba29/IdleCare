@@ -166,7 +166,7 @@ internal static class IdleCareUpdates
             throw new InvalidDataException();
     }
 
-    internal static async Task InstallAsync(IdleCareRelease release, Func<string, bool> launch, CancellationToken token)
+    internal static async Task InstallAsync(IdleCareRelease release, Func<string, Task<bool>> launch, CancellationToken token)
     {
         using var response = await OpenAsync(Client, release.Download, token);
         if (response.Content.Headers.ContentLength is long size && size != release.Size) throw new InvalidDataException();
@@ -181,7 +181,7 @@ internal static class IdleCareUpdates
             await using var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
             await VerifyAsync(locked, release, token);
             token.ThrowIfCancellationRequested();
-            started = launch(path);
+            started = await launch(path);
         }
         finally
         {

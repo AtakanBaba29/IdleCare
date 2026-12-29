@@ -37,19 +37,43 @@ public partial class App : Application
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             try
             {
-                if (e.Args.Length != 2 || !WindowsContext.SameAccount(e.Args[1]))
+                if (!ManualMaintenanceWorker.TryReadRequest(e.Args, out var runId))
                 {
                     Shutdown(WindowsContext.AccountMismatch);
                     return;
                 }
-                Shutdown(await ManualMaintenanceWorker.RunAsync());
+                Shutdown(await ManualMaintenanceWorker.RunAsync(runId));
             }
             catch { Shutdown(1); }
             return;
         }
 
-        var window = new MainWindow();
-        MainWindow = window;
-        window.Show();
+        OpenEditor(TrayCommandLine.Parse(e.Args));
+    }
+
+    private void OpenEditor(TrayCommand action)
+    {
+        // Include normal shortcut launches, even when the editor is hidden.
+        // Do not serialize maintenance workers or notification hosts.
+        using var startup = new Mutex(false, @"Local\" + TrayBridge.Key + ".EditorStartup");
+        bool acquired;
+        try { acquired = startup.WaitOne(TimeSpan.FromSeconds(12)); }
+        catch (AbandonedMutexException) { acquired = true; }
+        try
+        {
+            var existing = TrayBridge.Window;
+            if (existing != 0 || !acquired)
+            {
+                if (!TrayBridge.Send(existing, action) && existing != 0)
+                    TrayNative.SetForegroundWindow(existing);
+                Shutdown();
+                return;
+            }
+            var window = new MainWindow();
+            MainWindow = window;
+            window.AttachTray(action);
+            window.Show();
+        }
+        finally { if (acquired) startup.ReleaseMutex(); }
     }
 }

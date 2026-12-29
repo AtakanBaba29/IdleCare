@@ -6,21 +6,14 @@ namespace IdleCare.Desktop;
 /// <summary>Manual maintenance lifecycle, progress display and cancellation.</summary>
 public partial class MainWindow
 {
-    private bool HasElevatedMaintenanceWorker
-    {
-        get
-        {
-            if (_elevatedMaintenanceStarting) return true;
-            try { return _elevatedMaintenanceProcess is { HasExited: false }; }
-            catch (InvalidOperationException) { return false; }
-        }
-    }
+    // Keep Exit and new runs waiting until the dispatcher has collected the result.
+    private bool HasElevatedMaintenanceWorker => _elevatedMaintenanceId != Guid.Empty;
 
     private bool _maintenanceDialogActive;
 
     private async Task WithMaintenanceControlsLockedAsync(Func<Task> action, FrameworkElement status)
     {
-        if (_maintenanceDialogActive) return;
+        if (_maintenanceDialogActive || _waitingToExit) return;
         if (MaintenanceService.Gate.RestoreBlockReason() is { } reason)
         {
             SetStatus(status, reason);
@@ -28,11 +21,13 @@ public partial class MainWindow
             return;
         }
         _maintenanceDialogActive = true;
+        SetTrayWorking(true);
         RunNowButton.IsEnabled = UpdateAllAppsButton.IsEnabled = false;
         try { await action(); }
         finally
         {
             _maintenanceDialogActive = false;
+            SetTrayWorking(HasElevatedMaintenanceWorker);
             RefreshMonitoringControls();
         }
     }
@@ -77,6 +72,12 @@ public partial class MainWindow
         try
         {
             var previewEntries = await MaintenancePreviewService.BuildAsync(settings, CancellationToken.None);
+            if (!await CanShowDialogAsync())
+            {
+                SetStatus(MaintenanceStatusText, "Bakım başlatılmadı.");
+                SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
+                return;
+            }
             if (PreviewSettingsChanged(previewRevision, MaintenanceStatusText)) return;
             var previewWindow = new MaintenancePreviewWindow(this, previewEntries, _settings.Language);
             if (previewWindow.ShowDialog() != true)
@@ -141,7 +142,8 @@ public partial class MainWindow
                 };
                 startInfo.ArgumentList.Add("--manual-maintenance-worker");
                 startInfo.ArgumentList.Add(WindowsContext.CurrentUserSid());
-                _elevatedMaintenanceStarting = true;
+                _elevatedMaintenanceId = Guid.NewGuid();
+                startInfo.ArgumentList.Add(_elevatedMaintenanceId.ToString("N"));
                 SetStatus(HeaderStatusText, "Yönetici izni bekleniyor");
                 SetStatus(MaintenanceStatusText, "Bu bakım için Yönetici izni isteniyor. Onaylarsan bu pencere açık kalacak.");
                 SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
@@ -150,7 +152,6 @@ public partial class MainWindow
                 var process = await Task.Run(() => Process.Start(startInfo))
                     ?? throw new InvalidOperationException("Yönetici bakım işlemi başlatılamadı.");
                 _elevatedMaintenanceProcess = process;
-                _elevatedMaintenanceStarting = false;
                 SetStatus(HeaderStatusText, "Bakım çalışıyor");
                 SetStatus(MaintenanceStatusText, "Bakım sürüyor…");
                 SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
@@ -163,7 +164,7 @@ public partial class MainWindow
             }
             catch (System.ComponentModel.Win32Exception ex)
             {
-                _elevatedMaintenanceStarting = false;
+                _elevatedMaintenanceId = Guid.Empty;
                 var failure = ManualMaintenanceWorker.StartFailure(ex.NativeErrorCode);
                 SetStatus(HeaderStatusText, failure.Title);
                 SetStatus(MaintenanceStatusText, failure.Message);
@@ -173,7 +174,7 @@ public partial class MainWindow
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                _elevatedMaintenanceStarting = false;
+                _elevatedMaintenanceId = Guid.Empty;
                 SetStatus(HeaderStatusText, "Bakım tamamlanamadı");
                 SetStatus(MaintenanceStatusText, "Bakım Yönetici izniyle başlatılamadı:", " " + exception.Message);
                 SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
@@ -200,10 +201,17 @@ public partial class MainWindow
         _elevatedMaintenanceProcess = null;
         process.Dispose();
 
-        var completion = ManualMaintenanceWorker.TakeCompletion();
-        var savedSettings = await _settingsStore.LoadAsync();
-        _settings.CopyMaintenanceTimes(savedSettings);
-        BackgroundMonitor.ClearManualStatus();
+        ManualMaintenanceCompletion? completion;
+        try
+        {
+            completion = ManualMaintenanceWorker.TakeCompletion(IdleCarePaths.UserStateDirectory, _elevatedMaintenanceId);
+            _settings.CopyMaintenanceTimes(await _settingsStore.LoadAsync());
+        }
+        finally
+        {
+            _elevatedMaintenanceId = Guid.Empty;
+            SetTrayWorking(_maintenanceDialogActive);
+        }
 
         ResultList.Items.Clear();
         if (completion is not null)

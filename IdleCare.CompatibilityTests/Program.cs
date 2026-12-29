@@ -136,6 +136,13 @@ var success = Attempt("APP.ID", "Updated", "WinGet");
 bool Visible(WingetUpgradeEntry row, params AppUpdateOutcome[] newestFirst) =>
     SystemMaintenanceSteps.FilterRecentUpdates([row], newestFirst, now).Count == 1;
 Check(!Visible(offer, success), "suppress a stale listing for a verified version");
+foreach (var status in new[] { "NotAvailable", "Skipped" })
+{
+    var rescan = success with { Status = status };
+    Check(!Visible(offer, rescan, success), "rescan preserves a verified update after " + status);
+    Check(Visible(offer, rescan, success with { Status = "Failed" }, success),
+        "rescan does not conceal a real failure after " + status);
+}
 Check(!Visible(offer, success with { Status = "ApplicationOpenRequired" }), "verified version awaiting app reopen");
 Check(Visible(offer, success with { Status = "Failed" }, success), "new failure supersedes old success at the same timestamp");
 Check(Visible(offer, success with { Status = "Unverified" }, success), "latest verification failure is visible");
@@ -315,6 +322,10 @@ var previousCulture = CultureInfo.CurrentCulture;
 try
 {
     CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+    Check(SettingsStore.ParseTimestamp("2026-07-01 +03:00") is null &&
+        SettingsStore.ParseTimestamp("31.12.2025 -08:00") is null, "an offset cannot replace a missing time of day");
+    Check(SettingsStore.ParseTimestamp("2026-07-01T00:00:00+03:00") ==
+        new DateTimeOffset(2026, 7, 1, 0, 0, 0, TimeSpan.FromHours(3)), "explicit midnight remains valid");
     Check(SettingsStore.ParseTimestamp("03/05/2025 11:00:00") is { Day: 3, Month: 5 },
         "legacy local time interpreted consistently");
 }
@@ -396,6 +407,11 @@ Check((bool)!taskDefinition.Settings.Enabled && (bool)!taskDefinition.Settings.D
 WindowsCompatibilityTests.Run(Check);
 MaintenanceOptionsTests.Run(Check);
 CycleTests.Run(Check);
+TimingRegressionTests.Run(Check);
+PackageRegressionTests.Run(Check);
+OutcomeAuditTests.Run(Check);
+DriveAuditTests.Run(Check);
+CacheAuditTests.Run(Check);
 CacheTests.Run(Check);
 ShaderLockTests.Run(Check);
 SmartCleanupTests.Run(Check);
@@ -403,4 +419,5 @@ MaintenanceOutcomeTests.Run(Check);
 GamingSettingsTests.Run(Check);
 PrivacyTests.Run(Check);
 EtaTests.Run(Check);
+TrayTests.Run(Check);
 Console.WriteLine($"{count} checks passed");

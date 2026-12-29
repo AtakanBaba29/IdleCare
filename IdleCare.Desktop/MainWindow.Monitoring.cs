@@ -12,15 +12,20 @@ namespace IdleCare.Desktop;
 public partial class MainWindow
 {
     private readonly AutomaticMaintenancePause _automaticPause = new(IdleCarePaths.UserStateDirectory);
-    private bool _pauseShown;
+    private DateTimeOffset? _displayedPauseUntil;
     private bool _restartCountingDown;
 
     private void Snooze_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            if (_pauseShown) _automaticPause.Resume();
-            else _automaticPause.DeferOneHour(DateTimeOffset.UtcNow);
+            var now = DateTimeOffset.UtcNow;
+            var resume = _displayedPauseUntil.HasValue;
+            if (resume || (MonitorStatusReader.GetScheduledTaskState() == 4 &&
+                !_maintenanceRunning && !HasElevatedMaintenanceWorker && !MonitorStatusReader.IsMaintenanceRunning() &&
+                !MonitorStatusReader.IsRestartPending()))
+                _automaticPause.TryChange(_displayedPauseUntil, resume ? null : now.AddHours(1), now);
+            MonitorStatusReader.InvalidateScheduledTaskStateCache();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -29,15 +34,15 @@ public partial class MainWindow
         RefreshMonitoringControls();
     }
 
-    private void RefreshSnooze(bool monitorInstalled, bool busy)
+    private void RefreshSnooze(bool monitorRunning, bool busy)
     {
         try
         {
             var until = _automaticPause.ActiveUntil(DateTimeOffset.UtcNow);
-            _pauseShown = until.HasValue;
-            SnoozeButton.Content = T(_pauseShown ? "Ertelemeyi Kaldır" : "1 Saat Ertele");
-            SnoozeButton.IsEnabled = _pauseShown || (monitorInstalled && !busy);
-            SnoozeStatusText.Visibility = _pauseShown ? Visibility.Visible : Visibility.Collapsed;
+            _displayedPauseUntil = until;
+            SnoozeButton.Content = T(until.HasValue ? "Ertelemeyi Kaldır" : "1 Saat Ertele");
+            SnoozeButton.IsEnabled = until.HasValue || (monitorRunning && !busy);
+            SnoozeStatusText.Visibility = until.HasValue ? Visibility.Visible : Visibility.Collapsed;
             SnoozeStatusText.Text = until is { } end
                 ? string.Format(T("Otomatik bakım {0} saatine kadar ertelendi."), end.ToLocalTime().ToString("g")) : string.Empty;
         }
@@ -64,7 +69,7 @@ public partial class MainWindow
     private void UpdateStatusPolling()
     {
         var elevatedMaintenanceActive = HasElevatedMaintenanceWorker;
-        if (!IsLoaded || WindowState == WindowState.Minimized || (MainTabs.SelectedItem != MonitoringTab && MainTabs.SelectedItem != ApplicationsTab && !elevatedMaintenanceActive))
+        if (!IsLoaded || !EditorInView || (MainTabs.SelectedItem != MonitoringTab && MainTabs.SelectedItem != ApplicationsTab && !elevatedMaintenanceActive))
         {
             _statusTimer.Stop();
             return;
@@ -79,6 +84,7 @@ public partial class MainWindow
 
     private void RefreshMonitoring()
     {
+        if (!EditorInView) return;
         var lines = MonitorStatusReader.Build(
             _settings,
             _maintenanceRunning,
@@ -202,9 +208,9 @@ public partial class MainWindow
         CancelButton.Content = T(restartPending ? "Yeniden Başlatmayı İptal Et" : "Bakımı İptal Et");
         CancelButton.IsEnabled = restartPending || maintenanceActive
             || (MainTabs.SelectedItem == MonitoringTab && AutomaticCycle.Pending(IdleCarePaths.UserStateDirectory, _settings) is not null);
-        RunNowButton.IsEnabled = !_maintenanceDialogActive && !restartPending && !maintenanceActive;
+        RunNowButton.IsEnabled = !_waitingToExit && !_maintenanceDialogActive && !restartPending && !maintenanceActive;
         UpdateAllAppsButton.IsEnabled = RunNowButton.IsEnabled;
-        if (MainTabs.SelectedItem == MonitoringTab) RefreshSnooze(state.HasValue, maintenanceActive || restartPending);
+        if (MainTabs.SelectedItem == MonitoringTab) RefreshSnooze(state == 4, maintenanceActive || restartPending);
     }
 
     private static Brush MonitorBrush(string tone) => tone switch
@@ -252,7 +258,8 @@ public partial class MainWindow
         else
         {
             var running = state == 4;
-            var changed = running ? MaintenanceService.TryStopMonitor(() => SetScheduledTaskRunning(false))
+            var changed = running ? MaintenanceService.TryStopMonitor(() => TrayBridge.Monitor != 0
+                    ? TrayBridge.StopMonitoring() : SetScheduledTaskRunning(false))
                 : SetScheduledTaskRunning(true);
             SetStatus(MaintenanceStatusText, changed
                 ? (running ? "Otomatik izleme durduruldu." : "Otomatik izleme başlatıldı.")

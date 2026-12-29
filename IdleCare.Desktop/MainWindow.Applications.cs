@@ -126,6 +126,12 @@ public partial class MainWindow
         if (SystemStatus.GetSystemDriveSpace() is { } drive && drive.FreeBytes < 10L * 1024 * 1024 * 1024)
             notices.Add(T("Güncellemeler için sistem sürücüsünde boş alan az.") + $" ({drive.Root.TrimEnd('\\')} {MaintenanceResult.FormatBytes(drive.FreeBytes)})");
 
+        if (!await CanShowDialogAsync())
+        {
+            SetStatus(AppListStatusText, "Güncelleme başlatılmadı.");
+            return;
+        }
+        if (PreviewSettingsChanged(previewRevision, AppListStatusText)) return;
         var preview = new UpdatePreviewWindow(this, candidates, string.Join(Environment.NewLine, notices), settings.Language,
             (id, version, source, token) => source == StoreAppUpdates.Source
                 ? Task.Run(() => StoreAppUpdates.Details(id, token), token)
@@ -181,15 +187,32 @@ public partial class MainWindow
         operationSettings.UygulamalariOtomatikGuncelle = true;
         var allOutcomes = new List<AppUpdateOutcome>();
         MaintenanceResult? latestBatchResult = null;
+        MaintenanceResult? notified = null;
+        async Task ReportResultAsync(MaintenanceResult batch)
+        {
+            if (batch.AppUpdatesCancelled || allOutcomes.Count == 0 || ReferenceEquals(notified, batch)) return;
+            var totals = new AppUpdateSummary(allOutcomes);
+            SetStatus(AppListStatusText, () => totals.Format(_settings.Language));
+            await WindowsNotificationService.ShowAppUpdateComplete(_settings, totals, batch.OutcomeWithPrevious(allOutcomes));
+            notified = batch;
+        }
         var pendingIds = selectedIds;
         while (pendingIds.Length > 0)
         {
+            SetTrayWorking(true);
             var result = await RunApplicationUpdateBatchAsync(operationSettings, pendingIds, approvedVersions, allOutcomes);
             if (result is null) return;
             latestBatchResult = result;
             allOutcomes.AddRange(result.AppUpdateResults);
 
             if (result.AppUpdateResults.Count == 0 && (!result.AppUpdatesCancelled || allOutcomes.Count == 0)) break;
+            // A hidden results dialog must not delay the Windows notification.
+            if (!EditorInView)
+            {
+                SetTrayWorking(false);
+                await ReportResultAsync(result);
+            }
+            if (!await CanShowDialogAsync()) break;
             var resultWindow = new UpdateResultsWindow(this, allOutcomes, _settings.Language, result.AppUpdatesCancelled);
             if (resultWindow.ShowDialog() != true || !resultWindow.RetryFailedRequested || result.AppUpdatesCancelled) break;
             pendingIds = result.AppUpdateResults
@@ -206,16 +229,12 @@ public partial class MainWindow
             {
                 var localizedDiagnosis = UiTranslations.Translate(diagnosis, _settings.Language);
                 SetStatus(AppListStatusText, diagnosis);
-                MessageBox.Show(this, localizedDiagnosis, T("Uygulama Güncelleme"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (await CanShowDialogAsync())
+                    MessageBox.Show(this, localizedDiagnosis, T("Uygulama Güncelleme"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
-        if (allOutcomes.Count > 0 && latestBatchResult is { AppUpdatesCancelled: false })
-        {
-            var totals = new AppUpdateSummary(allOutcomes);
-            SetStatus(AppListStatusText, () => totals.Format(_settings.Language));
-            await WindowsNotificationService.ShowAppUpdateComplete(_settings, totals, latestBatchResult.OutcomeWithPrevious(allOutcomes));
-        }
+        if (latestBatchResult != null) await ReportResultAsync(latestBatchResult);
     }
 
     private async Task<MaintenanceResult?> RunApplicationUpdateBatchAsync(MaintenanceSettings operationSettings, IReadOnlyCollection<PackageKey> packageIds, IReadOnlyDictionary<PackageKey, string> approvedVersions, IReadOnlyList<AppUpdateOutcome> previous)

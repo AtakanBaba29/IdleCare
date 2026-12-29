@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace IdleCare.Desktop;
 
-internal sealed record ManualMaintenanceCompletion(bool Succeeded, bool SafetyStopped, string Message, List<string> Details, int SkippedFiles, string? Outcome = null);
+internal sealed record ManualMaintenanceCompletion(bool Succeeded, bool SafetyStopped, string Message, List<string> Details,
+    int SkippedFiles, string? Outcome = null, Guid RunId = default);
 
 /// <summary>Runs an elevated manual maintenance cycle without opening a second IdleCare window.</summary>
 internal static class ManualMaintenanceWorker
@@ -17,8 +18,19 @@ internal static class ManualMaintenanceWorker
         _ => ("Bakım başlatılamadı", $"Bakım Yönetici izniyle başlatılamadı: 0x{code:X8}")
     };
 
-    public static async Task<int> RunAsync()
+    internal static bool TryReadRequest(string[] args, out Guid runId)
     {
+        runId = Guid.Empty;
+        return args.Length is 2 or 3 &&
+            args[0].Equals("--manual-maintenance-worker", StringComparison.OrdinalIgnoreCase) &&
+            WindowsContext.SameAccount(args[1]) &&
+            (args.Length == 2 || (Guid.TryParseExact(args[2], "N", out runId) && runId != Guid.Empty));
+    }
+
+    public static async Task<int> RunAsync(Guid runId)
+    {
+        void WriteCompletion(ManualMaintenanceCompletion result) =>
+            SaveCompletion(IdleCarePaths.GetWritableStateDirectory(), runId, result);
         ClearCompletion();
         var settingsStore = new SettingsStore();
         using var cancellation = new CancellationTokenSource();
@@ -79,27 +91,30 @@ internal static class ManualMaintenanceWorker
         try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    public static ManualMaintenanceCompletion? TakeCompletion()
+    internal static ManualMaintenanceCompletion? TakeCompletion(string directory, Guid runId)
     {
-        var path = Path.Combine(IdleCarePaths.UserStateDirectory, CompletionFileName);
+        var path = Path.Combine(directory, CompletionFileName);
         try
         {
             if (!File.Exists(path)) return null;
             var result = JsonSerializer.Deserialize<ManualMaintenanceCompletion>(File.ReadAllText(path));
-            File.Delete(path);
-            return result is { Details: not null, Message.Length: > 0 } ? result : null;
+            if (result is not { Details: not null, Message.Length: > 0 } || result.RunId != runId) return null;
+            // A reader may temporarily prevent file deletion without invalidating the result.
+            try { File.Delete(path); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return result;
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
         catch (JsonException) { return null; }
     }
 
-    private static void WriteCompletion(ManualMaintenanceCompletion completion)
+    internal static void SaveCompletion(string directory, Guid runId, ManualMaintenanceCompletion completion)
     {
-        var directory = IdleCarePaths.GetWritableStateDirectory();
         var path = Path.Combine(directory, CompletionFileName);
         var temporaryPath = path + ".tmp";
-        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(completion));
+        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(completion with { RunId = runId }));
         File.Move(temporaryPath, path, true);
     }
 

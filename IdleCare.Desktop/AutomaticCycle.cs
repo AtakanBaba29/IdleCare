@@ -5,7 +5,7 @@ namespace IdleCare.Desktop;
 // Only a return to the keyboard pauses an automatic cycle. A checkpoint contains
 // step identifiers, never commands, paths to clean, or instructions to reboot.
 internal sealed record CycleCheckpoint(DateTimeOffset Created, string Settings, string[] Completed, string? RestorePoint,
-    string[]? WarningSteps = null, bool RestartReported = false);
+    string[]? WarningSteps = null, bool RestartReported = false, DateTimeOffset? HeavyCompletedAt = null);
 
 internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<string, double> durations)
 {
@@ -30,6 +30,8 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
     internal static bool CanResume(CycleCheckpoint? item, string signature, DateTimeOffset now) =>
         item is { Completed.Length: > 0 and <= 32 } && item.Settings == signature &&
         item.Created <= now && now - item.Created < TimeSpan.FromHours(24) &&
+        (item.HeavyCompletedAt is not { } heavy ||
+            (heavy >= item.Created && heavy <= now && item.Completed.Contains("AgirIsler"))) &&
         item.Completed.Distinct(StringComparer.Ordinal).Count() == item.Completed.Length &&
         (item.WarningSteps is null || (item.WarningSteps.Length <= item.Completed.Length && item.WarningSteps.All(item.Completed.Contains))) &&
         item.Completed.All(name => MonitorStatusReader.Steps.Any(step => step.Name == name));
@@ -73,7 +75,7 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
     internal static void CancelPlan(string directory, MaintenanceSettings settings, DateTimeOffset now)
     {
         // Persist the normal wait even if the user signs out or stops the monitor.
-        new AutomaticMaintenancePause(directory).DeferUntil(now.AddHours(settings.MinimumHoursBetweenRuns));
+        new AutomaticMaintenancePause(directory).DeferAtLeastUntil(now.AddHours(settings.MinimumHoursBetweenRuns), now);
         File.Delete(Path.Combine(directory, FileName));
     }
 
@@ -85,9 +87,14 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
         if (!UserReturned || ExplicitCancel || result.SafetyStopped) return;
         var done = (_previous?.Completed ?? []).Concat(result.CompletedSteps).Distinct().ToArray();
         var warnings = (_previous?.WarningSteps ?? []).Union(result.WarningSteps).Intersect(done).ToArray();
+        // LastHeavyMaintenanceAt initially holds the previous run's date, even on a failed scan.
+        var heavy = _previous?.HeavyCompletedAt;
+        if (result.CompletedSteps.Contains("AgirIsler") && result.LastHeavyMaintenanceAt is { } finished &&
+            finished >= _started && finished <= DateTimeOffset.UtcNow)
+            heavy = finished;
         var saved = new CycleCheckpoint(_previous?.Created ?? _started, _signature, done,
             result.RestorePoint ?? _previous?.RestorePoint, warnings,
-            result.Outcome == "RestartRequired" || _previous?.RestartReported == true);
+            result.Outcome == "RestartRequired" || _previous?.RestartReported == true, heavy);
         Paused = SaveCheckpoint(saved, result);
     }
 
@@ -155,7 +162,10 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
             // Only carry warnings for work that was actually reused. A rerun
             // contributes its own result if another interruption occurs.
             var retainedWarnings = (previous.WarningSteps ?? []).Intersect(prior).ToArray();
-            _previous = previous with { Completed = prior.ToArray(), WarningSteps = retainedWarnings };
+            var heavy = prior.Contains("AgirIsler") ? previous.HeavyCompletedAt : null;
+            _previous = previous with { Completed = prior.ToArray(), WarningSteps = retainedWarnings, HeavyCompletedAt = heavy };
+            if (heavy is { } completed && (result.LastHeavyMaintenanceAt is null || result.LastHeavyMaintenanceAt < completed))
+                result.LastHeavyMaintenanceAt = completed;
             result.CompletedSteps.AddRange(prior);
             result.WarningSteps.UnionWith(retainedWarnings);
             if (retainedWarnings.Length > 0)

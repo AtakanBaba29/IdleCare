@@ -17,7 +17,7 @@ internal sealed class AppUpdateSummary
         Updated = Latest.Count(x => x.IsUpdated);
         Failed = Latest.Count(x => x.Status == "Failed");
         Unverified = Latest.Count(x => x.Status == "Unverified");
-        Skipped = Latest.Count(x => x.Status is "Skipped" or "NotAvailable");
+        Skipped = Latest.Count(x => x.IsSkipped);
         Restart = Latest.Count(x => x.Status is "WindowsRestartRequired" or "RestartRequired");
         Reopen = Latest.Count(x => x.Status == "ApplicationOpenRequired");
     }

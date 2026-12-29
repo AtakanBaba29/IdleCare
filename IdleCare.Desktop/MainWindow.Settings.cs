@@ -29,6 +29,7 @@ public partial class MainWindow
             _languageBeforeChange ??= previousLanguage;
             if (language == _languageBeforeChange) _languageBeforeChange = null;
             _settings.Language = language;
+            _settings.SavedLanguage = language;
             ApplyLanguage();
             if (MainTabs.SelectedItem == ApplicationsTab) RefreshStartupEntries();
             if (MainTabs.SelectedItem == CleanupHistoryTab) RefreshCleanupHistory();

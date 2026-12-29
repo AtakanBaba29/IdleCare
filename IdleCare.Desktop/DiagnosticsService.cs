@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
@@ -140,8 +141,18 @@ internal static class DiagnosticsService
 
     private static string ReadMetric(JsonElement item, string property, string unit)
     {
-        if (!item.TryGetProperty(property, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return item.TryGetProperty("Denied", out var denied) && denied.ValueKind == JsonValueKind.True ? "Yönetici izni gerekli" : "Sürücü bildirmiyor";
-        return value.ValueKind == JsonValueKind.Number ? (value.GetRawText() + " " + unit).TrimEnd() : (value.ToString() + " " + unit).TrimEnd();
+        if (item.TryGetProperty(property, out var value) && value.ValueKind is JsonValueKind.Number or JsonValueKind.String)
+        {
+            // Preserve the exact digits of large Windows counters and distinguish zero from missing data.
+            var text = value.ToString().Trim();
+            if (unit.Length == 0 && ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                return text;
+            if (unit.Length != 0 && decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var metric) && (property == "Temperature" || metric >= 0))
+                return text + " " + unit;
+        }
+        return item.TryGetProperty("Denied", out var denied) && denied.ValueKind == JsonValueKind.True
+            ? "Yönetici izni gerekli" : "Sürücü bildirmiyor";
     }
 
     internal static string JoinMetrics(string read, string write) =>
@@ -444,9 +455,7 @@ internal static class DiagnosticsService
                 {
                     await response.Content.LoadIntoBufferAsync(128 * 1024, deadline.Token);
                     using var info = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(deadline.Token));
-                    valid = info.RootElement.ValueKind == JsonValueKind.Object
-                        && info.RootElement.TryGetProperty("Data", out var data)
-                        && data.ValueKind == JsonValueKind.Object && data.TryGetProperty("ServerSupportedVersions", out _);
+                    valid = HasCatalogVersions(info.RootElement);
                 }
                 lines.Add(name + " — " + T(valid ? "Katalog erişilebilir." : "Beklenen katalog yanıtı alınamadı.") + status);
             }
@@ -467,6 +476,13 @@ internal static class DiagnosticsService
         token.ThrowIfCancellationRequested();
         return lines.Count > 0 ? string.Join(Environment.NewLine, lines) : T("WinGet kaynak bildirmedi.");
     }
+
+    internal static bool HasCatalogVersions(JsonElement root) =>
+        root.ValueKind == JsonValueKind.Object && root.TryGetProperty("Data", out var data)
+        && data.ValueKind == JsonValueKind.Object && data.TryGetProperty("ServerSupportedVersions", out var versions)
+        && versions.ValueKind == JsonValueKind.Array
+        && versions.EnumerateArray().Any(version => version.ValueKind == JsonValueKind.String
+            && Version.TryParse(version.GetString(), out _));
 
     public static async Task<string> GetWingetPackageDetailsAsync(WinGetClient? client, string packageId, string version, string source, CancellationToken token)
     {

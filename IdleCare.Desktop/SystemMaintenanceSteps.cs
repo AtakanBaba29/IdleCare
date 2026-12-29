@@ -1080,7 +1080,11 @@ internal static class SystemMaintenanceSteps
         // invalidates the older success. A clock correction must not extend the cooldown.
         var latest = new Dictionary<PackageKey, AppUpdateOutcome>();
         foreach (var attempt in newestFirst)
+        {
+            // A rescan can record a skipped or missing package without running its installer.
+            if (attempt.IsSkipped) continue;
             latest.TryAdd(new(attempt.Id, attempt.Source), attempt);
+        }
 
         return updates.Where(update =>
         {

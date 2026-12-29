@@ -21,7 +21,29 @@ internal sealed class AutomaticMaintenancePause(string directory)
         catch (DirectoryNotFoundException) { return null; }
     }
 
-    public void DeferOneHour(DateTimeOffset now) => DeferUntil(now.AddHours(1));
+    // The tray and the settings editor can both change this file. A command
+    // issued against an old deadline must not clear or shorten a newer pause.
+    internal bool TryChange(DateTimeOffset? displayedUntil, DateTimeOffset? newUntil, DateTimeOffset now)
+    {
+        if (newUntil <= now || (newUntil is null && displayedUntil is null)) return false;
+        var changed = false;
+        SettingsStore.WithSaveLock(() =>
+        {
+            if (ActiveUntil(now) != displayedUntil) return;
+            if (newUntil is { } until) DeferUntil(until);
+            else Resume();
+            changed = true;
+        });
+        return changed;
+    }
+
+    internal void DeferAtLeastUntil(DateTimeOffset minimum, DateTimeOffset now)
+    {
+        SettingsStore.WithSaveLock(() =>
+        {
+            if (ActiveUntil(now) is not { } existing || existing < minimum) DeferUntil(minimum);
+        });
+    }
 
     internal void DeferUntil(DateTimeOffset until)
     {

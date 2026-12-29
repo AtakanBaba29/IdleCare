@@ -93,7 +93,7 @@ public partial class MainWindow
         {
             SetStatus(status, "Son bellek testi okunuyor…");
             var last = await Task.Run(RepairTools.LastMemoryTest);
-            if (!IsLoaded) return;
+            if (!await CanShowDialogAsync()) return;
             string History() => last is null ? T("Önceki bellek testi sonucu bulunamadı.") : T("Son bellek testi") + " · " + last;
             SetStatus(status, History);
             var answer = MessageBox.Show(this, History() + "\n\n" + T("Windows Bellek Tanılama açılacak. Testi başlatırsanız bilgisayar yeniden başlar; önce açık çalışmalarınızı kaydedin. Açayım mı?"),

@@ -17,6 +17,12 @@ internal static class CycleTests
         var checkpoint = new CycleCheckpoint(now.AddHours(-23), signature, done, null);
         bool Valid(CycleCheckpoint item) => AutomaticCycle.CanResume(item, signature, now);
         check(Valid(checkpoint), "resume within 24 hours");
+        var heavyCheckpoint = checkpoint with { Completed = ["AgirIsler"] };
+        check(Valid(heavyCheckpoint) && Valid(heavyCheckpoint with { HeavyCompletedAt = now }),
+            "old weekly checkpoints and a valid completion time both resume");
+        check(!Valid(heavyCheckpoint with { HeavyCompletedAt = now.AddMinutes(1) }) &&
+            !Valid(heavyCheckpoint with { HeavyCompletedAt = checkpoint.Created.AddSeconds(-1) }) &&
+            !Valid(checkpoint with { HeavyCompletedAt = now }), "unrelated or impossible cleanup timestamps are rejected");
         check(!Valid(checkpoint with { Created = now.AddHours(-24) }) && !Valid(checkpoint with { Created = now.AddSeconds(1) }),
             "expired and future plans rejected");
         check(!Valid(checkpoint with { Completed = ["Disk", "Disk"] }) && !Valid(checkpoint with { Completed = ["fake"] })
@@ -33,6 +39,47 @@ internal static class CycleTests
         var all = steps.Select(s => s.Name).Where(s => s != "GeriYukleme").ToArray();
         try
         {
+            var fourHours = now.AddHours(4);
+            check(defer.TryChange(null, fourHours, now) && defer.ActiveUntil(now) == fourHours,
+                "tray can defer automatic maintenance four hours");
+            check(!defer.TryChange(null, now.AddHours(1), now) && !defer.TryChange(now.AddHours(1), null, now)
+                && defer.ActiveUntil(now) == fourHours, "stale editor or menu cannot shorten or discard a newer deferral");
+            check(defer.TryChange(fourHours, null, now) && defer.ActiveUntil(now) == null,
+                "the displayed deferral can be resumed");
+            defer.DeferUntil(fourHours);
+            AutomaticCycle.CancelPlan(path, new MaintenanceSettings { BakimAraligiSaat = 1 }, now);
+            check(defer.ActiveUntil(now) == fourHours, "cancelling a plan preserves a longer deferral");
+            AutomaticCycle.CancelPlan(path, settings, now);
+            check(defer.ActiveUntil(now) == now.AddHours(24), "cancellation still extends a shorter wait to the normal interval");
+            defer.Resume();
+            var weekly = new MaintenanceSettings { HaftalikAgirIsler = true, EskiBilesenleriTemizle = true,
+                LastHeavyMaintenanceAt = now.AddDays(-8) };
+            var pass = new AutomaticCycle(path, cost) { UserReturned = true };
+            pass.Begin(weekly);
+            var completedAt = DateTimeOffset.UtcNow;
+            var afterCleanup = new MaintenanceResult { LastHeavyMaintenanceAt = completedAt };
+            afterCleanup.CompletedSteps.AddRange(["GeriYukleme", "AgirIsler"]);
+            pass.Pause(afterCleanup);
+            var follow = new AutomaticCycle(path, cost);
+            follow.Begin(weekly);
+            var resumedWeekly = new MaintenanceResult { LastHeavyMaintenanceAt = weekly.LastHeavyMaintenanceAt };
+            var left = follow.Prepare(weekly, resumedWeekly, ["AgirIsler"], CancellationToken.None);
+            check(left.Length == 0 && resumedWeekly.LastHeavyMaintenanceAt == completedAt &&
+                !MaintenancePlan.HeavyDue(weekly, false, completedAt.AddDays(1), resumedWeekly.LastHeavyMaintenanceAt),
+                "pause after successful weekly cleanup preserves its completion time and interval");
+            follow.UserReturned = true;
+            follow.Pause(resumedWeekly);
+            check(AutomaticCycle.Pending(path, weekly)?.HeavyCompletedAt == completedAt,
+                "a second pause keeps the original weekly completion date");
+            AutomaticCycle.Clear(path);
+            var unsuccessful = new AutomaticCycle(path, cost) { UserReturned = true };
+            unsuccessful.Begin(weekly);
+            var failedScan = new MaintenanceResult { LastHeavyMaintenanceAt = weekly.LastHeavyMaintenanceAt };
+            failedScan.CompletedSteps.Add("AgirIsler");
+            unsuccessful.Pause(failedScan);
+            check(AutomaticCycle.Pending(path, weekly) is { HeavyCompletedAt: null },
+                "a processed but unsuccessful cleanup does not advance the weekly interval");
+            AutomaticCycle.Clear(path);
             var restoreWarning = checkpoint with { WarningSteps = ["GeriYukleme"] };
             File.WriteAllText(Path.Combine(path, "maintenance-resume.json"), JsonSerializer.Serialize(restoreWarning));
             var confirmed = new AutomaticCycle(path, cost) { UserReturned = true };
@@ -122,6 +169,9 @@ internal static class CycleTests
         check(backoff.Until("Example.App", "msstore", "1", "2") is null && backoff.Until("Example.App", "winget", "1", "3") is null
             && backoff.Until("Example.App", "winget", "1.5", "2") is null, "new version or different source remains eligible");
         bool Held(params AppUpdateOutcome[] items) => new UpdateBackoff(items, now).Until("Example.App", "winget", "1", "2") is not null;
+        var absent = failure with { Status = "NotAvailable", CurrentVersion = "", AvailableVersion = "" };
+        check(Held(absent, failure, prior) && Held(failure, absent, prior),
+            "an empty rescan does not clear the automatic retry delay for two failures");
         check(!Held(failure) && !Held(failure, failure with { Status = "Updated" }, prior), "one failure or success resets the streak");
         check(!Held(failure with { At = now.AddHours(2), Status = "Updated" }, failure, prior)
             && !Held(failure, failure with { At = now.AddDays(-8), Status = "Updated" }, prior),

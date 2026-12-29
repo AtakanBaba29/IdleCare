@@ -31,10 +31,11 @@ internal static class WingetTableParser
         {
             foreach (var line in table.Rows)
             {
-                if (!TryReadRow(line, table.HasAvailable, table.HasSource, out var row) || !IsPackageId(row.Id) || !IsInstalledVersion(row.Current))
+                var hasTarget = table.HasAvailable && !table.EmptyTarget(line);
+                if (!TryReadRow(line, hasTarget, table.HasSource, out var row) || !IsPackageId(row.Id) || !IsInstalledVersion(row.Current))
                 {
                     // WinGet leaves Available blank for installed packages that are already current.
-                    if (!table.HasAvailable || !TryReadRow(line, false, table.HasSource, out row) || !IsPackageId(row.Id) || !IsInstalledVersion(row.Current))
+                    if (!hasTarget || !TryReadRow(line, false, table.HasSource, out row) || !IsPackageId(row.Id) || !IsInstalledVersion(row.Current))
                         continue;
                 }
                 if (!seen.Add(row.Source + "/" + row.Id)) continue;
@@ -67,7 +68,7 @@ internal static class WingetTableParser
             if (table.Section == UpgradeSection.Blocked) continue;
             foreach (var line in table.Rows)
             {
-                if (!TryReadRow(line, true, true, out var row)) continue;
+                if (table.EmptyTarget(line) || !TryReadRow(line, true, true, out var row)) continue;
                 if (!IsPackageId(row.Id) || !IsInstalledVersion(row.Current) || !IsVersion(row.Available) || !IsSource(row.Source))
                 {
                     if (IsPackageId(row.Id) || IsVersion(row.Current) || IsVersion(row.Available)) rejectedRows++;
@@ -81,7 +82,18 @@ internal static class WingetTableParser
     }
 
     private enum UpgradeSection { Regular, Explicit, Blocked }
-    private sealed record Table(string[] Rows, bool HasAvailable, bool HasSource, UpgradeSection Section);
+    private sealed record Table(string[] Rows, bool HasAvailable, bool HasSource, UpgradeSection Section, int TargetWidth)
+    {
+        // Splitting on whitespace loses an empty Available cell. Count back from Source
+        // using this table's header, so wide characters in the app name don't shift the test.
+        internal bool EmptyTarget(string line)
+        {
+            if (TargetWidth == 0) return false;
+            var row = line.AsSpan().TrimEnd();
+            var source = row.LastIndexOfAny(' ', '\t') + 1;
+            return source >= TargetWidth && row[(source - TargetWidth)..source].IsWhiteSpace();
+        }
+    }
     private sealed record Row(string Name, string Id, string Current, string Available, string Source);
 
     private static IEnumerable<Table> ReadTables(string output)
@@ -101,7 +113,8 @@ internal static class WingetTableParser
             var section = ClassifySection(preceding, foundTable);
             int start = separator + 1, end = start;
             while (end < lines.Length && !string.IsNullOrWhiteSpace(lines[end]) && !IsHeader(lines[end])) end++;
-            yield return new Table(lines[start..end], available, source, section);
+            var targetWidth = available && source ? Regex.Match(lines[i], @"(\S+\s+)\S+\s*$").Groups[1].Length : 0;
+            yield return new Table(lines[start..end], available, source, section, targetWidth);
             foundTable = true;
             i = end - 1;
         }

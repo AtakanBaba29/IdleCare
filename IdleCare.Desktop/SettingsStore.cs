@@ -71,7 +71,8 @@ public sealed class SettingsStore
         {
             var name = item.Name;
             bool Is(string field) => name.Equals(field, StringComparison.OrdinalIgnoreCase);
-            if (Is(nameof(plan.BostaDakika))) plan.BostaDakika = item.Value.GetInt32();
+            if (Is(nameof(plan.Language))) plan.Language = item.Value.GetString() ?? "tr-TR";
+            else if (Is(nameof(plan.BostaDakika))) plan.BostaDakika = item.Value.GetInt32();
             else if (Is(nameof(plan.BakimAraligiSaat))) plan.BakimAraligiSaat = item.Value.GetInt32();
             else if (Is(nameof(plan.CpuEsigiYuzde))) plan.CpuEsigiYuzde = item.Value.GetInt32();
             else if (Is(nameof(plan.AgEsigiKBs))) plan.AgEsigiKBs = item.Value.GetInt32();
@@ -182,6 +183,8 @@ public sealed class SettingsStore
             // Only an explicit change in preview owns a skip. Other windows may have
             // changed the saved list since this editor loaded.
             var previous = ReadCurrentSettingsForSave();
+            if (settings.SavedLanguage is { } language && settings.Language == language)
+                settings.Language = previous.Language;
             if (settings.SavedGaming is { } saved)
             {
                 if (settings.ArkaPlanOyunKaydiniKapat == saved.Recording)
@@ -197,7 +200,7 @@ public sealed class SettingsStore
             settings.LastHeavyMaintenanceAt = ReadTimestamp(_lastHeavyPath);
             if (_gaming is null) PersistSettings(settings);
             else _gaming.Save(previous, settings, () => PersistSettings(settings));
-            settings.RememberGaming();
+            settings.RememberEditorValues();
         });
         return Task.CompletedTask;
     }
@@ -276,7 +279,7 @@ public sealed class SettingsStore
         finally { File.Delete(temp); }
     }
 
-    private static void WithSaveLock(Action action)
+    internal static void WithSaveLock(Action action)
     {
         using var mutex = new Mutex(false, SaveMutexName);
         var ownsMutex = false;
@@ -313,8 +316,9 @@ public sealed class SettingsStore
         if (DateTimeOffset.TryParseExact(text, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value))
             return value;
         // Older installations used the local culture. Never infer a missing time or date.
-        if (!text.Contains(':') || !System.Text.RegularExpressions.Regex.IsMatch(text,
-            @"(?<!\d)\d{1,4}([./-])\d{1,2}\1\d{1,4}(?!\d)")) return null;
+        // A UTC offset such as +03:00 also contains a colon, but is not a time of day.
+        if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"(?:^|[Tt\s])\d{1,2}:\d{1,2}(?!\d)") ||
+            !System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<!\d)\d{1,4}([./-])\d{1,2}\1\d{1,4}(?!\d)")) return null;
         return DateTimeOffset.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out value)
             || DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out value) ? value : null;
     }
@@ -374,7 +378,7 @@ public sealed class SettingsStore
 
     private MaintenanceSettings LoadLastRun(MaintenanceSettings settings)
     {
-        settings.RememberGaming();
+        settings.RememberEditorValues();
         try { LoadRunTime(settings); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -403,6 +407,8 @@ public sealed class SettingsStore
 
     private static void NormalizeMonitorPlan(MaintenanceSettings settings)
     {
+        if (settings.Language == "en-GB") settings.Language = "en-US";
+        if (settings.Language is not ("tr-TR" or "en-US" or "ru-RU")) settings.Language = "tr-TR";
         settings.BostaDakika = Math.Clamp(settings.BostaDakika, 1, 240);
         settings.BakimAraligiSaat = Math.Clamp(settings.BakimAraligiSaat, 1, 720);
         settings.CpuEsigiYuzde = Math.Clamp(settings.CpuEsigiYuzde, 5, 100);
@@ -436,8 +442,6 @@ public sealed class SettingsStore
         // An old exclusion list may match a previous default. Never discard an explicit choice.
         if (settings.AyarSurumu < 10) settings.AyarSurumu = 10;
         if (!settings.EskiBilesenleriTemizle) settings.ResetBase = false;
-        if (settings.Language == "en-GB") settings.Language = "en-US";
-        if (settings.Language is not ("tr-TR" or "en-US" or "ru-RU")) settings.Language = "tr-TR";
         settings.YenidenBaslatmaHemen &= settings.GuvenliYenidenBaslat;
         settings.GeriYuklemeNoktasi = true;
         return settings;

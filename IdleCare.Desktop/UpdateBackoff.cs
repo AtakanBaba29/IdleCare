@@ -10,7 +10,7 @@ internal sealed class UpdateBackoff
     {
         // Pick attempts in file order before checking dates. A clock adjustment
         // must not remove a success between two failures and create a streak.
-        foreach (var group in newestFirst.Where(a => a.Status != "Skipped").GroupBy(a => new PackageKey(a.Id, a.Source)))
+        foreach (var group in newestFirst.Where(a => !a.IsSkipped).GroupBy(a => new PackageKey(a.Id, a.Source)))
         {
             var attempts = group.Take(2).ToArray();
             if (attempts.Length == 2 && attempts.All(a => a.Status is "Failed" or "Unverified")

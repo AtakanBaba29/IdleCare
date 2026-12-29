@@ -75,10 +75,14 @@ public sealed class MaintenanceSettings
     [JsonIgnore] public DateTimeOffset? LastMaintenanceAt { get; set; }
     [JsonIgnore] public DateTimeOffset? LastHeavyMaintenanceAt { get; set; }
     internal bool InvalidMaintenanceTimestamp { get; set; }
-    // Per-editor baseline only. A background rescan must not change which
-    // Windows preferences the user actually edited in this window.
+    // Per-editor baselines distinguish actual edits from a stale copy of a preference.
+    internal string? SavedLanguage { get; set; }
     internal (bool Recording, bool GameBar)? SavedGaming { get; set; }
-    internal void RememberGaming() => SavedGaming = (ArkaPlanOyunKaydiniKapat, XboxGameBarKapat);
+    internal void RememberEditorValues()
+    {
+        SavedLanguage = Language;
+        SavedGaming = (ArkaPlanOyunKaydiniKapat, XboxGameBarKapat);
+    }
 
     internal void CopyMaintenanceTimes(MaintenanceSettings current)
     {

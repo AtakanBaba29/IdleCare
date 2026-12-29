@@ -18,8 +18,12 @@ public static class BackgroundMonitor
     public static Task RunAsync(CancellationToken cancellationToken) => RunAsync(cancellationToken, null);
 
     internal static async Task RunAsync(CancellationToken cancellationToken, Func<Task>? prepareNotifications,
-        MonitorEfficiency? efficiency = null)
+        MonitorEfficiency? efficiency = null, CancellationToken stopAfterWork = default, Action<string>? setLanguage = null)
     {
+        // Exit must wake idle waits without cancelling maintenance, history writes
+        // or the restart decision. Only the original token reaches active work.
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stopAfterWork);
+        var waitToken = waiting.Token;
         var settingsStore = new SettingsStore();
         SystemMonitor? monitor = null;
         var stateDirectory = IdleCarePaths.GetWritableStateDirectory();
@@ -38,7 +42,7 @@ public static class BackgroundMonitor
         string? lastError = null;
         var idleStatus = new IdleStatus(statusPath);
 
-        while (!cancellationToken.IsCancellationRequested)
+        while (!waitToken.IsCancellationRequested)
         {
             efficiency?.SetWaiting(true);
             TimeSpan delay;
@@ -53,6 +57,7 @@ public static class BackgroundMonitor
                         || settingsStore.LastLoadWarning is not null)
                     {
                         settings = await settingsStore.LoadMonitorAsync();
+                        setLanguage?.Invoke(settings.Language);
                         // Absent pause files are the normal case. The preflight below
                         // always checks the actual file before starting work.
                         pauseUntil = File.Exists(pause.FilePath) ? pause.ActiveUntil(DateTimeOffset.Now) : null;
@@ -72,7 +77,7 @@ public static class BackgroundMonitor
                 if (settingsStore.LastLoadWarning is { } settingsWarning)
                 {
                     idleStatus.Report($"Ayarlar gözden geçirilmeli; otomatik bakım durduruldu. {settingsWarning}", 0, needMinutes);
-                    await wake.WaitAsync(ErrorRetry, cancellationToken);
+                    await wake.WaitAsync(ErrorRetry, waitToken);
                     reload = true;
                     continue;
                 }
@@ -95,7 +100,7 @@ public static class BackgroundMonitor
                         {
                             var sweep = MaintenanceService.ExecuteWithMaintenanceLock(() =>
                             {
-                                if (wake.Pending || MonitorWake.Inputs.Read(stateDirectory) != previousInputs
+                                if (waitToken.IsCancellationRequested || wake.Pending || MonitorWake.Inputs.Read(stateDirectory) != previousInputs
                                     || pause.ActiveUntil(DateTimeOffset.Now) != null)
                                     throw new InvalidOperationException("Bakım ayarları değişti.");
                                 return shaders.Process(settings, DateTimeOffset.UtcNow, cancellationToken);
@@ -125,7 +130,7 @@ public static class BackgroundMonitor
                             || WaitBeforeSampling(latest, DateTimeOffset.Now, idle, latestPause, retryAfter) is not null
                             || LoadReason(latest, sample.CpuPercent, sample.NetworkBytesPerSecond) != Ready)
                         {
-                            await wake.WaitAsync(TimeSpan.FromMilliseconds(250), cancellationToken);
+                            await wake.WaitAsync(TimeSpan.FromMilliseconds(250), waitToken);
                             previousInputs = null;
                             reload = true;
                             continue;
@@ -136,7 +141,7 @@ public static class BackgroundMonitor
                         efficiency?.SetWaiting(false);
                         if (prepareNotifications is not null && settings.KullanilmayanUygulamalariTara)
                             await prepareNotifications();
-                        cancellationToken.ThrowIfCancellationRequested();
+                        waitToken.ThrowIfCancellationRequested();
                         if (wake.Pending || SystemStatus.GetIdleTime().TotalMinutes < needMinutes)
                         {
                             reload = true;
@@ -168,7 +173,7 @@ public static class BackgroundMonitor
                 lastError = error;
             }
             efficiency?.SetWaiting(true);
-            if (await wake.WaitAsync(delay, cancellationToken)) reload = true;
+            if (await wake.WaitAsync(delay, waitToken)) reload = true;
         }
     }
 
@@ -195,7 +200,6 @@ public static class BackgroundMonitor
             {
                 tracker.Report(progress, DateTimeOffset.Now, statusPath, idleMinutes, needMinutes);
             }, manual: false, cycle: cycle);
-            MaintenanceHistoryStore.Append(result);
             if (!result.SafetyStopped)
                 settings = await settingsStore.SaveMaintenanceStateAsync(
                     DateTimeOffset.Now,
@@ -440,7 +444,6 @@ public static class BackgroundMonitor
 
     public static void RecordCompletion(DateTimeOffset lastRun, MaintenanceResult result)
     {
-        MaintenanceHistoryStore.Append(result);
         var directory = IdleCarePaths.GetWritableStateDirectory();
         var stepDurations = ReadStepDurations(directory);
         var statusPath = Path.Combine(directory, "durum-elle.json");
@@ -515,6 +518,8 @@ public static class BackgroundMonitor
         if (root.ValueKind != JsonValueKind.Object ||
             !root.TryGetProperty("Pid", out var pid) || pid.ValueKind != JsonValueKind.Number ||
             !pid.TryGetInt32(out var owner) || owner != Environment.ProcessId ||
+            (root.TryGetProperty("OwnerStart", out var start) && (start.ValueKind != JsonValueKind.Number ||
+                !start.TryGetInt64(out var ownerStart) || ownerStart != OwnerStart.Value)) ||
             !root.TryGetProperty("Phase", out var phase) || phase.ValueKind != JsonValueKind.String || !phase.ValueEquals("Bakim") ||
             !root.TryGetProperty("Manual", out var manual) || manual.ValueKind != JsonValueKind.True ||
             !root.TryGetProperty("AppsOnly", out var mode) || mode.ValueKind != (appsOnly ? JsonValueKind.True : JsonValueKind.False) ||

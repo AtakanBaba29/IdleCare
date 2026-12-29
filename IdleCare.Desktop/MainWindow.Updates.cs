@@ -6,6 +6,14 @@ namespace IdleCare.Desktop;
 
 public partial class MainWindow
 {
+    internal static CancellationToken FinishUpdateTransfer(CancellationTokenSource deadline)
+    {
+        // Network time is bounded. Waiting for the editor must only be cancelled by Exit.
+        deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+        deadline.Token.ThrowIfCancellationRequested();
+        return deadline.Token;
+    }
+
     private bool CanInstallUpdate()
     {
         if (HasUnsavedSettings() || _savingBeforeClose)
@@ -29,28 +37,39 @@ public partial class MainWindow
         {
             SetStatus(IdleCareUpdateStatus, "GitHub üzerinden yeni sürüm denetleniyor…");
             var release = await IdleCareUpdates.CheckAsync(cancellation.Token);
-            if (cancellation.IsCancellationRequested || !IsVisible) return;
+            // The time spent waiting for a visible editor and user consent is
+            // not a network timeout. Start a fresh deadline for the download.
+            var editorToken = FinishUpdateTransfer(cancellation);
             if (release is null)
             {
                 SetStatus(IdleCareUpdateStatus, "IdleCare güncel.", "  ·  " + IdleCareUpdates.Installed);
                 return;
             }
             SetStatus(IdleCareUpdateStatus, "Yeni sürüm mevcut.", "  ·  " + release.Version);
-            if (!CanInstallUpdate() || MessageBox.Show(this,
+            if (!await CanShowDialogAsync(editorToken) || !CanInstallUpdate() || MessageBox.Show(this,
                 $"IdleCare {IdleCareUpdates.Installed} → {release.Version}   ({MaintenanceResult.FormatBytes(release.Size)})\n\n"
                 + T("Kurulum dosyası GitHub’dan indirilecek ve SHA-256 değeri kontrol edilecek. Bu kontrol yayıncı imzası yerine geçmez. IdleCare kapatılıp kurulum açılsın mı?"),
                 T("IdleCare güncellemesi"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
                 != MessageBoxResult.Yes) return;
             cancellation.CancelAfter(TimeSpan.FromMinutes(5));
             SetStatus(IdleCareUpdateStatus, "Kurulum dosyası indiriliyor ve doğrulanıyor…");
-            await IdleCareUpdates.InstallAsync(release, path =>
+            await IdleCareUpdates.InstallAsync(release, async path =>
             {
-                if (!IsVisible || !CanInstallUpdate()) return false;
+                try
+                {
+                    if (!await CanShowDialogAsync(FinishUpdateTransfer(cancellation))) return false;
+                }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+                {
+                    if (_trayWindow != 0) SetStatus(IdleCareUpdateStatus, "Kurulum iptal edildi.");
+                    return false;
+                }
+                if (!CanInstallUpdate()) return false;
                 using var installer = Process.Start(new ProcessStartInfo(path, "/NORESTART")
                 {
                     UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path)!
                 }) ?? throw new InvalidOperationException();
-                Close();
+                CloseEditor(stopMonitor: false);
                 return true;
             }, cancellation.Token);
         }
@@ -60,7 +79,7 @@ public partial class MainWindow
         }
         catch (OperationCanceledException)
         {
-            if (IsVisible) SetStatus(IdleCareUpdateStatus, "Bağlantı zaman aşımına uğradı. Tekrar deneyin.");
+            if (_trayWindow != 0) SetStatus(IdleCareUpdateStatus, "Bağlantı zaman aşımına uğradı. Tekrar deneyin.");
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or KeyNotFoundException or FormatException)
         {

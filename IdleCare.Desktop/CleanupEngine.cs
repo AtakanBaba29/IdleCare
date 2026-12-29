@@ -193,6 +193,11 @@ internal static class CleanupEngine
         }
 
         var order = result.Cycle?.Prepare(settings, result, stages.Keys.ToArray(), cancellationToken) ?? stages.Keys.ToArray();
+        // Publish the actual queue for both run modes. A disabled restore point is only a bookkeeping entry.
+        if (result.Cycle is null)
+            result.StageOrder = settings.GeriYuklemeNoktasi ? ["GeriYukleme", .. order] : order;
+        else if (!settings.GeriYuklemeNoktasi && result.StageOrder is ["GeriYukleme", ..])
+            result.StageOrder = result.StageOrder[1..];
         return ExecuteStages(order, stages, result, cancellationToken);
     }
 
@@ -539,7 +544,7 @@ internal static class CleanupEngine
             {
                 token.ThrowIfCancellationRequested();
                 var (path, depth) = queue.Dequeue();
-                if (IsBrowserDataPath(path) || CleanupScope.SkipAppFolder(path, settings)) continue;
+                if (CleanupScope.SkipAppFolder(path, settings)) continue;
                 var name = Path.GetFileName(path).ToLowerInvariant();
                 var isCache = AppCacheNames.Contains(name, StringComparer.Ordinal);
                 var isLog = AppLogNames.Contains(name, StringComparer.Ordinal);
@@ -836,17 +841,6 @@ internal static class CleanupEngine
     }
 
     private static string NormalizeAppName(string name) => name.Replace(" ", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
-
-    private static bool IsBrowserDataPath(string path)
-    {
-        var folder = path + Path.DirectorySeparatorChar;
-        return folder.Contains(@"\Google\Chrome\", StringComparison.OrdinalIgnoreCase)
-            || folder.Contains(@"\Microsoft\Edge\", StringComparison.OrdinalIgnoreCase)
-            || folder.Contains(@"\BraveSoftware\", StringComparison.OrdinalIgnoreCase)
-            || folder.Contains(@"\Opera Software\", StringComparison.OrdinalIgnoreCase)
-            || folder.Contains(@"\Mozilla\Firefox\", StringComparison.OrdinalIgnoreCase)
-            || folder.Contains(@"\Mozilla.Firefox_", StringComparison.OrdinalIgnoreCase);
-    }
 
     private static long GetDirectorySize(string root, CancellationToken token)
     {

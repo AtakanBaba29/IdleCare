@@ -112,6 +112,7 @@ public partial class MainWindow
     {
         var clone = JsonSerializer.Deserialize<MaintenanceSettings>(JsonSerializer.Serialize(source, SettingsStore.JsonOptions), SettingsStore.JsonOptions)!;
         clone.CopyMaintenanceTimes(source);
+        clone.SavedLanguage = source.SavedLanguage;
         clone.SavedGaming = source.SavedGaming;
         return clone;
     }
@@ -164,11 +165,13 @@ public partial class MainWindow
         IReadOnlyList<InstalledAppEntry>? versionChanges = null, bool resetVersions = false)
     {
         await _settingsStore.SaveAsync(settings, versionChanges, resetVersions);
+        var languageChanged = _settings.Language != settings.Language;
         _settings = settings;
         _settingsRevision++;
         _languageBeforeChange = null;
         ApplySettingsToUi();
         RememberSavedSettings(settings);
+        if (languageChanged) ApplyLanguage();
     }
 
     private async void SaveSettings_Click(object sender, RoutedEventArgs e) => await TrySaveSettingsAsync();
@@ -215,7 +218,6 @@ public partial class MainWindow
         {
             var defaults = new MaintenanceSettings();
             await SaveEditorSettingsAsync(defaults, resetVersions: true);
-            ApplyLanguage();
             if (_settingsStore.LastLoadWarning is not null && !_settingsStore.AcknowledgeSettingsReview())
             {
                 var warning = _settingsStore.LastLoadWarning ?? "Ayar kurtarma uyarısı kaldırılamadı. Klasör izinlerini kontrol edin.";

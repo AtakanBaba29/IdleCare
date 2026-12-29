@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     private bool _applicationUpdateOnly;
     private DateTime? _maintenanceStepStartedAt;
     private bool _updatingUi;
-    private bool _elevatedMaintenanceStarting;
+    private Guid _elevatedMaintenanceId;
     private string _maintenanceStepName = "Temp";
     private string _maintenanceStepLabel = "Geçici dosyalar";
     private Process? _elevatedMaintenanceProcess;
@@ -75,6 +75,12 @@ public partial class MainWindow : Window
     private async void OnWindowClosing(object? sender, CancelEventArgs e)
     {
         if (_savingBeforeClose) { e.Cancel = true; return; }
+        if (_trayWindow != 0 && !_closeForReal)
+        {
+            e.Cancel = true;
+            _ = Dispatcher.BeginInvoke(new Action(HideToTray));
+            return;
+        }
         if (!_maintenanceRunning && !HasElevatedMaintenanceWorker && !_maintenanceDialogActive)
         {
             if (!HasUnsavedSettings()) return;
@@ -83,11 +89,14 @@ public partial class MainWindow : Window
             e.Cancel = choice != MessageBoxResult.No;
             if (choice == MessageBoxResult.Yes)
             {
+                // Save can complete synchronously. Preserve the exit intent for
+                // the next dispatcher turn, after the original Close returns.
+                var stopMonitor = _exitMonitor;
                 _savingBeforeClose = true;
                 try
                 {
                     if (await TrySaveSettingsAsync())
-                        _ = Dispatcher.BeginInvoke(new Action(Close));
+                        _ = Dispatcher.BeginInvoke(new Action(() => CloseEditor(stopMonitor)));
                 }
                 finally { _savingBeforeClose = false; }
             }
@@ -146,6 +155,7 @@ public partial class MainWindow : Window
             SetStatus(MaintenanceStatusText, warning);
             SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
         }
+        EditorReady();
     }
 
 }

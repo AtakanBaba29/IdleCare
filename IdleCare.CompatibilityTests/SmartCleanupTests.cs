@@ -214,11 +214,18 @@ internal static class SmartCleanupTests
             var first = new SettingsStore(temp.FullName);
             var second = new SettingsStore(temp.FullName);
             var stale = second.LoadAsync().GetAwaiter().GetResult();
+            var chosenLanguage = stale.Language == "ru-RU" ? "tr-TR" : "ru-RU";
+            first.SaveLanguageAsync(chosenLanguage).GetAwaiter().GetResult();
             var row = new InstalledAppEntry { Id = "Vendor.App", Source = "winget", Available = "5.2", SkipVersion = true };
             first.SaveVersionPreferences([row]);
             stale.BostaDakika = 19;
             second.SaveAsync(stale).GetAwaiter().GetResult();
             var latest = first.LoadAsync().GetAwaiter().GetResult();
+            check(latest.Language == chosenLanguage && stale.Language == chosenLanguage && latest.BostaDakika == 19,
+                "an unrelated settings save preserves a newer language choice");
+            stale.Language = "en-US";
+            second.SaveAsync(stale).GetAwaiter().GetResult();
+            check(first.LoadAsync().GetAwaiter().GetResult().Language == "en-US", "a deliberate language edit takes effect");
             check(latest.AtlananSurumler.Count == 1 && stale.AtlananSurumler.Count == 1 && latest.BostaDakika == 19,
                 "stale editor preserves a skip in saved settings and execution snapshot");
             row.SkipVersion = false;

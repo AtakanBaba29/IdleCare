@@ -10,6 +10,7 @@ public static class UiTranslations
         // Column labels and singular counts are exact matches. Do not replace
         // "Tür" inside a word or "1 IdleCare" inside "11 IdleCare".
         .Where(key => !key.StartsWith("1 IdleCare ", StringComparison.Ordinal))
+        .Where(key => key is not ("Dil" or "Ayarlar" or "Çıkış" or "Hakkında" or "Araçlar" or "Bakım sürüyor" or "Otomatik Bakım"))
         .Where(key => key is not ("Sürücü" or "Tür" or "Durum" or "Sıcaklık" or "Yıpranma" or "Hatalar" or "Kapasite"))
         .OrderByDescending(key => key.Length).ToArray();
 

@@ -62,14 +62,18 @@ internal static class StoreAppUpdates
                         packages.Add(new(id!, Field("displayName") ?? id!, version ?? "", status, Field("storeId")));
                         break;
                     case "error":
-                        error = data.GetProperty("message").GetString();
+                        // An error event can lack a message even when the process exits with zero.
+                        error ??= "";
+                        if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("message", out var message) &&
+                            message.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(message.GetString()))
+                            error = message.GetString();
                         break;
                     case "completed":
                         completed = data.GetProperty("status").GetString() == "succeeded" && !data.GetProperty("partial").GetBoolean();
                         count = data.GetProperty("count").GetInt32();
                         if (applying && data.TryGetProperty("operationStatus", out var operation) &&
                             operation.GetString() is { } state && Regex.IsMatch(state, "fail|error|cancel", RegexOptions.IgnoreCase))
-                            error ??= state;
+                            error = string.IsNullOrWhiteSpace(error) ? state : error;
                         break;
                 }
             }
@@ -80,8 +84,9 @@ internal static class StoreAppUpdates
         }
         if (output.ExitCode != 0 || !completed || error is not null || (!applying && count != packages.Count))
         {
-            var detail = error ?? output.Error.Trim();
-            throw new InvalidOperationException("Microsoft Store işlemi tamamlanamadı." + (detail.Length > 0 ? " " + detail : $" ({output.ExitCode})"));
+            var detail = string.IsNullOrWhiteSpace(error) ? output.Error.Trim() : error.Trim();
+            if (detail.Length == 0 && output.ExitCode != 0) detail = $"({output.ExitCode})";
+            throw new InvalidOperationException("Microsoft Store işlemi tamamlanamadı." + (detail.Length > 0 ? " " + detail : ""));
         }
         return packages;
     }

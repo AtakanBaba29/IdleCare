@@ -47,9 +47,28 @@ internal static class CleanupScope
         return file.CreationTime < before && file.LastWriteTime < before;
     }
 
+    // Generic cache discovery and recursive scans must both leave browser data
+    // to the dedicated profile checks, including separate preview channels.
+    private static bool IsBrowserDataPath(string path)
+    {
+        var folder = path + Path.DirectorySeparatorChar;
+        return folder.Contains(@"\Google\Chrome\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Google\Chrome Beta\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Google\Chrome Dev\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Google\Chrome SxS\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Microsoft\Edge\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Microsoft\Edge Beta\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Microsoft\Edge Dev\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Microsoft\Edge SxS\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\BraveSoftware\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Opera Software\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Mozilla\Firefox\", StringComparison.OrdinalIgnoreCase)
+            || folder.Contains(@"\Mozilla.Firefox_", StringComparison.OrdinalIgnoreCase);
+    }
+
     internal static bool SkipAppFolder(string folder, MaintenanceSettings settings)
     {
-        if (WindowsWebCache.IsDatabase(folder)) return true;
+        if (IsBrowserDataPath(folder) || WindowsWebCache.IsDatabase(folder)) return true;
         var name = Path.GetFileName(folder).ToLowerInvariant();
         // Respect the retention period even for a cache or log inside a temporary folder.
         if (name == "temp" || Path.TrimEndingDirectorySeparator(folder).Equals(
