@@ -30,9 +30,11 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        RenderVersion(_settings.Language);
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         _statusTimer.Tick += StatusTimer_Tick;
         StateChanged += (_, _) => UpdateStatusPolling();
+        Activated += (_, _) => RefreshOpenBackupReport();
         Loaded += MainWindow_Loaded;
         Closing += OnWindowClosing;
         Closed += (_, _) => _statusTimer.Stop();

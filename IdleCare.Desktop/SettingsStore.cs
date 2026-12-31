@@ -419,6 +419,13 @@ public sealed class SettingsStore
     private static MaintenanceSettings Normalize(MaintenanceSettings settings)
     {
         NormalizeMonitorPlan(settings);
+        // Never silently downgrade a damaged file-backup policy to Standard.
+        if (settings.Backup is not { Sources: not null, Target: not null, Keep: >= 1 and <= 30 } backup ||
+            backup.Sources.Any(string.IsNullOrWhiteSpace) ||
+            (backup.Enabled && (backup.Sources.Count == 0 || string.IsNullOrWhiteSpace(backup.Target))))
+            throw new JsonException("Invalid file backup settings.");
+        // Case-sensitive shares may have two different directories with the same folded name.
+        backup.Sources = backup.Sources.Distinct(StringComparer.Ordinal).ToList();
         settings.TempEskiGun = Math.Clamp(settings.TempEskiGun, 1, 365);
         settings.UygulamaZamanAsimiDakika = Math.Clamp(settings.UygulamaZamanAsimiDakika, 1, 120);
         settings.GeriDonusumGun = Math.Clamp(settings.GeriDonusumGun, 0, 365);

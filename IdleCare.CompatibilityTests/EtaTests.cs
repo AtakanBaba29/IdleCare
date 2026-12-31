@@ -241,9 +241,20 @@ internal static class EtaTests
                 var app = new App();
                 app.InitializeComponent();
                 var window = new MainWindow();
+                var version = typeof(App).Assembly.GetName().Version!.ToString(3);
+                foreach (var (language, title, about) in new[] { ("tr-TR", "Sürüm", "Hakkında"),
+                    ("en-US", "Version", "About"), ("ru-RU", "Версия", "О программе") })
+                {
+                    window.RenderVersion(language);
+                    check(window.VersionText.Text == $"{title} {version}" &&
+                        window.AboutLink.Inlines.OfType<System.Windows.Documents.Run>().Single().Text == $"IdleCare {version} · {about}",
+                        "header and About match the built application version " + language);
+                }
+                window.RenderVersion(new MaintenanceSettings().Language);
                 GamingSettingsTests.CheckControls(window, check);
                 PrivacyTests.CheckControls(window, check);
                 SmartCleanupTests.CheckControls(window, check);
+                BackupUiTests.CheckControls(window, check);
                 var settings = new MaintenanceSettings();
                 string T(string text) => UiTranslations.Translate(text, settings.Language);
                 static string Text(System.Windows.Controls.Panel panel) => string.Join(" ",

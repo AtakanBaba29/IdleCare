@@ -39,7 +39,7 @@
           </StackPanel>
         </DockPanel>
         <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-          <TextBlock x:Name="VersionText" Text="Sürüm 4.8.3" Foreground="#C8D5EA" HorizontalAlignment="Right" />
+          <TextBlock x:Name="VersionText" Foreground="#C8D5EA" HorizontalAlignment="Right" />
           <Border HorizontalAlignment="Right" CornerRadius="9" Background="#245956" Padding="10,3" Margin="0,4,0,0"><TextBlock x:Name="HeaderStatusText" Text="Hazır" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="#F1FCF8" HorizontalAlignment="Right" /></Border>
         </StackPanel>
       </Grid>
@@ -50,6 +50,7 @@
         <ComboBoxItem Content="{Binding Header, ElementName=DashboardTab}" />
         <ComboBoxItem Content="{Binding Header, ElementName=MonitoringTab}" />
         <ComboBoxItem Content="{Binding Header, ElementName=MaintenanceTab}" />
+        <ComboBoxItem Content="{Binding Header, ElementName=BackupTab}" />
         <ComboBoxItem Content="{Binding Header, ElementName=SettingsTab}" />
         <ComboBoxItem Content="{Binding Header, ElementName=ApplicationsTab}" />
         <ComboBoxItem Content="{Binding Header, ElementName=DiagnosticsTab}" />
@@ -96,7 +97,7 @@
             <Button x:Name="ResetAllButton" Content="Tüm ayarları varsayılana döndür" Click="ResetDefaults_Click" Style="{StaticResource MonitorButton}"/>
           </WrapPanel>
           <TextBlock x:Name="IdleCareUpdateStatus" TextWrapping="Wrap" Margin="4,2" Foreground="{StaticResource InkBrush}"/>
-          <TextBlock HorizontalAlignment="Right" Margin="0,14,8,0"><Hyperlink x:Name="AboutLink" Click="AboutLink_Click">IdleCare 4.8.3 · Hakkında</Hyperlink></TextBlock>
+          <TextBlock HorizontalAlignment="Right" Margin="0,14,8,0"><Hyperlink x:Name="AboutLink" Click="AboutLink_Click"/></TextBlock>
         </StackPanel></ScrollViewer>
       </TabItem>
       <TabItem x:Name="MonitoringTab" Header="İzleme" Tag="&#xE7F8;">
@@ -136,6 +137,76 @@
         </Grid>
       </TabItem>
       <TabItem x:Name="MaintenanceTab" Header="Temizlik" Tag="&#xE74D;"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="16,14"><StackPanel x:Name="CleaningSettingsPanel"/></StackPanel></ScrollViewer></TabItem>
+      <TabItem x:Name="BackupTab" Header="Yedekleme ve Geri Yükleme" Tag="&#xE840;">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="16,14" TextElement.Foreground="{StaticResource InkBrush}">
+            <StackPanel.Resources>
+              <Style x:Key="BackupCard" TargetType="Border">
+                <Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="12"/>
+                <Setter Property="Padding" Value="16,12"/><Setter Property="Margin" Value="0,0,0,10"/>
+              </Style>
+              <Style x:Key="BackupTitle" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                <Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,0,0,7"/>
+              </Style>
+            </StackPanel.Resources>
+            <Border x:Name="BackupModePanel" Style="{StaticResource BackupCard}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource BackupTitle}" Text="Bakım öncesi koruma"/>
+                <WrapPanel Margin="0,1,0,7">
+                  <RadioButton x:Name="StandardProtection" Content="Standart" GroupName="Protection" IsChecked="True"
+                               VerticalContentAlignment="Center" FontWeight="SemiBold" Margin="0,0,24,0" Checked="BackupModeChanged"/>
+                  <RadioButton x:Name="FullProtection" Content="Tam" GroupName="Protection"
+                               VerticalContentAlignment="Center" FontWeight="SemiBold" Checked="BackupModeChanged"/>
+                </WrapPanel>
+                <TextBlock x:Name="ProtectionDescription" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <TextBlock Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"
+                           Text="Sistem geri yükleme noktaları kişisel dosyalarınızı yedeklemez. Haziran 2025 güvenlik güncellemesiyle Windows 11 24H2 ve sonraki sürümlerde bu noktalar en fazla 60 gün saklanır."/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource BackupCard}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource BackupTitle}" Text="Dosya yedeği"/>
+                <TextBlock x:Name="BackupSummary" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <WrapPanel>
+                  <Button x:Name="BackupNow" Style="{StaticResource MonitorPrimaryButton}" Content="Şimdi Yedekle" Click="BackupNow_Click"/>
+                  <Button x:Name="RestoreFiles" Style="{StaticResource MonitorButton}" Content="Dosyaları Geri Yükle" Click="RestoreFiles_Click"/>
+                  <Button x:Name="RestoreFromDisk" Style="{StaticResource MonitorButton}" Content="Diskten Yedek Aç" Click="RestoreFiles_Click"/>
+                  <Button x:Name="BackupReportButton" Style="{StaticResource MonitorButton}" Content="Raporu Gör" Click="BackupReport_Click"/>
+                  <Button x:Name="BackupCancel" Style="{StaticResource MonitorButton}" Content="İptal" Click="BackupCancel_Click" Visibility="Collapsed"/>
+                </WrapPanel>
+                <ProgressBar x:Name="BackupBar" Height="5" Visibility="Collapsed" Margin="0,4" Foreground="{StaticResource AccentBrush}"/>
+                <TextBlock x:Name="BackupActionStatus" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}"/>
+              </StackPanel>
+            </Border>
+            <Border x:Name="BackupOptionsPanel" Style="{StaticResource BackupCard}" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock Style="{StaticResource BackupTitle}" Text="Yedeklenecek klasörler"/>
+                <ListBox x:Name="BackupSources" SelectionMode="Extended" MinHeight="48" MaxHeight="128" BorderBrush="{StaticResource LineBrush}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto" SelectionChanged="BackupSelectionChanged" Margin="0,0,0,8"/>
+                <WrapPanel>
+                  <Button Style="{StaticResource MonitorButton}" Content="Klasör Ekle" Click="AddBackupFolder_Click"/>
+                  <Button x:Name="RemoveBackupSource" Style="{StaticResource MonitorButton}" Content="Seçileni Kaldır" Click="RemoveBackupFolder_Click" IsEnabled="False"/>
+                  <Button Style="{StaticResource MonitorButton}" Content="Varsayılan Klasörler" Click="DefaultBackupFolders_Click"/>
+                </WrapPanel>
+                <TextBlock Style="{StaticResource BackupTitle}" Text="Yedekleme hedefi" Margin="0,7,0,6"/>
+                <DockPanel>
+                  <Button x:Name="BackupBrowse" DockPanel.Dock="Right" Margin="8,0,0,0" Content="Klasör Seç" Click="ChooseBackupTarget_Click"/>
+                  <TextBox x:Name="BackupDestination" IsReadOnly="True" VerticalContentAlignment="Center"/>
+                </DockPanel>
+                <TextBlock x:Name="BackupDiskNote" TextWrapping="Wrap" Margin="0,5,0,9" Foreground="#995100"/>
+                <WrapPanel>
+                  <TextBlock x:Name="KeepLabel" Text="Saklanacak yedek sayısı" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                  <TextBox x:Name="BackupKeep" MaxLength="2" Width="60" TextChanged="BackupKeepChanged" AutomationProperties.LabeledBy="{Binding ElementName=KeepLabel}"/>
+                </WrapPanel>
+                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,8,0,0"
+                           Text="Yedek eksikse İndirilenler ve Geri Dönüşüm Kutusu temizlenmez. Kutunun içeriği dosya yedeğine dahil değildir."/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
       <TabItem x:Name="SettingsTab" Header="Sistem ve Güncellemeler" Tag="&#xE895;"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="16,14"><StackPanel x:Name="SystemSettingsPanel"/></StackPanel></ScrollViewer></TabItem>
       <TabItem x:Name="ApplicationsTab" Header="Uygulamalar" Tag="&#xE71D;">
         <ScrollViewer VerticalScrollBarVisibility="Auto">

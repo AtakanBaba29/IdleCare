@@ -182,6 +182,8 @@ public static class BackgroundMonitor
         SettingsStore settingsStore, MaintenanceSettings settings, string stateDirectory, string statusPath,
         string cancelPath, double idleMinutes, int needMinutes, CancellationToken cancellationToken)
     {
+        if (MaintenanceService.Gate.FileOperationActive)
+            return (MaintenanceGate.FileBusy, DateTimeOffset.Now.AddMinutes(1));
         using var maintenanceCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         DateTimeOffset? retryAfter = null;
         var lastInfo = Ready;
@@ -252,6 +254,7 @@ public static class BackgroundMonitor
             cancelWatcherStop.Cancel();
             try { await cancelWatcher; } catch (OperationCanceledException) { }
             try { File.Delete(cancelPath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (settings.Backup.Enabled) TrayBridge.Send(TrayBridge.Window, TrayCommand.Refresh);
         }
         return (lastInfo, retryAfter);
     }

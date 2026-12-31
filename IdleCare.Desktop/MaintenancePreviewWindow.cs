@@ -20,6 +20,10 @@ internal static class MaintenancePreviewService
     private static IReadOnlyList<MaintenancePreviewEntry> Build(MaintenanceSettings settings, CancellationToken token)
     {
         var rows = new List<MaintenancePreviewEntry>();
+        if (settings.Backup.Enabled)
+            rows.Add(new("Dosya yedeği", "—", "—",
+                "Yedek eksikse İndirilenler ve Geri Dönüşüm Kutusu temizlenmez. Kutunun içeriği dosya yedeğine dahil değildir.")
+                { SystemTask = true });
         var cutoff = DateTime.Now.AddDays(-settings.TempEskiGun);
         foreach (var target in CleanupEngine.BuildTargets(settings, cutoff))
         {
@@ -49,10 +53,12 @@ internal static class MaintenancePreviewService
         }
         if (settings.EkUygulamaOnbellegiTemizle)
             rows.Add(new("Uygulama önbellekleri ve günlükleri", "—", "Kısmi tarama", "Açık uygulamalarda uygun önbellek dosyaları temizlenir. Etkin günlükler ve veritabanları korunur."));
-        if (settings.IndirilenlerGun > 0)
+        if (settings.IndirilenlerGun > 0 && settings.Backup.Enabled && !settings.Backup.Sources.Contains("Downloads"))
+            rows.Add(new("İndirilenler", "—", "—", "İndirilenler yedekleme kapsamı dışında. Bu klasör temizlenmeyecek."));
+        else if (settings.IndirilenlerGun > 0)
         {
             var downloadPath = IdleCarePaths.DownloadsDirectory;
-            if (!Directory.Exists(downloadPath) || !CleanupScope.CanScan(downloadPath))
+            if (!Directory.Exists(downloadPath) || !CleanupScope.CanScan(downloadPath, downloadStage: true))
                 rows.Add(new("İndirilenler", "—", "—", "İndirilenler klasörü açılamadı veya güvenli bir temizleme konumu değil. İşlem atlandı."));
             else
             {
@@ -130,6 +136,7 @@ internal static class MaintenancePreviewService
             return (count, bytes, complete);
         }
 
+        var downloads = IdleCarePaths.DownloadsDirectory;
         var pending = new Stack<string>();
         pending.Push(root);
         while (pending.Count > 0)
@@ -137,6 +144,7 @@ internal static class MaintenancePreviewService
             token.ThrowIfCancellationRequested();
             if (watch.Elapsed > TimeSpan.FromSeconds(1) || count >= 50_000) return (count, bytes, false);
             var current = pending.Pop();
+            if (CleanupScope.InDownloads(current, downloads) || CleanupScope.InBackupStore(current)) continue;
             try
             {
                 foreach (var path in Directory.EnumerateFileSystemEntries(current))

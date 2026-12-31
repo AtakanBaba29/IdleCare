@@ -152,6 +152,7 @@ public partial class MainWindow
                 goto case TrayCommand.Refresh;
             case TrayCommand.Refresh:
                 MonitorStatusReader.InvalidateScheduledTaskStateCache();
+                RefreshOpenBackupReport();
                 if (IsVisible) StatusTimer_Tick(this, EventArgs.Empty);
                 return;
             case TrayCommand.Exit:

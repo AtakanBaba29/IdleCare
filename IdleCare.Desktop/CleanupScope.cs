@@ -23,13 +23,29 @@ internal static class CleanupScope
     }.Select(folder => Environment.GetFolderPath(folder)).Where(path => !string.IsNullOrEmpty(path))
      .SelectMany(WithParents).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    internal static bool CanScan(string path)
+    internal static bool InBackupStore(string path) =>
+        path.Contains(FileBackupStore.FolderName, StringComparison.OrdinalIgnoreCase) &&
+        path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .Contains(FileBackupStore.FolderName, StringComparer.OrdinalIgnoreCase);
+
+    // A user may redirect Downloads into a tree otherwise treated as a cache.
+    // Only its own stage applies the download age and backup checks.
+    internal static bool InDownloads(string path, string downloads)
+    {
+        if (string.IsNullOrEmpty(downloads)) return false;
+        var root = Path.TrimEndingDirectorySeparator(downloads);
+        return path.StartsWith(root, StringComparison.OrdinalIgnoreCase) &&
+            (path.Length == root.Length || Path.EndsInDirectorySeparator(root) || path[root.Length] == '\\');
+    }
+
+    internal static bool CanScan(string path, bool downloadStage = false)
     {
         try
         {
             if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal)) return false;
             var target = new DirectoryInfo(path);
-            if (target.Parent is null || Protected.Contains(Path.TrimEndingDirectorySeparator(target.FullName))) return false;
+            if (!downloadStage && InDownloads(target.FullName, IdleCarePaths.DownloadsDirectory)) return false;
+            if (target.Parent is null || InBackupStore(target.FullName) || Protected.Contains(Path.TrimEndingDirectorySeparator(target.FullName))) return false;
             for (var cursor = target; cursor?.Parent != null; cursor = cursor.Parent)
                 if ((cursor.Attributes & FileAttributes.ReparsePoint) != 0) return false;
             return true;
@@ -68,7 +84,7 @@ internal static class CleanupScope
 
     internal static bool SkipAppFolder(string folder, MaintenanceSettings settings)
     {
-        if (IsBrowserDataPath(folder) || WindowsWebCache.IsDatabase(folder)) return true;
+        if (InBackupStore(folder) || IsBrowserDataPath(folder) || WindowsWebCache.IsDatabase(folder)) return true;
         var name = Path.GetFileName(folder).ToLowerInvariant();
         // Respect the retention period even for a cache or log inside a temporary folder.
         if (name == "temp" || Path.TrimEndingDirectorySeparator(folder).Equals(

@@ -5,6 +5,7 @@ namespace IdleCare.Desktop;
 
 public sealed class MaintenanceSettings
 {
+    public BackupOptions Backup { get; set; } = new();
     // These names deliberately match the legacy IdleCare JSON file so existing settings can be imported.
     public int BostaDakika { get; set; } = 16;
     public int BakimAraligiSaat { get; set; } = 24;

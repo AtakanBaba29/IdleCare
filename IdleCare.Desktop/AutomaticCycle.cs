@@ -5,7 +5,8 @@ namespace IdleCare.Desktop;
 // Only a return to the keyboard pauses an automatic cycle. A checkpoint contains
 // step identifiers, never commands, paths to clean, or instructions to reboot.
 internal sealed record CycleCheckpoint(DateTimeOffset Created, string Settings, string[] Completed, string? RestorePoint,
-    string[]? WarningSteps = null, bool RestartReported = false, DateTimeOffset? HeavyCompletedAt = null);
+    string[]? WarningSteps = null, bool RestartReported = false, DateTimeOffset? HeavyCompletedAt = null,
+    bool DownloadsChanged = false);
 
 internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<string, double> durations)
 {
@@ -13,7 +14,9 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
     private readonly string _path = Path.Combine(directory, FileName);
     private readonly DateTimeOffset _started = DateTimeOffset.UtcNow;
     private CycleCheckpoint? _previous;
+    private bool _repeatBackup;
     private string _signature = "";
+    internal bool DownloadsChanged { get; set; }
     internal volatile bool UserReturned;
     internal bool Paused { get; private set; }
     internal bool Resuming => _previous is not null;
@@ -61,6 +64,13 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
     {
         _signature = Signature(settings);
         _previous = Read(_path, _signature, _started);
+        DownloadsChanged = settings.Backup.Enabled && _previous?.DownloadsChanged == true;
+        // Refresh protection before pending deletions, but never rotate away the
+        // pre-cleanup version after Downloads changed (even midway through a step).
+        // A completed step conveys no deletion permission to the new BackupGuard.
+        _repeatBackup = settings.Backup.Enabled && _previous is { } previous && !DownloadsChanged &&
+            !previous.Completed.Contains("Indirilenler") &&
+            (settings.IndirilenlerGun > 0 || settings.GeriDonusumGun > 0 && !previous.Completed.Contains("Temp"));
         // Consume once. Another genuine interruption writes a new snapshot with the original expiry.
         Clear(directory);
     }
@@ -80,7 +90,7 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
     }
 
     internal string[] InitialOrder() => (_previous?.Completed ?? [])
-        .Where(x => x != "GeriYukleme").Append("GeriYukleme").ToArray();
+        .Where(x => x != "GeriYukleme" && (!_repeatBackup || x != "DosyaYedegi")).Append("GeriYukleme").ToArray();
 
     internal void Pause(MaintenanceResult result)
     {
@@ -94,7 +104,7 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
             heavy = finished;
         var saved = new CycleCheckpoint(_previous?.Created ?? _started, _signature, done,
             result.RestorePoint ?? _previous?.RestorePoint, warnings,
-            result.Outcome == "RestartRequired" || _previous?.RestartReported == true, heavy);
+            result.Outcome == "RestartRequired" || _previous?.RestartReported == true, heavy, DownloadsChanged);
         Paused = SaveCheckpoint(saved, result);
     }
 
@@ -142,6 +152,7 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
         CancellationToken token)
     {
         var prior = _previous?.Completed.Intersect(candidates).ToList() ?? [];
+        if (_repeatBackup) prior.Remove("DosyaYedegi");
         if (_previous is { } previous)
         {
             if (previous.RestartReported)
@@ -200,7 +211,7 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
                 "AgirIsler" => left.Count == 1,
                 _ => true
             };
-            var next = left.Where(Ready).MinBy(Cost)!;
+            var next = left.Contains("DosyaYedegi") ? "DosyaYedegi" : left.Where(Ready).MinBy(Cost)!;
             ordered.Add(next);
             left.Remove(next);
         }

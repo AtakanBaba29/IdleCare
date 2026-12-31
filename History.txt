@@ -1,3 +1,15 @@
+IdleCare 4.9.0
+
+- Yedekleme ve Geri Yükleme sekmesi eklendi. Standart mod mevcut bakım düzenini korur. Tam modda bakım öncesinde seçilen klasörler ayrıca yedeklenir.
+- Değişen dosyalar boyut ve SHA-256 ile doğrulanır. Tarihli sürümlerden dosya seçebilir, mevcut dosyaları koruyabilir ve başka bir klasöre geri yükleyebilirsiniz.
+- Tam modda yedek eksik kalırsa İndirilenler ve Geri Dönüşüm Kutusu temizliği atlanır. Kilitli ve yalnızca bulutta bulunan dosyalar raporda gösterilir.
+- Yedekleme ayarları ve geri yükleme ekranları Türkçe, İngilizce ve Rusça kullanılabilir.
+- Duraklatılan bakım, indirmeleri sildikten sonra devam ettiğinde temizlik öncesi yedeği korur. Eksik veya değişmiş yedek verileri temizlikten önce yeniden denetlenir.
+- Bozuk bir sürüm kaydı yeni yedek alınmasını engellemez. Eski sürümler doğrulanamıyorsa otomatik silme duraklatılır ve uyarı gösterilir.
+- Eşlenmiş ağ klasörlerinin ve adları yalnızca büyük ve küçük harfle ayrılan kaynakların kaydı düzeltildi. Geri yükleme iptal edildiğinde işlem sayıları korunur.
+- Eksik yedekleme ayarları bakım başlamadan önce incelemeye alınır. Dosya seçimi ve geri yükleme sırasında otomatik bakım bekler.
+- Büyük ve küçük harfle ayrılan yedek hedeflerinin raporları ayrıldı. Açık rapor özeti, otomatik bakımdan sonra ve tepsiden dönüldüğünde ayarlar değiştirilmeden yenilenir.
+
 IdleCare 4.8.3
 
 - Genel → IdleCare Güncellemelerini Denetle artık GitHub istek sınırına ulaşıldığında sürüm bilgilerini doğrudan son kararlı sürümün dosyalarından alır.

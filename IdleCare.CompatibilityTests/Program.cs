@@ -419,5 +419,8 @@ MaintenanceOutcomeTests.Run(Check);
 GamingSettingsTests.Run(Check);
 PrivacyTests.Run(Check);
 EtaTests.Run(Check);
+BackupWindowsTests.Run(Check);
+FileBackupStoreTests.Run(Check);
+BackupIntegrationTests.Run(Check);
 TrayTests.Run(Check);
 Console.WriteLine($"{count} checks passed");

@@ -1,5 +1,12 @@
-IdleCare 4.8.3
+IdleCare 4.9.0
 Bilgisayar bakım ve izleme uygulaması
+
+YEDEKLEME VE GERİ YÜKLEME
+
+Standart mod varsayılandır. Sistem geri yükleme noktası kişisel dosyalarınızı yedeklemez.
+Tam mod için Yedekleme ve Geri Yükleme sekmesinden klasörleri ve hedefi seçip ayarları kaydedin. Disk arızasına karşı farklı bir fiziksel disk kullanın. Varsayılan olarak beş sürüm saklanır.
+Yedek eksikse İndirilenler ve Geri Dönüşüm Kutusu temizliği atlanır. Kutunun içeriği yedeklenmez. Ayrıntılar için Raporu Gör düğmesini kullanın.
+Dosyaları Geri Yükle ile tarihi ve dosyaları seçin. Windows yeniden kurulduysa Diskten Yedek Aç ile yedek klasöründeki tarihli JSON dosyasını seçin. Veri dosyalarını aynı klasörde tutun.
 
 SİSTEM AYARLARI
 

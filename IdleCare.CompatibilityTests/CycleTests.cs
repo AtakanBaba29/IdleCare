@@ -35,10 +35,11 @@ internal static class CycleTests
         var signal = Path.Combine(path, "cancel.request");
         var defer = new AutomaticMaintenancePause(path);
         var cost = new Dictionary<string, double> { ["Uygulamalar"] = 4, ["WinUpdate"] = 40, ["Suruculer"] = 8 };
-        var steps = MonitorStatusReader.Steps.Where(s => s.Name != "Ram").ToArray();
+        var steps = MonitorStatusReader.Steps.Where(s => s.Name is not ("Ram" or "DosyaYedegi")).ToArray();
         var all = steps.Select(s => s.Name).Where(s => s != "GeriYukleme").ToArray();
         try
         {
+            CheckBackupResume(path, check);
             var fourHours = now.AddHours(4);
             check(defer.TryChange(null, fourHours, now) && defer.ActiveUntil(now) == fourHours,
                 "tray can defer automatic maintenance four hours");
@@ -186,6 +187,72 @@ internal static class CycleTests
             "30-day report uses actual work across sessions and omits missing times");
         check(MaintenanceReport.Create([], now).Measured == 0, "empty report has no invented time");
         CheckUpdates(check);
+    }
+
+    private static void CheckBackupResume(string path, Action<bool, string> check)
+    {
+        // The checkpoint is synthetic. Never start a real backup or cleanup.
+        var settings = new MaintenanceSettings
+        {
+            Backup = new() { Enabled = true, Keep = 1 },
+            IndirilenlerGun = 7,
+            GeriDonusumGun = 7
+        };
+        var costs = new Dictionary<string, double> { ["DosyaYedegi"] = 500 };
+        string[] plan = ["DosyaYedegi", "Temp", "Indirilenler", "Disk"];
+        (string[] Pending, MaintenanceResult Result, AutomaticCycle Cycle) Resume(string[] done, bool changed = false)
+        {
+            var pass = new AutomaticCycle(path, costs) { UserReturned = true };
+            pass.Begin(settings);
+            pass.DownloadsChanged = changed;
+            var before = new MaintenanceResult();
+            before.CompletedSteps.AddRange(done);
+            pass.Pause(before);
+            var resumed = new AutomaticCycle(path, costs);
+            resumed.Begin(settings);
+            var initial = resumed.InitialOrder();
+            var after = new MaintenanceResult();
+            after.CompletedSteps.Add("GeriYukleme");
+            var pending = resumed.Prepare(settings, after, plan, default);
+            check(resumed.Resuming && initial.Contains("DosyaYedegi") == after.CompletedSteps.Contains("DosyaYedegi"),
+                "validation and resumed progress agree on completed backup");
+            return (pending, after, resumed);
+        }
+
+        var beforeBackup = Resume(["GeriYukleme"]);
+        check(beforeBackup.Pending[0] == "DosyaYedegi", "pause before backup still schedules it first");
+        var beforeCleanup = Resume(["GeriYukleme", "DosyaYedegi"]);
+        check(beforeCleanup.Pending[0] == "DosyaYedegi" && !beforeCleanup.Result.CompletedSteps.Contains("DosyaYedegi"),
+            "a pre-cleanup pause requires a fresh backup before any deletion");
+        var downloads = Resume(["GeriYukleme", "DosyaYedegi", "Temp"]);
+        check(downloads.Pending[0] == "DosyaYedegi" && downloads.Pending.Contains("Indirilenler"),
+            "pending downloads cannot use an earlier backup to authorize deletion");
+        var afterCleanup = Resume(["GeriYukleme", "DosyaYedegi", "Indirilenler", "Temp"]);
+        check(afterCleanup.Pending.SequenceEqual(["Disk"]) && afterCleanup.Result.CompletedSteps.Contains("DosyaYedegi"),
+            "resuming diagnostics preserves the sole pre-cleanup file backup");
+        var remainingTemp = Resume(["GeriYukleme", "DosyaYedegi", "Indirilenler"], changed: true);
+        check(remainingTemp.Pending.Contains("Temp") && !remainingTemp.Pending.Contains("DosyaYedegi")
+            && !new BackupGuard(settings.Backup, path).AllowsCleanup(false),
+            "remaining cache work cannot replace the pre-deletion backup or authorize recycle cleanup");
+        var partial = Resume(["GeriYukleme", "DosyaYedegi", "Temp"], changed: true);
+        check(partial.Cycle.DownloadsChanged && !partial.Pending.Contains("DosyaYedegi")
+            && partial.Pending.Contains("Indirilenler") && !new BackupGuard(settings.Backup, path).AllowsCleanup(true),
+            "an interrupted download cleanup retains the original backup and reaches the guarded skip");
+        partial.Cycle.UserReturned = true;
+        partial.Cycle.Pause(partial.Result);
+        check(AutomaticCycle.Pending(path, settings)?.DownloadsChanged == true, "a second pause keeps the download change marker");
+        AutomaticCycle.Clear(path);
+        settings.IndirilenlerGun = 0;
+        plan = ["DosyaYedegi", "Temp", "Disk"];
+        check(Resume(["GeriYukleme", "DosyaYedegi"]).Pending[0] == "DosyaYedegi",
+            "recycle-only cleanup still requires a fresh backup when resuming");
+        settings.GeriDonusumGun = 0;
+        check(!Resume(["GeriYukleme", "DosyaYedegi"]).Pending.Contains("DosyaYedegi"),
+            "ordinary cache and diagnostics work does not rotate a completed backup");
+        settings.Backup.Enabled = false;
+        plan = ["Temp", "Disk"];
+        check(Resume(["GeriYukleme"]).Pending.Length == 2 && new BackupGuard(settings.Backup, path).AllowsCleanup(false),
+            "Standard resume does not add a backup or block normal cleanup");
     }
 
     private static void CheckUpdates(Action<bool, string> check)

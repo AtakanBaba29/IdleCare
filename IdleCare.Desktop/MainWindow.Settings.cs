@@ -55,11 +55,11 @@ public partial class MainWindow
         try
         {
             LocalizeTree(this);
+            RefreshBackupView();
             System.Windows.Automation.AutomationProperties.SetName(SectionPicker, T("Bölümler"));
             foreach (var (element, render) in _statusMessages.ToArray()) SetStatus(element, render);
             RenderDiskHealth();
-            AboutLink.Inlines.Clear();
-            AboutLink.Inlines.Add(new Run(T("IdleCare 4.8.3 · Hakkında")));
+            RenderVersion(_settings.Language);
         }
         finally
         {
@@ -71,6 +71,14 @@ public partial class MainWindow
         RefreshMonitoringControls();
     }
 
+    internal void RenderVersion(string language)
+    {
+        var version = IdleCareUpdates.Installed.ToString(3);
+        VersionText.Text = string.Format(UiTranslations.Translate("Sürüm {0}", language), version);
+        AboutLink.Inlines.Clear();
+        AboutLink.Inlines.Add(new Run($"IdleCare {version} · {UiTranslations.Translate("Hakkında", language)}"));
+    }
+
     private void LocalizeTree(DependencyObject root)
     {
         var pending = new Stack<DependencyObject>();
@@ -80,7 +88,7 @@ public partial class MainWindow
         while (pending.Count > 0)
         {
             var current = pending.Pop();
-            if (!visited.Add(current) || ReferenceEquals(current, MonitorConsolePanel) || ReferenceEquals(current, AboutLink) ||
+            if (!visited.Add(current) || ReferenceEquals(current, MonitorConsolePanel) || ReferenceEquals(current, AboutLink) || ReferenceEquals(current, VersionText) ||
                 current is FrameworkElement status && _statusMessages.ContainsKey(status)) continue;
 
             LocalizeElement(current);
@@ -135,6 +143,7 @@ public partial class MainWindow
         try
         {
             LanguageCombo.SelectedValue = _settings.Language;
+            ApplyBackupSettings(_settings);
             foreach (var property in typeof(MaintenanceSettings).GetProperties())
             {
                 if (!_settingEditors.TryGetValue(property.Name, out var editor)) continue;
@@ -178,7 +187,7 @@ public partial class MainWindow
         AddInfo(SystemSettingsPanel, string.Empty, "Yalnızca Windows güncellemesi yeniden başlatma gerektirdiğinde kullanılır.\nSayaç İzleme sekmesinden iptal edilebilir.");
         AddSection(SystemSettingsPanel, "Ölçülü ağda indirmeler", ["OlculuAgKontrolu", "EkOlculuAglar"]);
         NetworkOptions.Bind(SystemSettingsPanel, SystemSettingsPanel.Children[SystemSettingsPanel.Children.Count - 1]);
-        AddInfo(SystemSettingsPanel, "Sistem Geri Yükleme Noktası", "Son 5 doğrulanmış IdleCare noktası saklanır. Kendi oluşturduğunuz noktalar ve kaynağı doğrulanamayan eski noktalar korunur.");
+        AddInfo(SystemSettingsPanel, "Sistem Geri Yükleme Noktası", "Son 5 doğrulanmış IdleCare noktası saklanır. Kendi oluşturduğunuz noktalar ve kaynağı doğrulanamayan eski noktalar korunur." + "\n" + BackupCoordinator.RestoreNote);
         AddSection(SystemSettingsPanel, "Windows Bileşen Deposu (DISM)", ["HaftalikAgirIsler", "EskiBilesenleriTemizle", "ResetBase"]);
         AddInfo(SystemSettingsPanel, string.Empty, "ResetBase açılırsa el ile başlatılan ve haftalık ağır bakımda çalışır. Eski Windows güncellemeleri geri alınamaz hale gelir.");
 

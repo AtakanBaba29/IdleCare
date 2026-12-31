@@ -23,6 +23,7 @@ internal static class MaintenancePlan
         "Ram" => MemoryCleanup.Selected(settings).Any(),
         "AgirIsler" => heavyDue,
         "GeriYukleme" => settings.GeriYuklemeNoktasi,
+        "DosyaYedegi" => settings.Backup.Enabled,
         "Temp" => settings.ClearTemporaryFiles || settings.WindowsGunlukleriniTemizle
             || settings.KucukResimOnbellegiTemizle || settings.DirectXShaderOnbellegiTemizle
             || settings.TarayiciOnbellegiTemizle || settings.TarayiciGecmisiniTemizle || settings.TarayiciOturumlariniTemizle

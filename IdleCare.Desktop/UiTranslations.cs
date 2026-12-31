@@ -5,8 +5,10 @@ namespace IdleCare.Desktop;
 
 public static class UiTranslations
 {
-    private static readonly Dictionary<string, string[]> Entries = Load();
+    private static readonly Dictionary<string, string[]> Entries = Load("UiTranslations.json");
+    private static readonly Dictionary<string, string[]> BackupEntries = Load("BackupUiTranslations.json");
     private static readonly string[] KeysByLength = Entries.Keys
+        .Concat(BackupEntries.Keys.Where(k => k.Length > 15 && k.EndsWith('.') && !Entries.ContainsKey(k)))
         // Column labels and singular counts are exact matches. Do not replace
         // "Tür" inside a word or "1 IdleCare" inside "11 IdleCare".
         .Where(key => !key.StartsWith("1 IdleCare ", StringComparison.Ordinal))
@@ -23,10 +25,14 @@ public static class UiTranslations
             return text;
         // UiTranslations.json keeps one English column: Turkish, English, Russian.
         var column = language == "ru-RU" ? 2 : 1;
+        // Short mode names like "Tam" must never change parts of other words.
+        if (BackupEntries.TryGetValue(text, out var backup)) return backup[column];
         if (Entries.TryGetValue(text, out var exact) && exact.Length > column) return exact[column];
         foreach (var source in KeysByLength)
         {
-            if (Entries.TryGetValue(source, out var translations) && translations.Length > column && text.Contains(source, StringComparison.Ordinal))
+            if (text.Contains(source, StringComparison.Ordinal) &&
+                (Entries.TryGetValue(source, out var translations) || BackupEntries.TryGetValue(source, out translations)) &&
+                translations.Length > column)
                 text = text.Replace(source, translations[column], StringComparison.Ordinal);
         }
         return text;
@@ -50,9 +56,9 @@ public static class UiTranslations
         };
     }
 
-    private static Dictionary<string, string[]> Load()
+    private static Dictionary<string, string[]> Load(string name)
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("IdleCare.Desktop.UiTranslations.json")
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("IdleCare.Desktop." + name)
             ?? throw new InvalidOperationException("Embedded UI translations are missing.");
         return JsonSerializer.Deserialize<Dictionary<string, string[]>>(stream)
             ?? new Dictionary<string, string[]>(StringComparer.Ordinal);

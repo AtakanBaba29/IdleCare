@@ -10,6 +10,7 @@ internal static class Program
     {
         if (args is ["--diagnostics-action", ..]) return RepairTools.Worker(args);
         if (args is ["--privacy-diagtrack", ..]) return DiagTrackPrivacy.Worker(args);
+        if (args is [SharedDesktopRestore.Command, ..]) return RunDesktop();
         if (!Array.Exists(args, static arg => string.Equals(arg, "--background", StringComparison.OrdinalIgnoreCase)))
             return RunDesktop();
 

@@ -10,7 +10,7 @@ public partial class MainWindow
 {
     private void AboutLink_Click(object sender, RoutedEventArgs e)
     {
-        var uiVersion = typeof(App).Assembly.GetName().Version?.ToString(3);
+        var uiVersion = IdleCareUpdates.Installed;
         var taskVersion = T("Durum belirlenemedi");
         try
         {

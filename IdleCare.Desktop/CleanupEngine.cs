@@ -75,6 +75,31 @@ internal static class CleanupEngine
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        var backup = new BackupGuard(settings.Backup);
+        Stage("DosyaYedegi", "Dosya yedeği", "Dosyalar taranıyor ve yedek hedefi denetleniyor.", () =>
+        {
+            long last = 0;
+            var report = BackupCoordinator.Run(settings.Backup, cancellationToken, p =>
+            {
+                var now = Environment.TickCount64;
+                if (now - last < 1500 && p.Processed != p.Total) return;
+                last = now;
+                ReportProgress(progress, result, "DosyaYedegi", "Dosya yedeği",
+                    $"{p.Processed:N0}/{p.Total:N0} · {MaintenanceResult.FormatBytes(p.BytesCopied)}");
+            });
+            var note = report.Success ? BackupCoordinator.VerifiedNote : BackupCoordinator.FailedNote;
+            result.SummaryLines.Add($"DosyaYedegi|{(report.Success ? "S" : "W")}|{note}");
+            result.Details.Add(UiTranslations.Translate(note, settings.Language));
+            if (report.RetentionPaused)
+            {
+                result.SummaryLines.Add("DosyaYedegi|W|" + BackupCoordinator.RetentionNote);
+                result.Details.Add(UiTranslations.Translate(BackupCoordinator.RetentionNote, settings.Language));
+            }
+            if (!report.Success)
+                result.Details.Add(string.Format(UiTranslations.Translate("Yedeklenemeyen {0}   ·   Yalnızca bulutta {1:N0}", settings.Language),
+                    report.FailedFileCount?.ToString("N0") ?? "—", report.Cloud.Count));
+            backup.Accept(report);
+        });
         var gameMode = SystemMaintenanceSteps.EnsureGameMode(settings);
         if (gameMode is not null)
         {
@@ -107,7 +132,13 @@ internal static class CleanupEngine
             }
             if (settings.SonKullanilanlariTemizle)
                 CleanTarget(new("Windows Son Kullanılanlar", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Recent"), DateTime.MinValue), result, cancellationToken);
-            if (settings.GeriDonusumGun > 0) CleanRecycleBin(settings.GeriDonusumGun, result, cancellationToken);
+            if (settings.GeriDonusumGun > 0)
+            {
+                if (backup.AllowsCleanup(downloads: false, cancellationToken)) CleanRecycleBin(settings.GeriDonusumGun, result, cancellationToken);
+                else result.SummaryLines.Add(result.Cycle?.DownloadsChanged == true
+                    ? "Temp|W|Önceki oturumun yedeği korundu. Geri Dönüşüm Kutusu temizlenmedi."
+                    : "Temp|W|Dosya yedeği doğrulanamadı. Geri Dönüşüm Kutusu temizlenmedi.");
+            }
             if (settings.PanoGecmisiniTemizle) ClearClipboard(result);
             result.Caches.RecordSummary(result, result.DeletedFiles - previousCount, result.ReclaimedBytes - previousBytes);
             if (settings.DirectXShaderOnbellegiTemizle || settings.KucukResimOnbellegiTemizle)
@@ -120,7 +151,7 @@ internal static class CleanupEngine
         Stage("Indirilenler", "İndirilenler temizliği", "İndirilenler klasöründeki eski dosyalar temizleniyor.", () =>
         {
             var downloads = IdleCarePaths.DownloadsDirectory;
-            if (!Directory.Exists(downloads) || !CleanupScope.CanScan(downloads))
+            if (!Directory.Exists(downloads) || !CleanupScope.CanScan(downloads, downloadStage: true))
             {
                 const string message = "İndirilenler klasörü açılamadı veya güvenli bir temizleme konumu değil. İşlem atlandı.";
                 result.Details.Add(message);
@@ -128,7 +159,13 @@ internal static class CleanupEngine
                 return;
             }
             var previousSkips = result.SkippedFiles;
-            CleanDownloads(settings, downloads, result, cancellationToken);
+            if (!CleanDownloads(settings, downloads, result, cancellationToken, backup))
+            {
+                result.SummaryLines.Add(result.Cycle?.DownloadsChanged == true
+                    ? "Indirilenler|W|Önceki oturumun yedeği korundu. Kalan indirmeler temizlenmedi."
+                    : "Indirilenler|W|İndirilenler için doğrulanmış yedek yok. Temizlik atlandı.");
+                return;
+            }
             result.SummaryLines.Add(result.SkippedFiles > previousSkips
                 ? "Indirilenler|W|Bazı indirmeler temizlenemedi. Ayrıntılar raporda."
                 : "Indirilenler|S|İndirilenler temizliği ayarlara göre tamamlandı.");
@@ -233,6 +270,7 @@ internal static class CleanupEngine
             ValidatingPlan = stepName == "GeriYukleme" && result.Cycle?.Resuming == true,
             WindowsUpdate = stepName is "WinUpdate" or "Suruculer" ? result.WindowsUpdate : null,
             UpdateSummary = result.SummaryLines.Where(line =>
+                line.StartsWith("DosyaYedegi|", StringComparison.Ordinal) ||
                 line.StartsWith("WinUpdate|", StringComparison.Ordinal) || line.StartsWith("Suruculer|", StringComparison.Ordinal)
                 || line.StartsWith("Uygulamalar|", StringComparison.Ordinal)).ToArray()
         });
@@ -579,8 +617,9 @@ internal static class CleanupEngine
         }, result, token);
     }
 
-    private static void CleanDownloads(MaintenanceSettings settings, string downloads, MaintenanceResult result, CancellationToken token)
+    internal static bool CleanDownloads(MaintenanceSettings settings, string downloads, MaintenanceResult result, CancellationToken token, BackupGuard backup)
     {
+        if (!backup.AllowsCleanup(downloads: true, token)) return false;
         var skippedBefore = result.SkippedFiles;
         var cutoff = DateTime.Now.AddDays(-settings.IndirilenlerGun);
         var count = 0;
@@ -592,8 +631,18 @@ internal static class CleanupEngine
             try
             {
                 if (!CleanupScope.IsCandidate(info, cutoff, downloads: true)) continue;
+                if (!backup.MatchesDownload(path, token))
+                {
+                    result.SkippedFiles++;
+                    result.Details.Add(UiTranslations.Translate("Yedekte bulunmayan veya değişen dosya korundu", settings.Language) + " · " + path);
+                    continue;
+                }
                 var size = info.Length;
+                token.ThrowIfCancellationRequested();
                 DeleteFile(path, settings.IndirilenlerGeriDonusumeGonder);
+                // If the user returns before this stage finishes, the next session
+                // must not replace the pre-cleanup copy with the now smaller folder.
+                if (settings.Backup.Enabled && result.Cycle is { } cycle) cycle.DownloadsChanged = true;
                 if (settings.IndirilenlerGeriDonusumeGonder)
                 {
                     result.RecycledFiles++;
@@ -619,6 +668,7 @@ internal static class CleanupEngine
             var action = settings.IndirilenlerGeriDonusumeGonder ? "Geri Dönüşüm Kutusu'na taşındı" : "kalıcı olarak silindi";
             result.Details.Add($"İndirilenler: {count:N0} dosya {action} ({MaintenanceResult.FormatBytes(bytes)}).");
         }
+        return true;
     }
 
     internal static bool ExpiredRecycleEntry(ReadOnlySpan<byte> header, DateTime cutoff)
@@ -756,11 +806,13 @@ internal static class CleanupEngine
 
     private static IEnumerable<string> SafeFiles(string root, MaintenanceSettings? appCachePolicy = null, Action? incomplete = null)
     {
+        var downloads = IdleCarePaths.DownloadsDirectory;
         var pending = new Stack<string>();
         pending.Push(root);
         while (pending.Count > 0)
         {
             var current = pending.Pop();
+            if (CleanupScope.InDownloads(current, downloads)) continue;
             foreach (var file in SafeTopLevelFiles(current, incomplete)) yield return file;
             foreach (var directory in SafeDirectories(current, incomplete))
             {
@@ -781,6 +833,7 @@ internal static class CleanupEngine
         {
             return Directory.EnumerateDirectories(path).Where(directory =>
             {
+                if (CleanupScope.InBackupStore(directory)) return false;
                 try { return (File.GetAttributes(directory) & FileAttributes.ReparsePoint) == 0; }
                 catch (IOException) { incomplete?.Invoke(); return false; }
                 catch (UnauthorizedAccessException) { incomplete?.Invoke(); return false; }

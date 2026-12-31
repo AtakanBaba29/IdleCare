@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.8.3/IdleCare-4.8.3-Setup.exe"><img src="docs/images/download-tr.png" width="290" alt="Windows x64 için IdleCare indir"></a>
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.9.0/IdleCare-4.9.0-Setup.exe"><img src="docs/images/download-tr.png" width="290" alt="Windows x64 için IdleCare indir"></a>
 </p>
 
 <p align="center">
-  <strong>v4.8.3</strong> · 42,2 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.8.3">Sürüm notları</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
+  <strong>v4.9.0</strong> · 42,2 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.9.0">Sürüm notları</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">Tüm sürümler</a>
 </p>
 
 <details>
@@ -25,12 +25,16 @@
 Bu komut kurulum dosyasının bağlantısını varsayılan tarayıcında açar. GitHub hesabı veya GitHub CLI gerekmez.
 
 ~~~powershell
-Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.8.3/IdleCare-4.8.3-Setup.exe'
+Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.9.0/IdleCare-4.9.0-Setup.exe'
 ~~~
 
 </details>
 
-## 4.8.3 ile gelenler
+## 4.9.0 ile gelenler
+
+**Yedekleme ve Geri Yükleme** sekmesinde Standart mod varsayılandır. Tam mod, bakımdan önce seçtiğin klasörleri yedekler. Yedek eksikse İndirilenler ve Geri Dönüşüm Kutusu temizliği atlanır.
+
+### Güncelleme denetimi
 
 - **Genel → IdleCare Güncellemelerini Denetle** artık GitHub istek sınırına ulaşıldığında sürüm bilgilerini doğrudan son kararlı sürümün dosyalarından alır.
 - Her iki yöntemde de kurulum dosyasının adresi, boyutu ve SHA-256 değeri doğrulanır.
@@ -48,9 +52,9 @@ Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.8.3
 
 ## İlk temizlik
 
-Kurulum için [`IdleCare-4.8.3-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.8.3/IdleCare-4.8.3-Setup.exe) dosyasını aç. Kurulum yönetici izni ister ve .NET 10 çalışma ortamını içerir. Türkçe, İngilizce veya Rusça seçebilirsin.
+Kurulum için [`IdleCare-4.9.0-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.9.0/IdleCare-4.9.0-Setup.exe) dosyasını aç. Kurulum yönetici izni ister ve .NET 10 çalışma ortamını içerir. Türkçe, İngilizce veya Rusça seçebilirsin.
 
-Kurulum dosyası dijital imzalı olmadığı için Windows bilinmeyen yayıncı uyarısı gösterebilir. Dosyanın SHA-256 değerini [sürüm notlarında belirtilen değerle](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.8.3) karşılaştırabilirsin.
+Kurulum dosyası dijital imzalı olmadığı için Windows bilinmeyen yayıncı uyarısı gösterebilir. Dosyanın SHA-256 değerini [sürüm notlarında belirtilen değerle](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.9.0) karşılaştırabilirsin.
 
 IdleCare zaten kuruluysa değişikliklerini kaydet. Devam eden bakım veya bekleyen yeniden başlatma varsa tamamlanmasını bekle. **Genel → IdleCare Güncellemelerini Denetle** seçeneğini kullan. IdleCare, kurulumu açmadan önce indirilen dosyanın SHA-256 değerini doğrular.
 
@@ -83,7 +87,7 @@ Yeni profilde **0 gün**, İndirilenler ve Geri Dönüşüm Kutusu temizliğini 
 <details>
 <summary>Hangi Windows sürümlerinde denendi?</summary>
 
-Otomatik kontroller Windows 11 x64 üzerinde çalıştırıldı. 4.8.3 sürümüne yükseltme henüz kurulu bir sistemde denenmedi. Windows 10 x64 üzerinde kurulum ve açılış henüz doğrulanmadı. Kullanılabilen güncelleme kaynakları bilgisayarda kurulu araçlara bağlıdır.
+Otomatik kontroller Windows 11 x64 üzerinde çalıştırıldı. 4.9.0 sürümüne yükseltme henüz kurulu bir sistemde denenmedi. Windows 10 x64 üzerinde kurulum ve açılış henüz doğrulanmadı. Kullanılabilen güncelleme kaynakları bilgisayarda kurulu araçlara bağlıdır.
 
 </details>
 
@@ -106,6 +110,6 @@ Windows’ta **Ayarlar → Uygulamalar** bölümünü aç. Kurulu uygulamalar ar
 
 ## Kaynak kodu ve geliştirme
 
-[v4.8.3 kaynak kodu](https://github.com/AtakanBaba29/IdleCare/tree/v4.8.3) · [Derleme kılavuzu](IdleCare.Desktop/README.md) · [Testler](IdleCare.CompatibilityTests) · [Kurulum betiği](IdleCare.Installer) · [Sürüm geçmişi](History.txt) · [Hata bildir](https://github.com/AtakanBaba29/IdleCare/issues/new?template=bug_report.md)
+[v4.9.0 kaynak kodu](https://github.com/AtakanBaba29/IdleCare/tree/v4.9.0) · [Derleme kılavuzu](IdleCare.Desktop/README.md) · [Testler](IdleCare.CompatibilityTests) · [Kurulum betiği](IdleCare.Installer) · [Sürüm geçmişi](History.txt) · [Hata bildir](https://github.com/AtakanBaba29/IdleCare/issues/new?template=bug_report.md)
 
 IdleCare, yapay zekâ tarafından üretilen kodlarla geliştirilen bir C# ve WPF uygulamasıdır. [MIT Lisansı](LICENSE) ile yayımlanır.

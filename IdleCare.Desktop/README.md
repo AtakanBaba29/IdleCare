@@ -1,6 +1,6 @@
 # IdleCare Desktop
 
-Windows masaüstü bakım uygulamasının C# / .NET 10 / WPF sürümü. Eski IdleCare `ayarlar.json` ayarları ilk açılışta korunarak yeni kullanıcı verisi klasörüne taşınır. Arayüzde yedi sekme bulunur. Genel, İzleme, Temizlik, Sistem ve Güncellemeler, Uygulamalar, Tanılama ve Onarım, Temizlik Geçmişi.
+Windows masaüstü bakım uygulamasının C# / .NET 10 / WPF sürümü. Eski IdleCare `ayarlar.json` ayarları ilk açılışta korunarak yeni kullanıcı verisi klasörüne taşınır. 4.9.0 sürümünde Temizlik sekmesinin yanında Yedekleme ve Geri Yükleme sekmesi bulunur.
 
 ## Bakım tercihleri ve sonuçları
 
@@ -39,21 +39,21 @@ dotnet build .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release
 Çalışma ortamını içeren tek dosyalı Windows x64 paketi için şu komutu kullanın.
 
 ```powershell
-dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.8.3-current
+dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ..\outputs\IdleCare-4.9.0-current
 ```
 
 ### Kurulum paketini oluşturma
 
-Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.8.3-current\IdleCare-4.8.3-Setup.exe` konumuna yazılır.
+Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.9.0-current\IdleCare-4.9.0-Setup.exe` konumuna yazılır.
 
 ~~~powershell
-$payload = '..\outputs\IdleCare-4.8.3-current'
+$payload = '..\outputs\IdleCare-4.9.0-current'
 dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -p:DebugType=None -o $payload
 if ($LASTEXITCODE -ne 0) { throw "Derleme başarısız." }
 Copy-Item -LiteralPath .\README.txt, .\History.txt -Destination $payload -Force
 ISCC.exe .\IdleCare.Installer\IdleCareSetup.iss
 if ($LASTEXITCODE -ne 0) { throw "Kurulum paketi oluşturulamadı." }
-.\IdleCare.Installer\New-UpdateManifest.ps1 -Installer "$payload\IdleCare-4.8.3-Setup.exe"
+.\IdleCare.Installer\New-UpdateManifest.ps1 -Installer "$payload\IdleCare-4.9.0-Setup.exe"
 ~~~
 
 ISCC.exe komutu bulunamazsa Inno Setup derleyicisinin tam yolunu kullanın.

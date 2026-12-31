@@ -91,7 +91,7 @@ public partial class MainWindow
         settings.ResetBase &= settings.EskiBilesenleriTemizle;
         settings.YenidenBaslatmaHemen &= settings.GuvenliYenidenBaslat;
         if (LanguageCombo.SelectedValue is string language) settings.Language = language;
-        return true;
+        return TryReadBackupSettings(settings);
     }
 
     private void RevealInvalidEditor(TextBox editor)
@@ -150,7 +150,7 @@ public partial class MainWindow
     }
 
     private bool HasUnsavedSettings() =>
-        _settingEditors.Any(pair => _savedEditorValues.TryGetValue(pair.Key, out var saved) &&
+        BackupSettingsChanged() || _settingEditors.Any(pair => _savedEditorValues.TryGetValue(pair.Key, out var saved) &&
                 saved != EditorValue(pair.Value));
 
     private static string EditorValue(FrameworkElement editor) => editor switch

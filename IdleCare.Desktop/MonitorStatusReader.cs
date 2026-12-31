@@ -35,7 +35,8 @@ public static class MonitorStatusReader
 
     internal static readonly Step[] Steps =
     [
-        new("GeriYukleme", "Geri yükleme noktası", 25), new("Temp", "Geçici dosyalar", 5),
+        new("GeriYukleme", "Geri yükleme noktası", 25), new("DosyaYedegi", "Dosya yedeği", 60),
+        new("Temp", "Geçici dosyalar", 5),
         new("Indirilenler", "İndirilenler temizliği", 3), new("Onbellek", "Önbellekler (DNS/Store)", 10),
         new("Disk", "Disk ve sistem sağlığı", 5), new("Olaylar", "Olay günlüğü taraması", 3),
         new("WinUpdate", "Windows güncellemeleri", 45), new("Suruculer", "Sürücü güncellemeleri", 30),
@@ -145,7 +146,9 @@ public static class MonitorStatusReader
                     new(" " + AppBatchProgress.Ratio(apps.Updated, apps.Total, settings.Language), "Green", true)
                 ]));
             }
-            if ((active.StepName == "Uygulamalar" || active.Info?.StartsWith("Windows Update · ") == true) && !string.IsNullOrWhiteSpace(active.Info))
+            if (active.StepName == "DosyaYedegi" && !string.IsNullOrWhiteSpace(active.Info))
+                lines.Add(new MonitorLine([new("Dosya yedeği"), new("   ·   "), new(active.Info, "Cyan")]));
+            else if ((active.StepName == "Uygulamalar" || active.Info?.StartsWith("Windows Update · ") == true) && !string.IsNullOrWhiteSpace(active.Info))
                 lines.Add(MonitorLine.Pair(active.StepName == "Uygulamalar" ? "Uygulamalar  : " : "Windows Update: ", active.Info, "Cyan"));
             if (!applicationUpdateOnly)
                 lines.Add(new MonitorLine([new("Tahmini ilerleme: ", "Gray"), new('[' + GetBar(estimate.Percent / 100d, 24) + ']', "Cyan"), new($" %{estimate.Percent}  ({estimate.Processed}/{steps.Length} adım)", "White")]));

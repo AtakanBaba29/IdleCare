@@ -96,12 +96,15 @@ public sealed class MaintenanceService
     }
 
     internal static T ExecuteWithMaintenanceLock<T>(Func<T> operation) => Gate.Run(operation);
+    internal static T ExecuteFileOperation<T>(Func<T> operation) => Gate.Run(operation, fileOperation: true);
 }
 
 internal sealed class MaintenanceBlockedException(string message) : InvalidOperationException(message);
 
 internal sealed class MaintenanceGate(string mutexName, Func<bool> restartPending, Func<bool> restoreOpen, Func<bool>? memoryOpen = null)
 {
+    internal const string FileBusy = "Dosya yedekleme veya geri yükleme sürüyor.";
+    private readonly string _files = mutexName + ".Files";
     internal const string MemoryBusy = "Windows Bellek Tanılama açık. Pencereyi kapattıktan sonra tekrar deneyin.";
     internal const string RestoreBusy = "Sistem Geri Yükleme sihirbazı açık. Pencereyi kapattıktan sonra tekrar deneyin.";
     internal const string RestoreUnknown = "Sistem Geri Yükleme durumu denetlenemedi. Daha sonra tekrar deneyin.";
@@ -113,7 +116,31 @@ internal sealed class MaintenanceGate(string mutexName, Func<bool> restartPendin
             or UnauthorizedAccessException) { return RestoreUnknown; }
     }
 
-    internal T Run<T>(Func<T> operation, bool allowDuringRestore = false)
+    // The window can await a file picker, a conflict prompt or an elevated helper.
+    // Keep a handle for the entire batch, never a thread-owned mutex across await.
+    internal IDisposable ReserveFiles() => Run(() =>
+    {
+        var marker = new EventWaitHandle(false, EventResetMode.ManualReset, _files, out var created);
+        if (created) return marker;
+        marker.Dispose();
+        throw new MaintenanceBlockedException(FileBusy);
+    });
+
+    internal bool FileOperationActive
+    {
+        get
+        {
+            try
+            {
+                if (!EventWaitHandle.TryOpenExisting(_files, out var marker)) return false;
+                marker.Dispose();
+                return true;
+            }
+            catch (UnauthorizedAccessException) { return true; }
+        }
+    }
+
+    internal T Run<T>(Func<T> operation, bool allowDuringRestore = false, bool fileOperation = false)
     {
         using var mutex = new Mutex(false, mutexName);
         var ownsMutex = false;
@@ -135,6 +162,8 @@ internal sealed class MaintenanceGate(string mutexName, Func<bool> restartPendin
             // is open. Check after acquiring the same lock used to publish it.
             if (restartPending())
                 throw new MaintenanceBlockedException("Yeniden başlatma bekleniyor.");
+            if (!fileOperation && FileOperationActive)
+                throw new MaintenanceBlockedException(FileBusy);
             if (!allowDuringRestore && RestoreBlockReason() is { } reason)
                 throw new MaintenanceBlockedException(reason);
             return operation();

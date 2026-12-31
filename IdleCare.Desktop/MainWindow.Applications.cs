@@ -34,6 +34,10 @@ public partial class MainWindow
             RefreshStartupEntries();
             RefreshMonitoringControls();
         }
+        else if (MainTabs.SelectedItem == BackupTab)
+        {
+            RefreshBackupView();
+        }
         else if (MainTabs.SelectedItem == CleanupHistoryTab)
         {
             RefreshCleanupHistory();

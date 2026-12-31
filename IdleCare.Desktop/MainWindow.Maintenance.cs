@@ -236,6 +236,7 @@ public partial class MainWindow
         }
 
         SetStatus(FooterText, _statusMessages[MaintenanceStatusText]);
+        if (MainTabs.SelectedItem == BackupTab) RefreshBackupView();
         RefreshMonitoring();
         RefreshMonitoringControls();
         UpdateStatusPolling();
@@ -331,6 +332,7 @@ public partial class MainWindow
             _applicationUpdateOnly = false;
             _maintenanceStepName = "Temp";
             _maintenanceStepLabel = "Geçici dosyalar";
+            if (MainTabs.SelectedItem == BackupTab) RefreshBackupView();
             RunNowButton.IsEnabled = true;
             CancelButton.IsEnabled = false;
             RefreshMonitoring();

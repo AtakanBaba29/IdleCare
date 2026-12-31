@@ -7,6 +7,12 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is [SharedDesktopRestore.Command, ..])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            Shutdown(await SharedDesktopRestore.RunAsync(e.Args));
+            return;
+        }
         if (e.Args.Length == 1 && e.Args[0] == "--refresh-stopped-monitor")
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
