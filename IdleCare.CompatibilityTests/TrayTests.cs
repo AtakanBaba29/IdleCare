@@ -9,6 +9,7 @@ internal static class TrayTests
     {
         CheckTimes(check);
         CheckStyle(check);
+        CheckReplacement(check);
         var idle = new TrayState(true, false, false, null, false);
         var busy = idle with { Busy = true, Visible = true };
         var paused = idle with { PauseUntil = DateTimeOffset.UtcNow.AddHours(1) };
@@ -52,6 +53,38 @@ internal static class TrayTests
         check(TrayNative.UnpackPoint(unchecked((int)0xFFFEFFFF)) == (-1, -2), "signed coordinates on secondary display");
         CheckWorkerResults(check);
         CheckWindowWait(check);
+    }
+
+    private static void CheckReplacement(Action<bool, string> check)
+    {
+        var released = new List<nint>();
+        int created = 0;
+        nint shown = 123;
+        bool Publish(nint icon) { shown = icon; return true; }
+        var key = new TrayFrame("tile", "56", false, 16, false);
+        using (var slot = new TrayIconSlot(shown, frame => frame.Size == 0 ? 0 : ++created, released.Add))
+        {
+            check(slot.Apply(key, Publish) && slot.Apply(key, Publish) && created == 1 && shown == 1,
+                "repeated tray state does not redraw");
+            check(!slot.Apply(key with { Size = 20 }, _ => false) && released.SequenceEqual([(nint)2]) && shown == 1,
+                "a failed shell update keeps the previous icon and frees only the candidate");
+            check(slot.Apply(key with { Light = true }, Publish) && shown == 3 && released.Contains(1),
+                "theme changes replace the visible icon");
+            check(!slot.Apply(key with { Size = 0 }, Publish) && shown == 123 && released.Contains(3),
+                "a rendering failure restores the application icon");
+            check(slot.Apply(key, Publish) && slot.Apply(null, Publish) && shown == 123 && released.Contains(4),
+                "switching to classic releases the live icon");
+        }
+        check(released.Order().SequenceEqual(new nint[] { 1, 2, 3, 4, 123 }), "each native tray handle is released once");
+        var sleeping = new TrayIndicator(TrayPhase.Scheduled, "1H", TimeSpan.FromMinutes(93));
+        check(sleeping.NextRefresh() is { TotalMinutes: >= 33 and < 34 } &&
+            new TrayIndicator(TrayPhase.Waiting, "clock").NextRefresh() == null, "no continuous idle tray polling");
+        foreach (var lang in new[] { "tr-TR", "en-US", "ru-RU" })
+        {
+            var tip = sleeping.Tooltip(lang);
+            check(tip.Contains("33") && tip.Length < 128 &&
+                (lang == "tr-TR" || !tip.Contains("Sonraki")), "localized tray time " + lang);
+        }
     }
 
     private static void CheckStyle(Action<bool, string> check)

@@ -1,4 +1,9 @@
 {
+  "Bakım sürüyor · Tahmini kalan süre {0}": ["Bakım sürüyor · Tahmini kalan süre {0}","Maintenance in progress · About {0} remaining","Идёт обслуживание · Осталось примерно {0}"],
+  "Sonraki bakım zamanı hesaplanamıyor.": ["Sonraki bakım zamanı hesaplanamıyor.","Next maintenance time unavailable.","Не удалось определить время следующего обслуживания."],
+  "Bakım için uygun koşullar bekleniyor.": ["Bakım için uygun koşullar bekleniyor.","Waiting for maintenance conditions.","Ожидание условий для обслуживания."],
+  "Otomatik bakım ertelendi · Kalan süre {0}": ["Otomatik bakım ertelendi · Kalan süre {0}","Automatic maintenance deferred · {0} remaining","Обслуживание отложено · Осталось {0}"],
+  "Sonraki bakım en erken {0} sonra.": ["Sonraki bakım en erken {0} sonra.","Next maintenance in {0} at the earliest.","Следующее обслуживание не раньше чем через {0}."],
   "Tepsi simgesi": ["Tepsi simgesi","Tray icon","Значок в трее"],
   "Mavi karo": ["Mavi karo","Blue tile","Синяя плитка"],
   "Zaman halkası": ["Zaman halkası","Time ring","Кольцо времени"],

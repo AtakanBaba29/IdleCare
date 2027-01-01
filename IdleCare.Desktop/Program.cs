@@ -28,7 +28,7 @@ internal static class Program
         {
             requested.TrySetResult();
             return ready.Task;
-        }, efficiency, stop.Token, tray.SetLanguage);
+        }, efficiency, stop.Token, tray.SetPreferences);
         if (Task.WhenAny(requested.Task, monitor).GetAwaiter().GetResult() == requested.Task)
             RunNotificationHost(ready, monitor);
         try { monitor.GetAwaiter().GetResult(); }

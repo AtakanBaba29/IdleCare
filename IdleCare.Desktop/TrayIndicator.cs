@@ -8,6 +8,25 @@ internal readonly record struct TrayIndicator(TrayPhase Phase, string Glyph, Tim
 {
     internal bool Running => Phase == TrayPhase.Running;
 
+    internal string Tooltip(string language)
+    {
+        var message = Phase switch
+        {
+            TrayPhase.Running when Glyph == "?" => "İşlem sürüyor · Kalan süre hesaplanamıyor",
+            TrayPhase.Running => "Bakım sürüyor · Tahmini kalan süre {0}",
+            TrayPhase.Off => "İzleme kapalı",
+            TrayPhase.Restart => "Yeniden başlatma bekleniyor.",
+            TrayPhase.Invalid => "Sonraki bakım zamanı hesaplanamıyor.",
+            TrayPhase.Waiting => "Bakım için uygun koşullar bekleniyor.",
+            TrayPhase.Deferred => "Otomatik bakım ertelendi · Kalan süre {0}",
+            _ => "Sonraki bakım en erken {0} sonra."
+        };
+        var text = UiTranslations.Translate(message, language);
+        if (Remaining > TimeSpan.Zero)
+            text = text.Replace("{0}", MonitorStatusReader.FormatSpan(Remaining, language), StringComparison.Ordinal);
+        return "IdleCare · " + text;
+    }
+
     internal static TrayIndicator Resolve(MaintenanceSettings settings, bool monitoring, DateTimeOffset now,
         DateTimeOffset? pauseUntil, MonitorStatusReader.Estimate? active, bool restarting)
     {

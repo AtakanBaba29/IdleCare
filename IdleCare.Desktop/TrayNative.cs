@@ -119,6 +119,7 @@ internal static class TrayNative
     [DllImport("user32.dll")] internal static extern bool DestroyMenu(nint menu);
     [DllImport("user32.dll")] internal static extern bool EndMenu();
     [DllImport("user32.dll")] internal static extern bool DestroyIcon(nint icon);
+    [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(nint window);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] internal static extern uint ExtractIconExW(string path, int index, out nint large, out nint small, uint count);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] internal static extern bool Shell_NotifyIconW(uint action, in IconData data);
     [DllImport("user32.dll")] private static extern bool SystemParametersInfoW(uint action, uint size, ref HighContrast data, uint flags);

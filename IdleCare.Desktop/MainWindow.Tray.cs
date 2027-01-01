@@ -87,7 +87,7 @@ public partial class MainWindow
 
     private void EditorReady()
     {
-        _localTray?.SetLanguage(_settings.Language);
+        _localTray?.SetPreferences(_settings);
         _editorReady = true;
         while (_startupActions.TryDequeue(out var action))
             Dispatcher.BeginInvoke(new Action(() => HandleTrayAction(action)));
@@ -110,7 +110,7 @@ public partial class MainWindow
         // Never leave a hidden editor (or an unsaved draft) without a way back.
         if (!TrayBridge.HasIcon)
         {
-            _localTray ??= new TrayHost(language: _settings.Language);
+            _localTray ??= new TrayHost(preferences: _settings);
             if (!_localTray.Available)
             {
                 ReleaseLocalTray();

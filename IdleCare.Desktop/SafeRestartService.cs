@@ -119,6 +119,7 @@ internal static class SafeRestartService
         {
             File.WriteAllText(temporary, JsonSerializer.Serialize(payload));
             File.Move(temporary, path, overwrite: true);
+            TrayBridge.NotifyIndicator();
         }
         finally { File.Delete(temporary); }
     }
@@ -128,6 +129,7 @@ internal static class SafeRestartService
         IdleCarePaths.ClearSignal("restart.cancel");
         try { File.Delete(Path.Combine(directory, "restart.json")); } catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+        TrayBridge.NotifyIndicator();
     }
 
 }

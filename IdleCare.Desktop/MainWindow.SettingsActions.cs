@@ -166,6 +166,7 @@ public partial class MainWindow
         IReadOnlyList<InstalledAppEntry>? versionChanges = null, bool resetVersions = false)
     {
         await _settingsStore.SaveAsync(settings, versionChanges, resetVersions);
+        TrayBridge.NotifyIndicator(settingsChanged: true);
         var languageChanged = _settings.Language != settings.Language;
         _settings = settings;
         _settingsRevision++;

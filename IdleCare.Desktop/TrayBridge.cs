@@ -11,10 +11,20 @@ internal static class TrayBridge
     internal static readonly string FallbackClass = Key + ".Tray";
     internal static readonly uint UiMessage = RegisterWindowMessageW(Key + ".WindowCommand");
     internal static readonly uint StopMessage = RegisterWindowMessageW(Key + ".FinishMonitoring");
+    internal static readonly uint IndicatorMessage = RegisterWindowMessageW(Key + ".Indicator");
     internal const string Ready = "IdleCare.IconReady";
     internal const string Working = "IdleCare.Working";
 
     internal static nint Monitor => FindWindowW(MonitorClass, null);
+    // Only a hint. The recipient reads its own trusted settings and validates
+    // live worker ownership rather than accepting progress via window messages.
+    internal static void NotifyIndicator(bool settingsChanged = false)
+    {
+        if (IndicatorMessage == 0) return;
+        var tray = Monitor;
+        if (tray == 0) tray = FindWindowW(FallbackClass, null);
+        if (tray != 0) PostMessageW(tray, IndicatorMessage, settingsChanged ? 1u : 0u);
+    }
     internal static bool HasIcon
     {
         get

@@ -18,7 +18,7 @@ public static class BackgroundMonitor
     public static Task RunAsync(CancellationToken cancellationToken) => RunAsync(cancellationToken, null);
 
     internal static async Task RunAsync(CancellationToken cancellationToken, Func<Task>? prepareNotifications,
-        MonitorEfficiency? efficiency = null, CancellationToken stopAfterWork = default, Action<string>? setLanguage = null)
+        MonitorEfficiency? efficiency = null, CancellationToken stopAfterWork = default, Action<MaintenanceSettings>? setPreferences = null)
     {
         // Exit must wake idle waits without cancelling maintenance, history writes
         // or the restart decision. Only the original token reaches active work.
@@ -57,7 +57,7 @@ public static class BackgroundMonitor
                         || settingsStore.LastLoadWarning is not null)
                     {
                         settings = await settingsStore.LoadMonitorAsync();
-                        setLanguage?.Invoke(settings.Language);
+                        setPreferences?.Invoke(settings);
                         // Absent pause files are the normal case. The preflight below
                         // always checks the actual file before starting work.
                         pauseUntil = File.Exists(pause.FilePath) ? pause.ActiveUntil(DateTimeOffset.Now) : null;
@@ -423,7 +423,9 @@ public static class BackgroundMonitor
             Pid = Environment.ProcessId,
             Manual = manual
         };
-        return PublishSnapshot(path, JsonSerializer.Serialize(payload));
+        var written = PublishSnapshot(path, JsonSerializer.Serialize(payload));
+        if (written) TrayBridge.NotifyIndicator();
+        return written;
     }
 
     private static bool PublishSnapshot(string path, string json)
@@ -538,6 +540,7 @@ public static class BackgroundMonitor
         try { File.Delete(Path.Combine(IdleCarePaths.UserStateDirectory, "durum-elle.json")); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+        TrayBridge.NotifyIndicator();
     }
 
     private static bool WriteProgressState(string directory, DateTimeOffset lastRun, DateTimeOffset lastHeavy, MaintenanceProgress progress, StepHistory stepDurations)

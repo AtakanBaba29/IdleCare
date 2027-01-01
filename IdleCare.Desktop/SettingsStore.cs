@@ -146,6 +146,18 @@ public sealed class SettingsStore
         return LoadLastRun(Normalize(settings));
     }
 
+    // A live ETA needs the full set of enabled steps, whereas the idle
+    // monitor reads only scheduling fields. Never migrate or repair files here.
+    internal static MaintenanceSettings ReadTraySettings()
+    {
+        var store = new SettingsStore(IdleCarePaths.UserStateDirectory);
+        var path = store.CurrentSettingsPath();
+        if (path == null) return store.LoadLastRun(new MaintenanceSettings());
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        var settings = JsonSerializer.Deserialize<MaintenanceSettings>(input, JsonOptions) ?? throw new JsonException();
+        return store.LoadLastRun(Normalize(settings));
+    }
+
     public Task SaveLanguageAsync(string language)
     {
         WithSaveLock(() =>

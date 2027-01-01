@@ -4,7 +4,7 @@ namespace IdleCare.Desktop;
 
 // The logon monitor normally owns the icon. When monitoring is disabled,
 // a hidden editor can host the same native shell without enabling maintenance.
-internal sealed class TrayHost : IDisposable
+internal sealed partial class TrayHost : IDisposable
 {
     private readonly Action? _stopMonitor;
     private readonly Thread _thread;
@@ -21,10 +21,11 @@ internal sealed class TrayHost : IDisposable
     private volatile bool _disposed;
     private bool Monitoring => _stopMonitor != null;
 
-    internal TrayHost(Action? stopMonitor = null, string? language = null)
+    internal TrayHost(Action? stopMonitor = null, MaintenanceSettings? preferences = null)
     {
         _stopMonitor = stopMonitor;
-        _language = language ?? MaintenanceSettings.DefaultLanguage(System.Globalization.CultureInfo.CurrentUICulture);
+        _preferences = preferences;
+        _language = preferences?.Language ?? MaintenanceSettings.DefaultLanguage(System.Globalization.CultureInfo.CurrentUICulture);
         _procedure = ProcessMessage;
         _thread = new Thread(Run) { IsBackground = true, Name = "IdleCare tray" };
         _thread.SetApartmentState(ApartmentState.STA);
@@ -32,9 +33,13 @@ internal sealed class TrayHost : IDisposable
     }
 
     internal bool Available => _started.Task.Wait(TimeSpan.FromSeconds(4)) && _started.Task.Result;
-    // Reuse the monitor's settings watcher. Shell callbacks must never wait
-    // for the settings writer's mutex or migrate settings on a mouse move.
-    internal void SetLanguage(string language) => _language = language;
+    internal void SetPreferences(MaintenanceSettings preferences)
+    {
+        _preferences = preferences;
+        _language = preferences.Language;
+        if (_window != 0 && TrayBridge.IndicatorMessage != 0)
+            PostMessageW(_window, TrayBridge.IndicatorMessage);
+    }
 
     private void Run()
     {
@@ -54,6 +59,8 @@ internal sealed class TrayHost : IDisposable
             if (_window == 0) return;
             if (_taskbarCreated != 0) ChangeWindowMessageFilterEx(_window, _taskbarCreated, 1, 0);
             ChangeWindowMessageFilterEx(_window, Callback, 1, 0);
+            if (TrayBridge.IndicatorMessage != 0)
+                ChangeWindowMessageFilterEx(_window, TrayBridge.IndicatorMessage, 1, 0);
             if (Monitoring && TrayBridge.StopMessage != 0)
                 ChangeWindowMessageFilterEx(_window, TrayBridge.StopMessage, 1, 0);
             if (Environment.ProcessPath is not { } exe) return;
@@ -66,6 +73,7 @@ internal sealed class TrayHost : IDisposable
                 Flags = 1 | 2 | 4 | 0x80, CallbackMessage = Callback, Version = 4,
                 Tip = "IdleCare", Info = "", Title = ""
             };
+            _icons = new TrayIconSlot(_icon.Icon, static frame => frame.Create(), static icon => DestroyIcon(icon));
             AddIcon();
             _started.TrySetResult(_added);
             while (!_disposed && GetMessageW(out var msg, 0, 0, 0) > 0)
@@ -84,7 +92,7 @@ internal sealed class TrayHost : IDisposable
                 DestroyWindow(_window);
                 _window = 0;
             }
-            if (_icon.Icon != 0) DestroyIcon(_icon.Icon);
+            _icons?.Dispose();
             if (registered) UnregisterClassW(name, instance);
             if (Monitoring && registered) TrayBridge.Send(TrayBridge.Window, TrayCommand.MonitorGone);
             GC.KeepAlive(_procedure);
@@ -104,6 +112,8 @@ internal sealed class TrayHost : IDisposable
         {
             _retries = 0;
             SetPropW(_window, TrayBridge.Ready, 1);
+            _iconSize = 0;
+            QueueIndicator();
             if (Monitoring) TrayBridge.Send(TrayBridge.Window, TrayCommand.MonitorReady);
         }
         else
@@ -137,9 +147,30 @@ internal sealed class TrayHost : IDisposable
                 _stopMonitor!();
                 return 0;
             }
+            if (message != 0 && message == TrayBridge.IndicatorMessage)
+            {
+                _reloadPreferences |= w == 1;
+                QueueIndicator();
+                return 0;
+            }
             switch (message)
             {
                 case TrayNative.Timer when w == 1: AddIcon(); return 0;
+                case TrayNative.Timer when w == IndicatorTimer:
+                    _queued = false;
+                    RefreshIndicator();
+                    return 0;
+                case 0x001a: // WM_SETTINGCHANGE
+                case 0x031a: // WM_THEMECHANGED
+                case 0x007e: // WM_DISPLAYCHANGE
+                case 0x02e0: // WM_DPICHANGED
+                    _iconSize = 0;
+                    QueueIndicator();
+                    break;
+                case 0x001e: // WM_TIMECHANGE
+                case 0x0218 when w is 7 or 18: // WM_POWERBROADCAST resume
+                    QueueIndicator();
+                    break;
                 case Close when !_disposed:
                     // An external WM_CLOSE must not strand a hidden settings editor.
                     if (Monitoring) _stopMonitor!();
@@ -184,10 +215,21 @@ internal sealed class TrayHost : IDisposable
     private string T(string text) => UiTranslations.Translate(text, _language);
     private void RefreshTip(TrayState state)
     {
-        var tip = "IdleCare · " + T(state.Status);
+        if (_preferences is { TrayIconStyle: not "classic" })
+        {
+            RefreshIndicator(hover: true);
+            return;
+        }
+        SetTip("IdleCare · " + T(state.Status));
+    }
+
+    private void SetTip(string tip)
+    {
         if (tip == _icon.Tip) return;
-        _icon.Tip = tip;
-        Shell_NotifyIconW(Modify, _icon);
+        var update = _icon;
+        update.Flags = 4;
+        update.Tip = tip;
+        if (Shell_NotifyIconW(Modify, update)) _icon.Tip = tip;
     }
 
     private void ShowMenu(int packed)
