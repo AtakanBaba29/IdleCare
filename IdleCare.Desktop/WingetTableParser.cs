@@ -60,12 +60,11 @@ internal static class WingetTableParser
         tableFound = false;
         rejectedRows = 0;
         var entries = new List<WingetUpgradeEntry>();
-        var seen = new HashSet<PackageKey>();
+        var offers = new List<(Row Row, UpgradeSection Section)>();
         foreach (var table in ReadTables(output))
         {
             if (!table.HasAvailable || !table.HasSource) continue;
             tableFound = true;
-            if (table.Section == UpgradeSection.Blocked) continue;
             foreach (var line in table.Rows)
             {
                 if (table.EmptyTarget(line) || !TryReadRow(line, true, true, out var row)) continue;
@@ -75,11 +74,25 @@ internal static class WingetTableParser
                     if (IsPackageId(row.Id) || IsVersion(row.Current) || IsVersion(row.Available)) rejectedRows++;
                     continue;
                 }
-                // Only suppress an exact match. "< 4.0" can still upgrade to 4.0.
-                if (row.Current.Equals(row.Available, StringComparison.OrdinalIgnoreCase)) continue;
-                if (seen.Add(new PackageKey(row.Id, row.Source)))
-                    entries.Add(new(row.Id, row.Name, row.Current, row.Available, row.Source, table.Section == UpgradeSection.Explicit));
+                offers.Add((row, table.Section));
             }
+        }
+        // An exact upgrade command addresses one ID and source, even when
+        // WinGet lists multiple registrations or repeats a package under a pin.
+        foreach (var group in offers.GroupBy(item => new PackageKey(item.Row.Id, item.Row.Source)))
+        {
+            if (group.Any(item => item.Section == UpgradeSection.Blocked)) continue;
+            var row = group.First().Row;
+            if (group.Any(item => !row.Current.Equals(item.Row.Current, StringComparison.OrdinalIgnoreCase)
+                || !row.Available.Equals(item.Row.Available, StringComparison.OrdinalIgnoreCase)))
+            {
+                rejectedRows += group.Count();
+                continue;
+            }
+            // Only suppress an exact match. "< 4.0" can still upgrade to 4.0.
+            if (row.Current.Equals(row.Available, StringComparison.OrdinalIgnoreCase)) continue;
+            entries.Add(new(row.Id, row.Name, row.Current, row.Available, row.Source,
+                group.Any(item => item.Section == UpgradeSection.Explicit)));
         }
         return entries;
     }

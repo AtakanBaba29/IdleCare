@@ -153,7 +153,8 @@ public static class MonitorStatusReader
         var recentApp = active is null && !restartActive && appResult is not null
             && Recent(appResult.UpdatedTick, appResult.Updated)
             && (!recentState || (appResult.UpdatedTick.HasValue && state.UpdatedTick.HasValue
-                ? appResult.UpdatedTick >= state.UpdatedTick : appResult.Updated >= reported));
+                && appResult.UpdatedTick != state.UpdatedTick
+                ? appResult.UpdatedTick > state.UpdatedTick : appResult.Updated >= reported));
         var recentCompletion = recentState && state.Outcome == "Completed" && state.UpdatedTick.HasValue;
         var lines = new List<MonitorLine>();
         var outcome = state.Outcome ?? LegacyOutcome(state);
@@ -227,6 +228,8 @@ public static class MonitorStatusReader
                 // worker's last progress record is not an idle status.
                 var info = background is { Phase: "Idle" } ? background.Info : null;
                 if (task == 4 && !string.IsNullOrWhiteSpace(info) && info != AutomaticMaintenancePause.WaitingMessage
+                    && info != state.Cleanup
+                    && !(state.Cleanup != null && info.Contains('•') && info == UiTranslations.Translate(state.Cleanup, settings.Language))
                     && info != AutomaticCycle.PausedMessage
                     && info != MaintenancePlan.InvalidLastRun
                     && !info.StartsWith("Bakım aralığı bekleniyor", StringComparison.Ordinal))

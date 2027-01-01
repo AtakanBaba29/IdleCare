@@ -38,6 +38,12 @@ internal static class OutcomeAuditTests
         foreach (var language in new[] { "tr-TR", "en-US", "ru-RU" })
         {
             var notice = WindowsNotificationService.MaintenanceNotice(language, missingHistory);
+            var idle = new MonitorStatusReader.Status("Idle", null, null, missingHistory.SummaryForLanguage(language),
+                0, 0, null, now.LocalDateTime, 0, false, null, null);
+            var screen = MonitorStatusReader.Compose(new MaintenanceSettings { Language = language }, state,
+                null, idle, null, null, 4, now.LocalDateTime, 2001);
+            check(screen.SelectMany(l => l.Segments).Count(s => s.Text == state.Cleanup || s.Text == idle.Info) == 1,
+                "automatic maintenance summary appears once " + language);
             check(notice.Title == UiTranslations.Translate(MaintenanceResult.Title("Warnings"), language) &&
                 notice.Message.Contains(UiTranslations.Translate(warning, language)),
                 "Windows notification reports the same history warning in " + language);

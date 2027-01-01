@@ -145,6 +145,12 @@ internal static class EtaTests
         }
         var ended = package with { Phase = "Failed", UpdatedTick = 20000, Apps = null };
         var failed = View(state, appResult: ended);
+        var tied = state with { UpdatedTick = ended.UpdatedTick, ReportedAt = now.LocalDateTime };
+        check(View(tied, appResult: ended with { Updated = now.LocalDateTime.AddMilliseconds(-3) }).Contains("Bakım tamamlandı"),
+            "results that tie on uptime show the later maintenance result");
+        check(View(tied with { ReportedAt = now.LocalDateTime.AddMilliseconds(-3) },
+            appResult: ended with { Updated = now.LocalDateTime }).Contains("Uygulama güncellemesi başarısız"),
+            "results that tie on uptime show the later app result");
         check(failed.Contains("Uygulama güncellemesi başarısız") && !failed.Contains("Bakım tamamlandı"), "app error supersedes old success");
         check(View(state, appResult: ended with { Phase = "Cancelled" }).Contains("Uygulama güncellemesi iptal edildi"),
             "app cancellation preserved");

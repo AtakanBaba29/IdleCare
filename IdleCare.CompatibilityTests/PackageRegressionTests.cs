@@ -19,6 +19,20 @@ internal static class PackageRegressionTests
                 && row.Available == "" && row.Name == "Visual C++ Redistributable"),
                 "WinGet verification retains the real ID and version when the target column is blank " + fields[0]);
             var offers = WingetTableParser.ParseUpgrades(table, out var found, out var rejected);
+            var repeat = Line("Editor", "vendor.editor", "1.0", "2.0", "WinGet");
+            var alternate = Line("Editor", "Vendor.Editor", "1.0", "3.0", "other");
+            var duplicate = WingetTableParser.ParseUpgrades(string.Join('\n', table, repeat, alternate), out _, out var errors);
+            check(duplicate.Count == 2 && errors == 0, "duplicate target retains distinct sources " + fields[0]);
+            foreach (var mismatch in new[] { ("1.0", "3.0"), ("0.9", "2.0"), ("2.0", "2.0") })
+            {
+                var conflict = Line("Editor", "vendor.editor", mismatch.Item1, mismatch.Item2, "WinGet");
+                var filtered = WingetTableParser.ParseUpgrades(string.Join('\n', table, conflict, repeat, alternate), out _, out errors);
+                check(filtered is [{ Source: "other" }] && errors > 0, "conflicting WinGet versions cannot select the first row " + fields[0]);
+            }
+            var manual = WingetTableParser.ParseUpgrades(table + "\n\nPackages require explicit targeting:\n" + table, out _, out _);
+            check(manual is [{ RequiresExplicitUpgrade: true }], "duplicate target keeps explicit-only restriction " + fields[0]);
+            var pinned = WingetTableParser.ParseUpgrades(table + "\n\nPackages with a pin that needs to be removed:\n" + table, out _, out _);
+            check(pinned.Count == 0, "duplicate target respects blocked section " + fields[0]);
             check(found && rejected == 0 && offers is [{ Id: "Vendor.Editor", Available: "2.0" }],
                 "an empty target cannot turn a display name into an upgrade " + fields[0]);
             var mixed = string.Join('\n', table,
