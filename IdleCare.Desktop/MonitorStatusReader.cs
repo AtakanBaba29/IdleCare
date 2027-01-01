@@ -55,14 +55,12 @@ public static class MonitorStatusReader
         bool applicationUpdateOnly = false)
     {
         var now = DateTime.Now;
-        var state = ReadState();
-        if (settings.LastMaintenanceAt is { } lastMaintenance && lastMaintenance.LocalDateTime > state.LastRun)
-            state = state with { LastRun = lastMaintenance.LocalDateTime, Done = [], Summary = [], Outcome = null, Cleanup = null };
+        var state = CurrentState(settings);
         var background = ReadStatus("durum.json");
         var manual = ReadStatus("durum-elle.json");
         var restart = ReadStatus("restart.json");
         var task = GetCachedScheduledTaskState();
-        var active = IsLiveMaintenance(manual) ? manual : IsLiveMaintenance(background) ? background : null;
+        var active = ActiveStatus(manual, background);
         if (localMaintenanceRunning && active is null)
         {
             active = new Status("Bakim", localMaintenanceMessage ?? "C# bakım adımı çalışıyor", localStepName ?? "Local", localMaintenanceMessage, -1, 0,
@@ -76,8 +74,34 @@ public static class MonitorStatusReader
         return lines;
     }
 
-    internal static List<MonitorLine> Compose(MaintenanceSettings settings, State state, Status? active,
-        Status? background, Status? appResult, Status? restart, int? task, DateTime now, long tick)
+    private static State CurrentState(MaintenanceSettings settings)
+    {
+        var state = ReadState();
+        if (settings.LastMaintenanceAt is { } lastMaintenance && lastMaintenance.LocalDateTime > state.LastRun)
+            state = state with { LastRun = lastMaintenance.LocalDateTime, Done = [], Summary = [], Outcome = null, Cleanup = null };
+        return state;
+    }
+
+    private static Status? ActiveStatus(Status? manual, Status? background) =>
+        IsLiveMaintenance(manual) ? manual : IsLiveMaintenance(background) ? background : null;
+
+    // Do not build the console, query Task Scheduler or read event logs on a tray refresh.
+    internal static Estimate? ReadTrayEstimate(Func<MaintenanceSettings> activeSettings)
+    {
+        var active = ActiveStatus(ReadStatus("durum-elle.json"), ReadStatus("durum.json"));
+        if (active == null) return null;
+        var settings = activeSettings();
+        return TrayEstimate(settings, CurrentState(settings), active, DateTime.Now, Environment.TickCount64);
+    }
+
+    internal static Estimate TrayEstimate(MaintenanceSettings settings, State state, Status active, DateTime now, long tick)
+    {
+        var (steps, done) = CurrentSteps(settings, state, active, now);
+        return EstimateRemaining(active, steps, done, state.StepDurations, now, tick);
+    }
+
+    private static (Step[] Steps, List<string> Done) CurrentSteps(MaintenanceSettings settings, State state,
+        Status? active, DateTime now)
     {
         var applicationUpdateOnly = active?.AppsOnly == true;
         var done = applicationUpdateOnly ? new List<string>() : state.Done;
@@ -99,6 +123,14 @@ public static class MonitorStatusReader
                 steps = ApplyOrder(steps, state.Order);
         }
         done = steps.Where(step => done.Contains(step.Name)).Select(step => step.Name).ToList();
+        return (steps, done);
+    }
+
+    internal static List<MonitorLine> Compose(MaintenanceSettings settings, State state, Status? active,
+        Status? background, Status? appResult, Status? restart, int? task, DateTime now, long tick)
+    {
+        var applicationUpdateOnly = active?.AppsOnly == true;
+        var (steps, done) = CurrentSteps(settings, state, active, now);
         var restartActive = restart is not null;
         // Persisted uptimes are comparable only within the current Windows session.
         // Check the date of terminal snapshots before using uptime to order two recent results.

@@ -7,6 +7,7 @@ internal static class TrayTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        CheckTimes(check);
         var idle = new TrayState(true, false, false, null, false);
         var busy = idle with { Busy = true, Visible = true };
         var paused = idle with { PauseUntil = DateTimeOffset.UtcNow.AddHours(1) };
@@ -50,6 +51,49 @@ internal static class TrayTests
         check(TrayNative.UnpackPoint(unchecked((int)0xFFFEFFFF)) == (-1, -2), "signed coordinates on secondary display");
         CheckWorkerResults(check);
         CheckWindowWait(check);
+    }
+
+    private static void CheckTimes(Action<bool, string> check)
+    {
+        var now = DateTimeOffset.Now;
+        var settings = new MaintenanceSettings { LastMaintenanceAt = now.AddHours(-23) };
+        TrayIndicator View(bool monitoring = true, MonitorStatusReader.Estimate? active = null,
+            DateTimeOffset? pause = null, bool restarting = false) =>
+            TrayIndicator.Resolve(settings, monitoring, now, pause, active, restarting);
+        check(View().Glyph == "1H" && View(pause: now.AddHours(4)).Glyph == "4H", "tray uses later of schedule and pause");
+        check(View(false).Glyph == "X" && View(restarting: true).Glyph == "!", "monitor stopped and restart are distinct");
+        check(View(false, new(480, 60, false, 3)) is { Running: true, Glyph: "8" }, "live manual job overrides disabled monitor");
+        check(View(active: new(20, 95, false, 2)).Glyph == "<1" && View(active: new(0, 99, false, 2)).Glyph == "?"
+            && View(active: new(60, 41, true, 2)).Glyph == "?", "unreliable or elapsed ETA never shows zero");
+        foreach (var (seconds, expected) in new[] { (3360, "56"), (60, "1"), (59, "<1"), (0, "clock"), (-1, "clock") })
+        {
+            settings.LastMaintenanceAt = now.AddHours(-24).AddSeconds(seconds);
+            check(View().Glyph == expected, "tray schedule at " + seconds);
+        }
+        settings.LastMaintenanceAt = now;
+        settings.BakimAraligiSaat = 720;
+        check(View().Glyph == "30D", "long tray interval fits three characters");
+        settings.LastMaintenanceAt = null;
+        check(View().Glyph == "clock", "unscheduled first maintenance waits for idle conditions");
+        settings.InvalidMaintenanceTimestamp = true;
+        check(View().Glyph == "?", "invalid schedule never implies maintenance is due");
+        var history = new StepHistory();
+        history.Learn("AgirIsler", 480);
+        history.Learn("AgirIsler", 480);
+        var state = new MonitorStatusReader.State(DateTime.MinValue, DateTime.MinValue, [], [], history, "Running",
+            Order: ["AgirIsler"]);
+        var status = new MonitorStatusReader.Status("Bakim", "", "AgirIsler", "", 0, 16, now.LocalDateTime,
+            now.LocalDateTime, 1, false, null, null, StartedTick: 1000);
+        foreach (var run in new[] { status, status with { Manual = true }, status with { Manual = true, AppsOnly = true,
+            StepName = "Uygulamalar", Apps = new(2, 0, 0, now, 120, 360) { HasHistory = true, QueueKnown = true } } })
+        {
+            var cfg = new MaintenanceSettings();
+            var result = MonitorStatusReader.TrayEstimate(cfg, state, run, now.LocalDateTime, 1000);
+            var lines = MonitorStatusReader.Compose(cfg, state, run, null, null, null, 4, now.LocalDateTime, 1000);
+            check(!result.WaitingForCurrent && result.Seconds == 480 && lines.SelectMany(l => l.Segments)
+                .Any(s => s.Text == "~" + MonitorStatusReader.FormatSpan(TimeSpan.FromSeconds(result.Seconds),cfg.Language)),
+                "tray and Monitor share remaining time, manual=" + run.Manual + " apps=" + run.AppsOnly);
+        }
     }
 
     // Advance the five-minute deadline without an actual download or wall clock delay.
