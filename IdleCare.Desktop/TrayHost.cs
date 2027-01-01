@@ -102,6 +102,9 @@ internal sealed partial class TrayHost : IDisposable
     private void AddIcon()
     {
         KillTimer(_window, 1);
+        // A previously queued retry may arrive after TaskbarCreated has already
+        // registered the icon. A duplicate NIM_ADD would invalidate our ready flag.
+        if (_added || _disposed) return;
         if (Shell_NotifyIconW(Add, _icon))
         {
             _added = Shell_NotifyIconW(SetVersion, _icon);
@@ -192,7 +195,7 @@ internal sealed partial class TrayHost : IDisposable
                             break;
                         case MouseMove when Environment.TickCount64 - _lastHover > 1500:
                             _lastHover = Environment.TickCount64;
-                            RefreshTip(ReadState());
+                            RefreshTip();
                             break;
                     }
                     return 0;
@@ -214,14 +217,14 @@ internal sealed partial class TrayHost : IDisposable
     }
 
     private string T(string text) => UiTranslations.Translate(text, _language);
-    private void RefreshTip(TrayState state)
+    private void RefreshTip(TrayState? state = null)
     {
         if (_preferences is { TrayIconStyle: not "classic" })
         {
-            RefreshIndicator(hover: true);
+            RefreshIndicator();
             return;
         }
-        SetTip("IdleCare · " + T(state.Status));
+        SetTip("IdleCare · " + T((state ?? ReadState()).Status));
     }
 
     private void SetTip(string tip)
@@ -297,7 +300,7 @@ internal sealed partial class TrayHost : IDisposable
                     _pause.TryChange(displayedPause, action == TrayCommand.Resume ? null :
                         now.AddHours(action == TrayCommand.DeferHour ? 1 : 4), now);
                 TrayBridge.Send(window, TrayCommand.Refresh);
-                RefreshTip(ReadState());
+                RefreshTip();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Warn("Erteleme değiştirilemedi."); }
             return;

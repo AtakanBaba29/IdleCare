@@ -114,6 +114,7 @@ public partial class MainWindow
         var clone = JsonSerializer.Deserialize<MaintenanceSettings>(JsonSerializer.Serialize(source, SettingsStore.JsonOptions), SettingsStore.JsonOptions)!;
         clone.CopyMaintenanceTimes(source);
         clone.SavedLanguage = source.SavedLanguage;
+        clone.SavedTrayIconStyle = source.SavedTrayIconStyle;
         clone.SavedGaming = source.SavedGaming;
         return clone;
     }

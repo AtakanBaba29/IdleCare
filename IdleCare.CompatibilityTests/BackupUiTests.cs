@@ -66,7 +66,7 @@ internal static class BackupUiTests
         }
         catch (InvalidDataException) { check(true, "noncanonical restore path blocked"); }
         foreach (var language in new[] { "en-US", "ru-RU" })
-            foreach (var label in new[] { "Yedekleme ve Geri Yükleme", "Standart", "Tam", "Dosyaları Geri Yükle", "Yalnızca bulutta", "Diskten Yedek Aç" })
+            foreach (var label in new[] { "Yedekleme ve Geri Yükleme", "Standart", "Tam", "Dosyaları Geri Yükle", "Yalnızca bulutta", "Diskten Yedek Aç", "Aynı adda bir klasör var" })
                 check(UiTranslations.Translate(label, language) != label, "backup UI translation " + language + " " + label);
 
         // Construct the real picker without showing an editor or running any worker.

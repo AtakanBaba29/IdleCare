@@ -190,10 +190,11 @@ public partial class MainWindow
                     }
                     var destination = BackupRestoreWindow.Destination(file.OriginalPath, picker.Folder);
                     var overwrite = false;
-                    if (await Task.Run(() => File.Exists(destination), token))
+                    var conflict = await Task.Run(() => BackupRestoreWindow.ConflictAt(destination), token);
+                    if (conflict != BackupRestoreWindow.Conflict.None)
                     {
                         if (!await CanShowDialogAsync(token)) throw new OperationCanceledException();
-                        var choice = BackupRestoreWindow.ConfirmConflict(this, destination, T);
+                        var choice = BackupRestoreWindow.ConfirmConflict(this, destination, conflict, T);
                         if (choice == BackupRestoreWindow.Choice.Cancel) throw new OperationCanceledException();
                         if (choice == BackupRestoreWindow.Choice.Skip) { skipped++; continue; }
                         if (choice == BackupRestoreWindow.Choice.Copy)

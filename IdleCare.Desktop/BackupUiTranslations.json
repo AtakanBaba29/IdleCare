@@ -55,6 +55,7 @@
   "Dosya yolu geçersiz.": ["Dosya yolu geçersiz.","Invalid file path.","Неверный путь к файлу."],
   "Dosya adı kullanılıyor.": ["Dosya adı kullanılıyor.","File name already in use.","Имя файла уже используется."],
   "Dosya zaten var": ["Dosya zaten var","File already exists","Файл уже существует"],
+  "Aynı adda bir klasör var": ["Aynı adda bir klasör var","A folder with this name already exists","Папка с таким именем уже существует"],
   "Üzerine Yaz": ["Üzerine Yaz","Replace","Заменить"],
   "İkisini de Sakla": ["İkisini de Sakla","Keep both","Сохранить оба"],
   "Yazma izni yok. Windows Güvenliği’nde Koruma geçmişini kontrol edin. Denetimli klasör erişimi engellediyse farklı bir hedef seçin.": ["Yazma izni yok. Windows Güvenliği’nde Koruma geçmişini kontrol edin. Denetimli klasör erişimi engellediyse farklı bir hedef seçin.","Write access denied. Check Protection history in Windows Security. If Controlled folder access blocked the operation, choose a different destination.","Нет доступа на запись. Откройте журнал защиты в разделе «Безопасность Windows». Если запись заблокирована контролируемым доступом к папкам, выберите другую папку."],

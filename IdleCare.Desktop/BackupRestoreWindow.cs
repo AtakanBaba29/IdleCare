@@ -13,6 +13,10 @@ internal sealed class BackupRestoreWindow : Window
     internal BackupEntry[] Files { get; private set; } = [];
     internal string? Folder { get; private set; }
     internal enum Choice { Cancel, Replace, Skip, Copy }
+    internal enum Conflict { None, File, Folder }
+
+    internal static Conflict ConflictAt(string path) =>
+        File.Exists(path) ? Conflict.File : Directory.Exists(path) ? Conflict.Folder : Conflict.None;
 
     internal BackupRestoreWindow(Window owner, IReadOnlyList<BackupSnapshot> backups, string language, string? recoveryFolder = null)
     {
@@ -148,17 +152,30 @@ internal sealed class BackupRestoreWindow : Window
         for (var n = 2; n <= 10000; n++)
         {
             token.ThrowIfCancellationRequested();
-            var candidate = Path.Combine(Path.GetDirectoryName(path)!, $"{name} ({n}){extension}");
-            if (!File.Exists(candidate) && !Directory.Exists(candidate)) return candidate;
+            // Windows long-path support does not raise the 255 UTF-16 unit limit
+            // for a single filename. Leave room for a growing conflict counter.
+            var suffix = $" ({n})";
+            var stem = name;
+            var ending = extension;
+            if (stem.Length == 0 || ending.Length + suffix.Length >= 255)
+            {
+                stem = Path.GetFileName(path);
+                ending = "";
+            }
+            var length = Math.Min(stem.Length, 255 - suffix.Length - ending.Length);
+            if (length > 0 && char.IsHighSurrogate(stem[length - 1])) length--;
+            var candidate = Path.Combine(Path.GetDirectoryName(path)!, stem[..length] + suffix + ending);
+            if (ConflictAt(candidate) == Conflict.None) return candidate;
         }
         throw new IOException("Dosya adı kullanılıyor.");
     }
 
-    internal static Choice ConfirmConflict(Window owner, string destination, Func<string, string> translate)
+    internal static Choice ConfirmConflict(Window owner, string destination, Conflict conflict, Func<string, string> translate)
     {
         var window = new Window
         {
-            Owner = owner, Title = translate("Dosya zaten var"), WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = owner, Title = translate(conflict == Conflict.Folder ? "Aynı adda bir klasör var" : "Dosya zaten var"),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Width = Math.Min(SystemParameters.WorkArea.Width, 600), MaxHeight = SystemParameters.WorkArea.Height,
             SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize
         };
@@ -171,6 +188,7 @@ internal sealed class BackupRestoreWindow : Window
         foreach (var (label, result) in new[] { ("Üzerine Yaz", Choice.Replace), ("İkisini de Sakla", Choice.Copy),
                      ("Atla", Choice.Skip), ("İptal", Choice.Cancel) })
         {
+            if (result == Choice.Replace && conflict != Conflict.File) continue;
             var button = new Button { Content = translate(label), IsCancel = result == Choice.Cancel,
                 Style = (Style)window.FindResource("MonitorButton") };
             if (result != Choice.Cancel)

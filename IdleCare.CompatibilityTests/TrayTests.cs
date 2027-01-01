@@ -104,6 +104,17 @@ internal static class TrayTests
                 check(saved.TrayIconStyle == style && saved.BostaDakika == 33 &&
                     store.LoadMonitorAsync().Result.TrayIconStyle == style, "monitor and editor read saved tray style " + style);
             }
+            var older = store.LoadAsync().Result;
+            var newer = store.LoadAsync().Result;
+            newer.TrayIconStyle = "ring";
+            store.SaveAsync(newer).GetAwaiter().GetResult();
+            older.BostaDakika = 17;
+            store.SaveAsync(older).GetAwaiter().GetResult();
+            check(older.TrayIconStyle == "ring" && store.LoadMonitorAsync().Result is { TrayIconStyle: "ring", BostaDakika: 17 },
+                "an unrelated save from an older editor preserves the latest tray style");
+            older.TrayIconStyle = "digits";
+            store.SaveAsync(older).GetAwaiter().GetResult();
+            check(store.LoadMonitorAsync().Result.TrayIconStyle == "digits", "an explicit tray edit still replaces the saved style");
             foreach (var json in new[] { "{}", """{"TrayIconStyle":"other"}""", """{"TrayIconStyle":null}""" })
             {
                 File.WriteAllText(Path.Combine(dir.FullName, "settings.json"), json);
@@ -153,6 +164,19 @@ internal static class TrayTests
         check(View().Glyph == "1H" && View(pause: now.AddHours(4)).Glyph == "4H", "tray uses later of schedule and pause");
         check(View(false).Glyph == "X" && View(restarting: true).Glyph == "!", "monitor stopped and restart are distinct");
         check(View(false, new(480, 60, false, 3)) is { Running: true, Glyph: "8" }, "live manual job overrides disabled monitor");
+        check(View(active: new(1, 99, false, 3)).NextRefresh() is { TotalSeconds: >= 1 and < 2 },
+            "tray rechecks an expiring estimate before its five-second polling interval");
+        foreach (var seconds in new[] { 60, 3600 })
+            check(View(active: new(seconds, 50, false, 3)).NextRefresh() is { TotalSeconds: >= 1 and < 2 },
+                "a live tray unit rolls over on the next whole second at " + seconds);
+        check(View(active: new(91, 50, false, 3)).NextRefresh() == TimeSpan.FromSeconds(5),
+            "an active estimate away from a unit boundary keeps the normal polling interval");
+        foreach (var language in new[] { "tr-TR", "en-US", "ru-RU" })
+        {
+            var brief = new TrayIndicator(TrayPhase.Scheduled, "<1", TimeSpan.FromMilliseconds(450));
+            check(brief.Tooltip(language).Contains(MonitorStatusReader.FormatSpan(TimeSpan.FromSeconds(1), language)),
+                "positive sub-second time in the tray tooltip never reads zero " + language);
+        }
         check(View(active: new(20, 95, false, 2)).Glyph == "<1" && View(active: new(0, 99, false, 2)).Glyph == "?"
             && View(active: new(60, 41, true, 2)).Glyph == "?", "unreliable or elapsed ETA never shows zero");
         foreach (var (seconds, expected) in new[] { (3360, "56"), (60, "1"), (59, "<1"), (0, "clock"), (-1, "clock") })

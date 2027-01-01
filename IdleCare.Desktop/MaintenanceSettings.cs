@@ -80,10 +80,12 @@ public sealed class MaintenanceSettings
     internal bool InvalidMaintenanceTimestamp { get; set; }
     // Per-editor baselines distinguish actual edits from a stale copy of a preference.
     internal string? SavedLanguage { get; set; }
+    internal string? SavedTrayIconStyle { get; set; }
     internal (bool Recording, bool GameBar)? SavedGaming { get; set; }
     internal void RememberEditorValues()
     {
         SavedLanguage = Language;
+        SavedTrayIconStyle = TrayIconStyle;
         SavedGaming = (ArkaPlanOyunKaydiniKapat, XboxGameBarKapat);
     }
 

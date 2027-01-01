@@ -28,6 +28,7 @@ internal static class StoreAppUpdates
     {
         var packages = new List<Package>();
         var completed = false;
+        var sawCompletion = false;
         var count = -1;
         string? error = null;
         try
@@ -43,6 +44,7 @@ internal static class StoreAppUpdates
                 {
                     case "item":
                     case "result":
+                        if (sawCompletion) throw new InvalidDataException("Microsoft Store yanıtı doğrulanamadı.");
                         // Some apply results only describe the operation. A separate query verifies the installed version.
                         if (applying) break;
                         var id = data.GetProperty("packageId").GetString();
@@ -69,6 +71,8 @@ internal static class StoreAppUpdates
                             error = message.GetString();
                         break;
                     case "completed":
+                        if (sawCompletion) throw new InvalidDataException("Microsoft Store yanıtı doğrulanamadı.");
+                        sawCompletion = true;
                         completed = data.GetProperty("status").GetString() == "succeeded" && !data.GetProperty("partial").GetBoolean();
                         count = data.GetProperty("count").GetInt32();
                         if (applying && data.TryGetProperty("operationStatus", out var operation) &&
@@ -112,10 +116,21 @@ internal static class StoreAppUpdates
     {
         var updates = new List<WingetUpgradeEntry>();
         unavailable = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var row in packages.DistinctBy(item => item.Id, StringComparer.OrdinalIgnoreCase))
+        token.ThrowIfCancellationRequested();
+        foreach (var family in packages.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase))
         {
             token.ThrowIfCancellationRequested();
-            if (row.Status == "AlreadyUpToDate" || requested != null && !requested.Contains(new PackageKey(row.Id, Source))) continue;
+            if (requested != null && !requested.Contains(new PackageKey(family.Key, Source))) continue;
+            // A duplicate may supply a missing Store ID. Conflicting identities,
+            // versions or statuses cannot authorize an update by row order.
+            var row = family.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.ProductId)) ?? family.First();
+            if (family.Any(p => p.Version != row.Version || p.Status != row.Status ||
+                !string.IsNullOrWhiteSpace(p.ProductId) && !string.Equals(p.ProductId, row.ProductId, StringComparison.OrdinalIgnoreCase)))
+            {
+                unavailable.Add(row.Id);
+                continue;
+            }
+            if (row.Status == "AlreadyUpToDate") continue;
             if (row.Status != "StoreUpdateAvailable")
             {
                 unavailable.Add(row.Id);

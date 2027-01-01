@@ -51,6 +51,27 @@ internal static class FileBackupStoreTests
                 "a restore conflict leaves the existing file untouched");
             Recover(true);
             check(File.ReadAllText(restored) == "orijinal", "explicit overwrite restores the verified selection");
+            var conflict = Path.Combine(sandbox.FullName, new string('ş', 246) + "📁abc.txt");
+            File.WriteAllText(conflict, "keep");
+            var alternative = BackupRestoreWindow.UnusedPath(conflict, default);
+            check(Path.GetFileName(alternative).Length <= 255 && alternative.EndsWith(" (2).txt") &&
+                !Path.GetFileName(alternative).Contains('\uD83D'),
+                "long conflict names reserve room for the counter without splitting a surrogate pair");
+            RestoreCore(options, before, entry, alternative, false, default, state);
+            var nextCopy = BackupRestoreWindow.UnusedPath(conflict, default);
+            check(File.ReadAllText(conflict) == "keep" && File.ReadAllText(alternative) == "orijinal" &&
+                nextCopy.EndsWith(" (3).txt"), "long conflict copies preserve the original and previous copies");
+            var folderConflict = sandbox.CreateSubdirectory("çakışma.txt").FullName;
+            var child = Path.Combine(folderConflict, "kalacak.txt");
+            File.WriteAllText(child, "keep");
+            var asCopy = BackupRestoreWindow.UnusedPath(folderConflict, default);
+            check(BackupRestoreWindow.ConflictAt(folderConflict) == BackupRestoreWindow.Conflict.Folder &&
+                BackupRestoreWindow.ConflictAt(child) == BackupRestoreWindow.Conflict.File &&
+                BackupRestoreWindow.ConflictAt(asCopy) == BackupRestoreWindow.Conflict.None,
+                "restore distinguishes a folder conflict from a file and a free path");
+            RestoreCore(options, before, entry, asCopy, false, default, state);
+            check(File.ReadAllText(child) == "keep" && File.ReadAllText(asCopy) == "orijinal",
+                "folder conflict recovery leaves the folder and its children intact");
 
             var stamp = File.GetLastWriteTimeUtc(second);
             File.WriteAllText(second, "modified");

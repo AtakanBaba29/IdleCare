@@ -6,6 +6,8 @@ internal static class TimingRegressionTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        CheckNextRun(check);
+        CheckInactiveProgress(check);
         using var process = Process.GetCurrentProcess();
         var owner = process.StartTime.ToUniversalTime().Ticks;
         var now = DateTimeOffset.Now;
@@ -53,5 +55,68 @@ internal static class TimingRegressionTests
             ["Disk", "Olaylar", "invalid", "Disk"], completePlan: true);
         check(unique.Select(step => step.Name).SequenceEqual(["Disk", "Olaylar"]),
             "unknown and duplicate entries do not inflate the live plan");
+    }
+
+    private static void CheckInactiveProgress(Action<bool, string> check)
+    {
+        var now = DateTime.Now;
+        var settings = new MaintenanceSettings { Language = "tr-TR" };
+        var state = new MonitorStatusReader.State(DateTime.MinValue, DateTime.MinValue, [], [], new(), "Cancelled");
+        var stale = new MonitorStatusReader.Status("Bakim", "Uygulamalar", "Uygulamalar", "Stale transfer", 0, 0,
+            now, now, 0, false, null, null);
+        string Text(MonitorStatusReader.Status last) => string.Join(" ", MonitorStatusReader.Compose(settings, state,
+            null, last, null, null, 4, now, 1234).SelectMany(line => line.Segments).Select(s => s.Text));
+        check(!Text(stale).Contains("Stale transfer") && Text(stale).Contains("Bakım iptal edildi"),
+            "cancelled scan cannot show progress from a terminated worker");
+        var paused = stale with { Phase = "Idle", Info = AutomaticCycle.PausedMessage };
+        check(!Text(paused).Contains(AutomaticCycle.PausedMessage),
+            "an old idle message cannot promise to continue a cancelled plan");
+        check(Text(paused with { Info = "İşlemci kullanımı ölçülüyor." }).Contains("İşlemci kullanımı ölçülüyor."),
+            "ordinary waiting reasons are still displayed");
+        var saved = new CycleCheckpoint(now, AutomaticCycle.Signature(settings), ["GeriYukleme", "Disk"], null);
+        string Banner(int? task, DateTimeOffset? pause = null, CycleCheckpoint? pending = null) =>
+            string.Join(" ", MonitorStatusReader.Compose(settings, state with { Outcome = "Paused" }, null,
+                paused, null, null, task, now, 1234, pause, pending: pending)
+                .SelectMany(line => line.Segments).Select(s => s.Text));
+        var resuming = Banner(4, pending: saved);
+        check(resuming.Contains("2/") && resuming.Split(AutomaticCycle.PausedMessage).Length == 2,
+            "a valid checkpoint displays one resume message with the actual step count");
+        check(Banner(4).Contains("Önceki bakım planı kapatıldı.") && !Banner(4).Contains(AutomaticCycle.PausedMessage),
+            "expired checkpoints never advertise automatic continuation");
+        foreach (var status in new[] { Banner(null, pending: saved), Banner(3, pending: saved), Banner(4, now.AddHours(1), saved) })
+            check(status.Contains("Bakım duraklatıldı") && !status.Contains(AutomaticCycle.PausedMessage),
+                "a stopped or deferred monitor keeps the checkpoint without promising immediate continuation");
+    }
+
+    private static void CheckNextRun(Action<bool, string> check)
+    {
+        var now = new DateTime(2027, 2, 3, 9, 0, 0, DateTimeKind.Local);
+        var settings = new MaintenanceSettings { Language = "tr-TR", BakimAraligiSaat = 24 };
+        var state = new MonitorStatusReader.State(now.AddDays(-1), DateTime.MinValue, [], [], new());
+        string Schedule(DateTime last, int? task = 4, DateTimeOffset? pause = null)
+        {
+            var lines = MonitorStatusReader.Compose(settings, state with { LastRun = last },
+                null, null, null, null, task, now, 1000, pause);
+            return string.Concat(lines.Where(l => l.Segments.Count > 0 && l.Segments[0].Text.StartsWith("Sonraki", StringComparison.Ordinal))
+                .SelectMany(l => l.Segments).Select(s => s.Text));
+        }
+        var due = state.LastRun;
+        foreach (int? task in new int?[] { null, 1, 3 })
+            check(!Schedule(due, task).Contains("boşta kalınca başlar"),
+                "disabled, absent or stopped monitor never promises an automatic run " + task);
+        check(Schedule(due, pause: now.AddHours(4)).Contains("13:00") &&
+            Schedule(due.AddHours(1), pause: now.AddHours(4)).Contains("13:00"),
+            "a longer snooze overrides both due and waiting schedules");
+        check(Schedule(due.AddHours(2), pause: now.AddMinutes(30)).Contains("11:00")
+            && Schedule(due, pause: now).Contains("boşta kalınca başlar"),
+            "a shorter snooze cannot advance maintenance and an expired one does not block it");
+        check(Schedule(DateTime.MinValue, pause: now.AddHours(1)).Contains("10:00"),
+            "the first maintenance also shows its active deferral");
+        check(Schedule(due.AddMilliseconds(300)).Contains("1 sn sonra"),
+            "a future maintenance time is never displayed as zero seconds away");
+        var unreadable = MonitorStatusReader.Compose(settings, state, null, null, null, null, 4, now, 1000,
+            pauseUnreadable: true).SelectMany(l => l.Segments).Select(s => s.Text).ToArray();
+        check(unreadable.Contains("Erteleme bilgisi okunamadı.") && !unreadable.Any(s => s.Contains("boşta kalınca başlar")),
+            "an unreadable snooze does not advertise a due maintenance run");
     }
 }

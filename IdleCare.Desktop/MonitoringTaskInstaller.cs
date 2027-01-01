@@ -92,7 +92,7 @@ internal static class MonitoringTaskInstaller
 
     // An upgrade must also fix an existing stopped or disabled monitor without
     // starting it or replacing its owner's other scheduling preferences.
-    internal static bool RefreshStoppedPolicy()
+    internal static bool RefreshStoppedPolicy(bool? startAtLogon = null)
     {
         if (!IsAdministrator()) return false;
         dynamic service = Connect();
@@ -101,14 +101,28 @@ internal static class MonitoringTaskInstaller
         int state = registered.State;
         if (state is not (1 or 3)) return false;
         dynamic definition = registered.Definition;
+        if (!ApplyUpgradePolicy((object)definition, startAtLogon)) return false;
+        folder.RegisterTaskDefinition(TaskName, definition, UpdateExisting,
+            definition.Principal.UserId, null, InteractiveToken, null);
+        return true;
+    }
+
+    internal static bool ApplyUpgradePolicy(object taskDefinition, bool? startAtLogon)
+    {
+        dynamic definition = taskDefinition;
         if (definition.Actions.Count != 1 || definition.Principal.LogonType != InteractiveToken) return false;
         dynamic action = definition.Actions.Item(1);
         if (action.Type != ExecAction ||
             !string.Equals(((string)action.Path).Trim('"'), InstalledExecutable, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(((string)action.Arguments).Trim(), "--background", StringComparison.OrdinalIgnoreCase)) return false;
+            !string.Equals(((string?)action.Arguments)?.Trim(), "--background", StringComparison.OrdinalIgnoreCase)) return false;
+        if (startAtLogon is { } enabled)
+        {
+            // Only change IdleCare's own single logon trigger. Keep a disabled
+            // task disabled and preserve the ability to start it on demand.
+            if (definition.Triggers.Count != 1 || definition.Triggers.Item(1).Type != LogonTrigger) return false;
+            definition.Triggers.Item(1).Enabled = enabled;
+        }
         SetMonitorPolicy((object)definition);
-        folder.RegisterTaskDefinition(TaskName, definition, UpdateExisting,
-            definition.Principal.UserId, null, InteractiveToken, null);
         return true;
     }
 

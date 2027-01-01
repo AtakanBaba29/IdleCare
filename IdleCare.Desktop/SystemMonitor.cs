@@ -37,17 +37,17 @@ public sealed class SystemMonitor
     private long? _lastIdleTime;
     private long? _lastKernelTime;
     private long? _lastUserTime;
-    private long _lastNetworkBytes;
-    private DateTimeOffset? _lastNetworkAt;
+    private Dictionary<string, (long Received, long Sent)>? _lastNetwork;
+    private long _lastNetworkAt;
 
-    internal (double? CpuPercent, double NetworkBytesPerSecond) GetLoad() =>
+    internal (double? CpuPercent, double? NetworkBytesPerSecond) GetLoad() =>
         (GetCpuUsage(), GetNetworkRate());
 
     public MonitorSnapshot GetSnapshot()
     {
         var cpu = GetCpuUsage();
         var memory = GetMemoryUsage();
-        var network = GetNetworkRate();
+        var network = GetNetworkRate() ?? 0;
         return new MonitorSnapshot(cpu, memory.UsedBytes, memory.TotalBytes, network, SystemStatus.GetIdleTime());
     }
 
@@ -92,9 +92,9 @@ public sealed class SystemMonitor
         return (status.TotalPhysical - status.AvailablePhysical, status.TotalPhysical);
     }
 
-    private double GetNetworkRate()
+    private double? GetNetworkRate()
     {
-        long currentBytes = 0;
+        var counters = new Dictionary<string, (long Received, long Sent)>(StringComparer.OrdinalIgnoreCase);
         foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (adapter.OperationalStatus != OperationalStatus.Up || adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback)
@@ -105,26 +105,35 @@ public sealed class SystemMonitor
             try
             {
                 var statistics = adapter.GetIPStatistics();
-                currentBytes += statistics.BytesReceived + statistics.BytesSent;
+                counters[adapter.Id] = (statistics.BytesReceived, statistics.BytesSent);
             }
             catch (NetworkInformationException)
             {
             }
         }
 
-        var now = DateTimeOffset.UtcNow;
-        if (_lastNetworkAt is not { } lastTime)
-        {
-            _lastNetworkAt = now;
-            _lastNetworkBytes = currentBytes;
-            return 0;
-        }
+        return MeasureNetwork(counters, Environment.TickCount64);
+    }
 
-        var elapsedSeconds = (now - lastTime).TotalSeconds;
-        var rate = elapsedSeconds > 0 ? Math.Max(0, currentBytes - _lastNetworkBytes) / elapsedSeconds : 0;
+    internal double? MeasureNetwork(Dictionary<string, (long Received, long Sent)> counters, long now)
+    {
+        var previous = _lastNetwork;
+        var elapsed = now - _lastNetworkAt;
+        _lastNetwork = counters;
         _lastNetworkAt = now;
-        _lastNetworkBytes = currentBytes;
-        return rate;
+        if (previous is null || elapsed <= 0) return null;
+
+        // Counters are cumulative per adapter. A disconnected adapter must
+        // not subtract from another adapter's traffic, or vice versa.
+        double bytes = 0;
+        foreach (var (id, current) in counters)
+        {
+            if (!previous.TryGetValue(id, out var last) ||
+                current.Received < last.Received || current.Sent < last.Sent) return null;
+            bytes += current.Received - last.Received;
+            bytes += current.Sent - last.Sent;
+        }
+        return bytes * 1000d / elapsed;
     }
 }
 

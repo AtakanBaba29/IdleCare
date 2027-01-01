@@ -13,10 +13,11 @@ public partial class App : Application
             Shutdown(await SharedDesktopRestore.RunAsync(e.Args));
             return;
         }
-        if (e.Args.Length == 1 && e.Args[0] == "--refresh-stopped-monitor")
+        if (e.Args is ["--refresh-stopped-monitor"] or ["--refresh-stopped-monitor", "--autostart" or "--manual-only"])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            try { Shutdown(MonitoringTaskInstaller.RefreshStoppedPolicy() ? 0 : 1); }
+            bool? startAtLogon = e.Args.Length == 1 ? null : e.Args[1] == "--autostart";
+            try { Shutdown(MonitoringTaskInstaller.RefreshStoppedPolicy(startAtLogon) ? 0 : 1); }
             catch { Shutdown(1); }
             return;
         }

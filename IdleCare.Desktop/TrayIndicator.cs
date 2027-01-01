@@ -23,7 +23,7 @@ internal readonly record struct TrayIndicator(TrayPhase Phase, string Glyph, Tim
         };
         var text = UiTranslations.Translate(message, language);
         if (Remaining > TimeSpan.Zero)
-            text = text.Replace("{0}", MonitorStatusReader.FormatSpan(Remaining, language), StringComparison.Ordinal);
+            text = text.Replace("{0}", MonitorStatusReader.FormatCountdown(Remaining, language), StringComparison.Ordinal);
         return "IdleCare · " + text;
     }
 
@@ -47,8 +47,8 @@ internal readonly record struct TrayIndicator(TrayPhase Phase, string Glyph, Tim
                 return new(TrayPhase.Invalid, "?");
             due = next;
         }
-        if (pauseUntil is { } pause && pause > now && pause > due)
-            return Countdown(TrayPhase.Deferred, pause - now);
+        var eligible = MaintenancePlan.ApplyDeferral(due, now, pauseUntil);
+        if (eligible > due) return Countdown(TrayPhase.Deferred, eligible - now);
         return due <= now ? new(TrayPhase.Waiting, "clock") : Countdown(TrayPhase.Scheduled, due - now);
     }
 
@@ -63,7 +63,8 @@ internal readonly record struct TrayIndicator(TrayPhase Phase, string Glyph, Tim
     // Sleep until the visible unit changes. Active progress can change the estimate sooner.
     internal TimeSpan? NextRefresh()
     {
-        if (Running || Phase == TrayPhase.Restart) return TimeSpan.FromSeconds(5);
+        var poll = TimeSpan.FromSeconds(5);
+        if (Phase == TrayPhase.Restart || (Running && Remaining <= TimeSpan.Zero)) return poll;
         if (Remaining <= TimeSpan.Zero) return null;
         // A clock rollback can become valid again without another time-change message.
         if (Phase == TrayPhase.Invalid) return Remaining + TimeSpan.FromMilliseconds(100);
@@ -71,6 +72,11 @@ internal readonly record struct TrayIndicator(TrayPhase Phase, string Glyph, Tim
             : Remaining.TotalHours >= 1 ? TimeSpan.FromHours((int)Remaining.TotalHours)
             : TimeSpan.FromMinutes(Remaining.Minutes);
         if (Remaining.TotalHours >= 100 && boundary.TotalHours < 100) boundary = TimeSpan.FromHours(100);
-        return Remaining - boundary + TimeSpan.FromMilliseconds(100);
+        var delay = Remaining - boundary;
+        // Live ETA is rounded up to whole seconds. At 60 it will first show
+        // "<1" after the next second, whereas the schedule uses exact time.
+        if (Running && boundary > TimeSpan.Zero) delay += TimeSpan.FromSeconds(1);
+        delay += TimeSpan.FromMilliseconds(100);
+        return Running && delay > poll ? poll : delay;
     }
 }

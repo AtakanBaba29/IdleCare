@@ -67,8 +67,18 @@ public static class MonitorStatusReader
                 localStepStartedAt ?? now, now, Environment.ProcessId, true, null, null, AppsOnly: applicationUpdateOnly);
         }
         var appResult = manual is { AppsOnly: true, Phase: "Tamamlandi" or "Failed" or "Cancelled" or "Warnings" or "RestartRequired" } ? manual : null;
+        DateTimeOffset? pause = null;
+        var pauseUnreadable = false;
+        if (task == 4 && (active == null || active.AppsOnly))
+        {
+            var deferral = new AutomaticMaintenancePause(IdleCarePaths.UserStateDirectory);
+            try { pause = deferral.ActiveUntil(now); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { pauseUnreadable = true; }
+        }
+        var pending = active == null && state.Outcome == "Paused"
+            ? AutomaticCycle.Pending(IdleCarePaths.UserStateDirectory, settings) : null;
         var lines = Compose(settings, state, active, background, appResult, IsLiveRestart(restart) ? restart : null,
-            task, now, Environment.TickCount64);
+            task, now, Environment.TickCount64, pause, pauseUnreadable, pending);
         foreach (var entry in ReadRecentEvents())
             lines.Add(MonitorLine.Text(entry, "Gray") with { Group = MonitorGroup.Events });
         return lines;
@@ -127,10 +137,12 @@ public static class MonitorStatusReader
     }
 
     internal static List<MonitorLine> Compose(MaintenanceSettings settings, State state, Status? active,
-        Status? background, Status? appResult, Status? restart, int? task, DateTime now, long tick)
+        Status? background, Status? appResult, Status? restart, int? task, DateTime now, long tick,
+        DateTimeOffset? pauseUntil = null, bool pauseUnreadable = false, CycleCheckpoint? pending = null)
     {
         var applicationUpdateOnly = active?.AppsOnly == true;
         var (steps, done) = CurrentSteps(settings, state, active, now);
+        var localNow = new DateTimeOffset(now);
         var restartActive = restart is not null;
         // Persisted uptimes are comparable only within the current Windows session.
         // Check the date of terminal snapshots before using uptime to order two recent results.
@@ -149,10 +161,12 @@ public static class MonitorStatusReader
             outcome = LegacyOutcome(state);
         if (active is null && !recentApp && outcome == "Paused")
         {
-            if (AutomaticCycle.Pending(IdleCarePaths.UserStateDirectory, settings) is { } pending)
+            if (pending != null)
             {
                 var completed = steps.Count(step => pending.Completed.Contains(step.Name));
-                lines.Add(MonitorLine.Text($"{completed}/{steps.Length}  ·  " + AutomaticCycle.PausedMessage, "Cyan") with { Group = MonitorGroup.Banner });
+                var message = task == 4 && !pauseUnreadable && !(pauseUntil > localNow)
+                    ? AutomaticCycle.PausedMessage : "Bakım duraklatıldı";
+                lines.Add(MonitorLine.Text($"{completed}/{steps.Length}  ·  " + message, "Cyan") with { Group = MonitorGroup.Banner });
                 outcome = null; // The progress banner already describes this interruption.
             }
             else outcome = "PlanClosed";
@@ -209,12 +223,15 @@ public static class MonitorStatusReader
             }
             else
             {
-                var info = background?.Info;
+                // Only the current checkpoint can promise a resume. A dead
+                // worker's last progress record is not an idle status.
+                var info = background is { Phase: "Idle" } ? background.Info : null;
                 if (task == 4 && !string.IsNullOrWhiteSpace(info) && info != AutomaticMaintenancePause.WaitingMessage
+                    && info != AutomaticCycle.PausedMessage
                     && info != MaintenancePlan.InvalidLastRun
                     && !info.StartsWith("Bakım aralığı bekleniyor", StringComparison.Ordinal))
                     lines.Add(MonitorLine.Pair("Durum        : ", info, "Gray"));
-                if (task == 4 && background is { NeedMin: > 0, IdleMin: >= 0 })
+                if (task == 4 && background is { Phase: "Idle", NeedMin: > 0, IdleMin: >= 0 })
                 {
                     // Idle records are event-driven. Reading Windows here also resets the bar on user input.
                     var idle = Math.Min(SystemStatus.GetIdleTime().TotalMinutes, background.NeedMin);
@@ -233,22 +250,38 @@ public static class MonitorStatusReader
             else lines.Add(MonitorLine.Pair("Yeniden başlatma: ", "güncelleme istedi; bilgisayarın boşta kalması bekleniyor (iptal edilebilir)", "Yellow"));
         }
 
+        DateTimeOffset? due = null;
         if (settings.InvalidMaintenanceTimestamp || state.LastRun > now ||
             (task == 4 && background?.Info == MaintenancePlan.InvalidLastRun))
             lines.Add(MonitorLine.Text(MaintenancePlan.InvalidLastRun, "Yellow"));
         else if (state.LastRun > DateTime.MinValue)
         {
             var last = new DateTimeOffset(state.LastRun.ToUniversalTime());
-            var localNow = new DateTimeOffset(now);
             if (MaintenancePlan.NextRun(last, settings.BakimAraligiSaat) is { } next)
             {
                 lines.Add(MonitorLine.Pair("Son bakım    : ", $"{state.LastRun:dd.MM.yyyy HH:mm}   ({FormatSpan(localNow - last, settings.Language)} önce)", "White"));
-                if (active is null || applicationUpdateOnly)
-                    lines.Add(MonitorLine.Pair("Sonraki      : ", next > localNow ? $"en erken {next:dd.MM.yyyy HH:mm}   ({FormatSpan(next - localNow, settings.Language)} sonra)" : "zamanı geldi, bilgisayar boşta kalınca başlar", next > localNow ? "White" : "Yellow"));
+                due = next;
             }
             else lines.Add(MonitorLine.Text(MaintenancePlan.InvalidLastRun, "Yellow"));
         }
-        else lines.Add(MonitorLine.Pair("Son bakım    : ", "henüz tamamlanmadı", "Yellow"));
+        else
+        {
+            lines.Add(MonitorLine.Pair("Son bakım    : ", "henüz tamamlanmadı", "Yellow"));
+            if (pauseUntil > localNow) due = localNow;
+        }
+        if (task == 4 && (active is null || applicationUpdateOnly))
+        {
+            if (pauseUnreadable)
+                lines.Add(MonitorLine.Text("Erteleme bilgisi okunamadı.", "Yellow"));
+            else if (due is { } scheduled)
+            {
+                var next = MaintenancePlan.ApplyDeferral(scheduled, localNow, pauseUntil);
+                var text = next > localNow
+                    ? $"en erken {next:dd.MM.yyyy HH:mm}   ({FormatCountdown(next - localNow, settings.Language)} sonra)"
+                    : "zamanı geldi, bilgisayar boşta kalınca başlar";
+                lines.Add(MonitorLine.Pair("Sonraki      : ", text, next > localNow ? "White" : "Yellow"));
+            }
+        }
 
         if (active is null)
         {
@@ -292,6 +325,9 @@ public static class MonitorStatusReader
         var duration = FormatSpan(TimeSpan.FromSeconds(seconds), language);
         return duration + " " + UiTranslations.Translate("kaldı (İzleme'den iptal edilebilir)", language);
     }
+
+    internal static string FormatCountdown(TimeSpan remaining, string language) =>
+        FormatSpan(remaining.TotalSeconds is > 0 and < 1 ? TimeSpan.FromSeconds(1) : remaining, language);
 
     internal static string FormatSpan(TimeSpan span, string language)
     {

@@ -221,12 +221,27 @@ Check(BackgroundMonitor.LoadReason(plan,null,0).Contains("ölçülüyor"), "firs
 Check(BackgroundMonitor.LoadReason(plan,31,0).StartsWith("İşlemci"), "busy CPU postpones maintenance");
 Check(BackgroundMonitor.LoadReason(plan,2,101*1024).StartsWith("Ağ"), "busy network postpones maintenance");
 Check(BackgroundMonitor.LoadReason(plan,30,100*1024).Contains("başlatılıyor"), "load at configured limits is accepted");
+var networkMonitor = new SystemMonitor();
+var initialRate = networkMonitor.MeasureNetwork(new() { ["wifi"] = (10_000_000, 1000), ["lan"] = (0, 0) }, 1000);
+var busyRate = networkMonitor.MeasureNetwork(new() { ["lan"] = (600_000, 400_000) }, 6000);
+Check(busyRate == 200_000 && BackgroundMonitor.LoadReason(plan, 1, busyRate).StartsWith("Ağ"),
+    "disconnecting another adapter cannot hide an active transfer");
+var connected = networkMonitor.MeasureNetwork(new() { ["lan"] = (600_000, 400_000), ["wifi"] = (90_000_000, 0) }, 7000);
+var reset = networkMonitor.MeasureNetwork(new() { ["wifi"] = (10, 0) }, 8000);
+Check(initialRate is null && connected is null && reset is null &&
+    BackgroundMonitor.LoadReason(plan, 1, reset).Contains("ölçülüyor"),
+    "new and reset adapter counters require fresh network samples before maintenance");
+Check(networkMonitor.MeasureNetwork(new() { ["wifi"] = (100, 10) }, 10_000) == 50 &&
+    networkMonitor.MeasureNetwork(new() { ["wifi"] = (100, 10) }, 10_000) is null,
+    "network rate uses elapsed ticks and a zero sampling interval cannot authorize maintenance");
 Check(BackgroundMonitor.LoadReason(plan,31,0) == BackgroundMonitor.LoadReason(plan,94,0),
     "sustained CPU load keeps a stable status");
 Check(BackgroundMonitor.LoadReason(plan,1,101*1024) == BackgroundMonitor.LoadReason(plan,2,10240*1024),
     "sustained transfers keep a stable status");
 foreach (var language in new[] { "en-US", "ru-RU" })
 {
+    var measuringNetwork = BackgroundMonitor.LoadReason(plan, 1, null);
+    Check(UiTranslations.Translate(measuringNetwork, language) != measuringNetwork, "network samples translated " + language);
     foreach (var reason in new[] { BackgroundMonitor.LoadReason(plan,31,0),
                  BackgroundMonitor.LoadReason(plan,1,200*1024), "Pil düzeyi < %25. Otomatik bakım ertelendi." })
     {
@@ -396,11 +411,25 @@ Check((int)taskDefinition.Triggers.Count == 1 && (int)taskDefinition.Triggers.It
     !string.IsNullOrEmpty((string)taskDefinition.Triggers.Item(1).UserId), "account-specific logon trigger");
 Check((int)taskDefinition.Principal.LogonType == 3 && (int)taskDefinition.Settings.MultipleInstances == 2,
     "interactive task ignores duplicate starts");
+Check(MonitoringTaskInstaller.ApplyUpgradePolicy((object)taskDefinition, false)
+    && !(bool)taskDefinition.Triggers.Item(1).Enabled && (bool)taskDefinition.Settings.Enabled
+    && (bool)taskDefinition.Settings.AllowDemandStart,
+    "manual-only upgrade turns off logon without preventing a later manual start");
+Check(MonitoringTaskInstaller.ApplyUpgradePolicy((object)taskDefinition, true)
+    && (bool)taskDefinition.Triggers.Item(1).Enabled, "a later upgrade can restore automatic logon");
+dynamic unrelated = MonitoringTaskInstaller.BuildDefinition((object)scheduler, WindowsContext.CurrentUserSid());
+unrelated.Actions.Item(1).Arguments = "--other";
+Check(!MonitoringTaskInstaller.ApplyUpgradePolicy((object)unrelated, false) && (bool)unrelated.Triggers.Item(1).Enabled,
+    "an unrelated command is never modified by monitor upgrade");
+unrelated.Actions.Item(1).Arguments = "--background";
+unrelated.Triggers.Create(1);
+Check(!MonitoringTaskInstaller.ApplyUpgradePolicy((object)unrelated, false) && (bool)unrelated.Triggers.Item(1).Enabled,
+    "a custom task with other triggers is preserved");
 taskDefinition.Settings.Enabled = false;
 taskDefinition.Settings.DisallowStartIfOnBatteries = true;
 taskDefinition.Settings.StopIfGoingOnBatteries = true;
 taskDefinition.Settings.ExecutionTimeLimit = "PT72H";
-MonitoringTaskInstaller.SetMonitorPolicy((object)taskDefinition);
+Check(MonitoringTaskInstaller.ApplyUpgradePolicy((object)taskDefinition, true), "a stopped monitor accepts policy refresh");
 Check((bool)!taskDefinition.Settings.Enabled && (bool)!taskDefinition.Settings.DisallowStartIfOnBatteries &&
     (bool)!taskDefinition.Settings.StopIfGoingOnBatteries && (string)taskDefinition.Settings.ExecutionTimeLimit == "PT0S",
     "updating a disabled definition preserves its disabled state");

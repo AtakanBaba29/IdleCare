@@ -1979,6 +1979,7 @@
   "Bakım koşulları uygun; bakım başlatılıyor.": ["Bakım koşulları uygun; bakım başlatılıyor.", "Maintenance conditions are met; starting maintenance.", "Условия обслуживания соблюдены; запуск обслуживания."],
   "Bilgisayarın boşta kalması bekleniyor.": ["Bilgisayarın boşta kalması bekleniyor.", "Waiting for the computer to become idle.", "Ожидание простоя компьютера."],
   "İşlemci kullanımı ölçülüyor.": ["İşlemci kullanımı ölçülüyor.", "Measuring CPU usage.", "Измеряется загрузка процессора."],
+  "Ağ trafiği ölçülüyor.": ["Ağ trafiği ölçülüyor.", "Measuring network traffic.", "Измеряется сетевой трафик."],
   "Son bakım tarihi geçersiz. Otomatik bakım bekletiliyor.": ["Son bakım tarihi geçersiz. Otomatik bakım bekletiliyor.", "The last maintenance date is invalid. Automatic maintenance is on hold.", "Некорректная дата последнего обслуживания. Автоматическое обслуживание приостановлено."],
   "Otomatik bakım ertelendi.": ["Otomatik bakım ertelendi.", "Automatic maintenance was deferred.", "Автоматическое обслуживание отложено."],
   "İşlemci kullanımı yüksek (": ["İşlemci kullanımı yüksek (", "CPU usage is high (", "Высокая загрузка процессора ("],

@@ -269,6 +269,13 @@ internal static class CycleTests
             catch (InvalidDataException) { return true; }
         }
         var release = Parse(data)!;
+        var minor = JsonSerializer.Serialize(data).Replace("5.0.0", "4.10.0", StringComparison.Ordinal);
+        check(IdleCareUpdates.Parse(minor, new Version(4, 9, 0))?.Version == new Version(4, 10, 0)
+            && IdleCareUpdates.Parse(minor, new Version(4, 10, 0)) == null
+            && IdleCareUpdates.Parse(minor, new Version(4, 10, 1)) == null,
+            "4.10.0 is newer than 4.9.0 and cannot reinstall or downgrade");
+        check(IdleCareUpdates.Installed >= new Version(4, 10, 0) && IdleCareUpdates.Parse(minor, IdleCareUpdates.Installed) == null,
+            "a tray-style build must not offer the 4.10.0 installer as an update to itself");
         check(release.Version == new Version(5,0,0) && release.Size == 3, "official release selected");
         check(Parse(data with { tag_name = "v4.6.0" }) is null && Parse(data with { tag_name = "v4.5.11" }) is null
             && Parse(data with { draft = true }) is null && Parse(data with { prerelease = true }) is null, "no downgrade, duplicate install, draft or preview");

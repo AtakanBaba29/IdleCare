@@ -199,6 +199,8 @@ public sealed class SettingsStore
             var previous = ReadCurrentSettingsForSave();
             if (settings.SavedLanguage is { } language && settings.Language == language)
                 settings.Language = previous.Language;
+            if (settings.SavedTrayIconStyle is { } style && settings.TrayIconStyle == style)
+                settings.TrayIconStyle = previous.TrayIconStyle;
             if (settings.SavedGaming is { } saved)
             {
                 if (settings.ArkaPlanOyunKaydiniKapat == saved.Recording)

@@ -30,7 +30,7 @@ internal sealed partial class TrayHost
         return true;
     }
 
-    private void RefreshIndicator(bool hover = false)
+    private void RefreshIndicator()
     {
         KillTimer(_window, IndicatorTimer);
         _queued = false;
@@ -40,9 +40,10 @@ internal sealed partial class TrayHost
         {
             if (_reloadPreferences)
             {
+                SetPreferencesFromDisk();
+                // A sharing violation must leave the request pending for the retry timer.
                 _reloadPreferences = false;
                 _activePlan = null;
-                SetPreferencesFromDisk();
             }
             var settings = _preferences;
             if (settings == null) return;
@@ -65,7 +66,8 @@ internal sealed partial class TrayHost
 
             var frame = new TrayFrame(settings.TrayIconStyle, state.Glyph, state.Running, _iconSize, _lightTaskbar);
             if (!_icons.Apply(frame, PublishIcon)) next = TimeSpan.FromSeconds(10);
-            if (hover || _lastHover > 0) SetTip(state.Tooltip(_language));
+            // Keyboard focus can expose the tooltip before the first mouse move.
+            SetTip(state.Tooltip(_language));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
             or System.Text.Json.JsonException or ArgumentException or System.Runtime.InteropServices.ExternalException)

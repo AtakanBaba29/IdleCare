@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.9.0/IdleCare-4.9.0-Setup.exe"><img src="docs/images/download-en.png" width="290" alt="Download IdleCare for Windows x64"></a>
+  <a href="https://github.com/AtakanBaba29/IdleCare/releases/download/v4.10.0/IdleCare-4.10.0-Setup.exe"><img src="docs/images/download-en.png" width="290" alt="Download IdleCare for Windows x64"></a>
 </p>
 
 <p align="center">
-  <strong>v4.9.0</strong> · 42.2 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.9.0">Release notes</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
+  <strong>v4.10.0</strong> · 42.2 MiB · <a href="https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.10.0">Release notes</a> · <a href="https://github.com/AtakanBaba29/IdleCare/releases">All releases</a>
 </p>
 
 <details>
@@ -25,12 +25,16 @@
 This opens the installer link in your default browser. No GitHub account or GitHub CLI is required.
 
 ~~~powershell
-Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.9.0/IdleCare-4.9.0-Setup.exe'
+Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.10.0/IdleCare-4.10.0-Setup.exe'
 ~~~
 
 </details>
 
-## New in 4.9.0
+## New in 4.10.0
+
+Under **General → Tray icon**, preview Blue tile, Time ring, Minimal digits or the Classic logo. Save to apply the style. Blue shows the earliest time until automatic maintenance can start. Green shows the estimated time left during maintenance. Hover for details.
+
+## Backup and maintenance
 
 **Backup and restore** keeps Standard mode as the default. Select Full to back up selected folders before maintenance. If the backup is incomplete, IdleCare skips Downloads and Recycle Bin cleanup.
 
@@ -52,9 +56,9 @@ Start-Process 'https://github.com/AtakanBaba29/IdleCare/releases/download/v4.9.0
 
 ## Your first cleanup
 
-Open [`IdleCare-4.9.0-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.9.0/IdleCare-4.9.0-Setup.exe) to install IdleCare. Setup needs administrator privileges and includes the .NET 10 runtime. Choose English, Turkish or Russian.
+Open [`IdleCare-4.10.0-Setup.exe`](https://github.com/AtakanBaba29/IdleCare/releases/download/v4.10.0/IdleCare-4.10.0-Setup.exe) to install IdleCare. Setup needs administrator privileges and includes the .NET 10 runtime. Choose English, Turkish or Russian.
 
-The installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.9.0) include the SHA-256 checksum.
+The installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/AtakanBaba29/IdleCare/releases/tag/v4.10.0) include the SHA-256 checksum.
 
 If you already have IdleCare, save any changes and wait for maintenance or a pending restart to finish. Choose **General → Check for IdleCare updates**. IdleCare checks the download against the published SHA-256 checksum before opening setup.
 
@@ -87,7 +91,7 @@ On a new profile, **0 days** keeps cleanup off for Downloads and the Recycle Bin
 <details>
 <summary>Which Windows versions have been tested?</summary>
 
-The automated checks ran on Windows 11 x64. An upgrade to 4.9.0 has not been tested on a live installation. Installation and startup on Windows 10 x64 have not been verified. App update sources depend on the tools installed on the PC.
+The automated checks ran on Windows 11 x64. An upgrade to 4.10.0 has not been tested on a live installation. Installation and startup on Windows 10 x64 have not been verified. App update sources depend on the tools installed on the PC.
 
 </details>
 
@@ -122,6 +126,6 @@ dotnet run -c Release --project .\IdleCare.CompatibilityTests\IdleCare.Compatibi
 
 </details>
 
-[Source for v4.9.0](https://github.com/AtakanBaba29/IdleCare/tree/v4.9.0) · [Build guide (Turkish)](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new?template=bug_report.md)
+[Source for v4.10.0](https://github.com/AtakanBaba29/IdleCare/tree/v4.10.0) · [Build guide (Turkish)](IdleCare.Desktop/README.md) · [Tests](IdleCare.CompatibilityTests) · [Installer](IdleCare.Installer) · [Changelog](History.txt) · [Report a bug](https://github.com/AtakanBaba29/IdleCare/issues/new?template=bug_report.md)
 
 IdleCare is a C# and WPF app developed with AI-generated code and released under the [MIT License](LICENSE).

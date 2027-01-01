@@ -5,6 +5,9 @@ internal static class MaintenancePlan
 {
     internal const string InvalidLastRun = "Son bakım tarihi geçersiz. Otomatik bakım bekletiliyor.";
 
+    internal static DateTimeOffset ApplyDeferral(DateTimeOffset due, DateTimeOffset now, DateTimeOffset? until) =>
+        until is { } end && end > now && end > due ? end.ToLocalTime() : due;
+
     internal static DateTimeOffset? NextRun(DateTimeOffset lastRun, int intervalHours)
     {
         // Both the status view and the worker must use elapsed hours across clock changes.

@@ -24,13 +24,17 @@ public partial class MainWindow
             if (resume || (MonitorStatusReader.GetScheduledTaskState() == 4 &&
                 !_maintenanceRunning && !HasElevatedMaintenanceWorker && !MonitorStatusReader.IsMaintenanceRunning() &&
                 !MonitorStatusReader.IsRestartPending()))
-                _automaticPause.TryChange(_displayedPauseUntil, resume ? null : now.AddHours(1), now);
+            {
+                if (_automaticPause.TryChange(_displayedPauseUntil, resume ? null : now.AddHours(1), now))
+                    TrayBridge.NotifyIndicator();
+            }
             MonitorStatusReader.InvalidateScheduledTaskStateCache();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             SetStatus(MaintenanceStatusText, "Erteleme değiştirilemedi.", " " + ex.Message);
         }
+        RefreshMonitoring();
         RefreshMonitoringControls();
     }
 

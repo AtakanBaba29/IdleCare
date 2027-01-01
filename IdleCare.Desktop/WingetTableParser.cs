@@ -69,11 +69,14 @@ internal static class WingetTableParser
             foreach (var line in table.Rows)
             {
                 if (table.EmptyTarget(line) || !TryReadRow(line, true, true, out var row)) continue;
-                if (!IsPackageId(row.Id) || !IsInstalledVersion(row.Current) || !IsVersion(row.Available) || !IsSource(row.Source))
+                if (!IsPackageId(row.Id) || !IsInstalledVersion(row.Current) || !IsVersion(row.Available)
+                    || row.Available.Equals("Unknown", StringComparison.OrdinalIgnoreCase) || !IsSource(row.Source))
                 {
                     if (IsPackageId(row.Id) || IsVersion(row.Current) || IsVersion(row.Available)) rejectedRows++;
                     continue;
                 }
+                // Only suppress an exact match. "< 4.0" can still upgrade to 4.0.
+                if (row.Current.Equals(row.Available, StringComparison.OrdinalIgnoreCase)) continue;
                 if (seen.Add(new PackageKey(row.Id, row.Source)))
                     entries.Add(new(row.Id, row.Name, row.Current, row.Available, row.Source, table.Section == UpgradeSection.Explicit));
             }
@@ -185,7 +188,7 @@ internal static class WingetTableParser
         if (value.StartsWith('<') || value.StartsWith('>'))
         {
             var boundary = value[1..].TrimStart();
-            return VersionToken.IsMatch(boundary) && boundary.Any(char.IsDigit);
+            return IsConcreteVersion(boundary);
         }
         return IsVersion(value);
     }
@@ -193,7 +196,10 @@ internal static class WingetTableParser
     private static bool IsVersion(string value) =>
         value.Equals("Unknown", StringComparison.OrdinalIgnoreCase) ||
         value.Equals("Latest", StringComparison.OrdinalIgnoreCase) ||
-        VersionToken.IsMatch(value) && value.Any(char.IsDigit);
+        IsConcreteVersion(value);
+
+    private static bool IsConcreteVersion(string value) =>
+        !value.Contains("...", StringComparison.Ordinal) && VersionToken.IsMatch(value) && value.Any(char.IsDigit);
 
     private static bool IsSource(string source) =>
         source.Length > 0 && source.Length <= 64 &&

@@ -1,5 +1,11 @@
-IdleCare 4.9.0
+IdleCare 4.10.0
 Bilgisayar bakım ve izleme uygulaması
+
+TEPSİ SİMGESİ
+
+Genel → Tepsi simgesi bölümünde Mavi karo, Zaman halkası, Yalın rakam veya Klasik görünümünü seçip kaydedin. Klasik görünüm IdleCare logosunu korur.
+Mavi sayı bir sonraki bakımın en erken başlama zamanına, yeşil sayı devam eden bakımın tahmini bitişine kalan süreyi gösterir. Rakamlar dakika, H saat, D gün anlamına gelir. Ayrıntılar için fareyi simgenin üzerine getirin.
+Bir dakikadan az kaldığında <1 görünür. Süre hesaplanamıyorsa soru işareti, uygun koşullar bekleniyorsa saat simgesi görünür. İzleme kapalıyken pencereyi gizlerseniz kırmızı çarpı görünür.
 
 YEDEKLEME VE GERİ YÜKLEME
 

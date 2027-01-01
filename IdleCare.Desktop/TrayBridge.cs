@@ -21,9 +21,14 @@ internal static class TrayBridge
     internal static void NotifyIndicator(bool settingsChanged = false)
     {
         if (IndicatorMessage == 0) return;
-        var tray = Monitor;
-        if (tray == 0) tray = FindWindowW(FallbackClass, null);
-        if (tray != 0) PostMessageW(tray, IndicatorMessage, settingsChanged ? 1u : 0u);
+        var monitor = Monitor;
+        var change = settingsChanged ? 1u : 0u;
+        // Keep the monitor's pending settings change even while it is reconnecting
+        // to Explorer. The hidden editor may be hosting the only visible icon.
+        if (monitor != 0 && PostMessageW(monitor, IndicatorMessage, change) && GetPropW(monitor, Ready) != 0)
+            return;
+        var fallback = FindWindowW(FallbackClass, null);
+        if (fallback != 0) PostMessageW(fallback, IndicatorMessage, change);
     }
     internal static bool HasIcon
     {

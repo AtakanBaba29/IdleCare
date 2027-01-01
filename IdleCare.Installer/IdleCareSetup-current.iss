@@ -1,5 +1,5 @@
 ﻿#define AppName "IdleCare"
-#define AppVersion "4.9.0"
+#define AppVersion "4.10.0"
 #define PayloadDir "..\..\outputs\IdleCare-" + AppVersion + "-current"
 
 [Setup]
@@ -41,6 +41,7 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 turkish.MonitorTask=Oturum açıldığında IdleCare otomatik izlemeyi başlatsın
 turkish.MonitorGroup=Arka plan izleme
 turkish.ConfigureMonitor=IdleCare otomatik izleme hazırlanıyor...
+turkish.MonitorWarning=Otomatik başlatma ayarı uygulanamadı. Windows Görev Zamanlayıcısı'nda IdleCare görevini kontrol edin.
 turkish.InProgress=Bakım sürüyor. Bakım tamamlanınca kurulumu yeniden deneyin.
 turkish.InfoHeader=Kısa bilgilendirme
 turkish.InfoTitle=IdleCare bilgisayarınızda nasıl çalışır?
@@ -48,6 +49,7 @@ turkish.InfoBody=Otomatik izlemeyi seçerseniz IdleCare, oturum açtığınızda
 english.MonitorTask=Start IdleCare monitoring when I sign in
 english.MonitorGroup=Background monitoring
 english.ConfigureMonitor=Setting up IdleCare monitoring...
+english.MonitorWarning=Could not apply the automatic startup setting. Check the IdleCare task in Windows Task Scheduler.
 english.InProgress=Maintenance is running. Try installing again when it finishes.
 english.InfoHeader=Before you start
 english.InfoTitle=How does IdleCare work on this PC?
@@ -55,6 +57,7 @@ english.InfoBody=If you select automatic monitoring, IdleCare runs in the backgr
 russian.MonitorTask=Запускать мониторинг IdleCare при входе в систему
 russian.MonitorGroup=Фоновый мониторинг
 russian.ConfigureMonitor=Настройка мониторинга IdleCare...
+russian.MonitorWarning=Не удалось применить настройку автозапуска. Проверьте задачу IdleCare в планировщике заданий Windows.
 russian.InProgress=Идёт обслуживание. Повторите установку после его завершения.
 russian.InfoHeader=Перед началом работы
 russian.InfoTitle=Как работает IdleCare на этом компьютере?
@@ -75,7 +78,6 @@ Name: "{autoprograms}\{cm:UninstallProgram,IdleCare}"; Filename: "{uninstallexe}
 Name: "{autodesktop}\IdleCare"; Filename: "{app}\IdleCare.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\IdleCare.exe"; Parameters: "--refresh-stopped-monitor"; WorkingDir: "{app}"; StatusMsg: "{cm:ConfigureMonitor}"; Flags: runhidden waituntilterminated; Check: ShouldRefreshStoppedMonitor
 Filename: "{app}\IdleCare.exe"; Parameters: "--install-monitoring-task"; WorkingDir: "{app}"; StatusMsg: "{cm:ConfigureMonitor}"; Flags: runhidden waituntilterminated; Check: ShouldRegisterMonitor
 Filename: "{app}\IdleCare.exe"; Description: "{cm:LaunchProgram,IdleCare}"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
 
@@ -84,16 +86,28 @@ Filename: "{app}\IdleCare.exe"; Description: "{cm:LaunchProgram,IdleCare}"; Work
 var
   MaintenanceGuard: LongWord;
   MonitorWasStopped: Boolean;
-  KeepIdleMonitor: Boolean;
+  ExistingMonitor, OtherTask: Boolean;
 
 function ShouldRegisterMonitor: Boolean;
 begin
-  Result := WizardIsTaskSelected('autostart') and not KeepIdleMonitor;
+  Result := WizardIsTaskSelected('autostart') and not ExistingMonitor and not OtherTask;
 end;
 
-function ShouldRefreshStoppedMonitor: Boolean;
+function IsIdleCareMonitor(Registered: Variant): Boolean;
+var
+  Definition, Action: Variant;
+  TaskXml, ActionPath, Arguments: String;
 begin
-  Result := WizardIsTaskSelected('autostart') and KeepIdleMonitor;
+  Result := False;
+  Definition := Registered.Definition;
+  if (Definition.Actions.Count <> 1) or (Definition.Triggers.Count <> 1) then Exit;
+  TaskXml := Definition.XmlText;
+  if (Definition.Principal.LogonType <> 3) or (Pos('<LogonTrigger', TaskXml) = 0) then Exit;
+  Action := Definition.Actions.Item(1);
+  ActionPath := Action.Path;
+  Arguments := Action.Arguments;
+  Result := (CompareText(RemoveQuotes(ActionPath), ExpandConstant('{app}\IdleCare.exe')) = 0)
+    and (CompareText(Trim(Arguments), '--background') = 0);
 end;
 
 function CreateMutex(lpAttributes: LongWord; InitialOwner: Boolean; Name: String): LongWord;
@@ -110,8 +124,6 @@ var
   WaitCode: LongWord;
   Attempt: Integer;
   Scheduler, Registered: Variant;
-  ExistingPath, ExistingArgs: String;
-  ExistingState: Integer;
 begin
   if MaintenanceGuard <> 0 then Exit;
   MaintenanceGuard := CreateMutex(0, False, 'Local\IdleCare.Maintenance');
@@ -129,12 +141,14 @@ begin
   except
     Exit;
   end;
-  ExistingPath := RemoveQuotes(Registered.Definition.Actions.Item(1).Path);
-  if CompareText(ExistingPath, ExpandConstant('{app}\IdleCare.exe')) <> 0 then Exit;
-  ExistingState := Registered.State;
-  ExistingArgs := Registered.Definition.Actions.Item(1).Arguments;
-  KeepIdleMonitor := ((ExistingState = 3) or (ExistingState = 1)) and
-    (CompareText(Trim(ExistingArgs), '--background') = 0);
+  OtherTask := True;
+  try
+    if not IsIdleCareMonitor(Registered) then Exit;
+  except
+    Exit;
+  end;
+  OtherTask := False;
+  ExistingMonitor := True;
   if Registered.State = 4 then begin
     Log('Waiting for the existing IdleCare monitoring process to exit.');
     Registered.Stop(0);
@@ -145,6 +159,29 @@ begin
     end;
     Sleep(1500);
   end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Params: String;
+  Code: Integer;
+begin
+  if CurStep <> ssPostInstall then Exit;
+  if OtherTask then begin
+    SuppressibleMsgBox(CustomMessage('MonitorWarning'), mbInformation, MB_OK, IDOK);
+    Exit;
+  end;
+  if not ExistingMonitor then Exit;
+  if WizardIsTaskSelected('autostart') then
+    Params := '--refresh-stopped-monitor --autostart'
+  else begin
+    Params := '--refresh-stopped-monitor --manual-only';
+    { Only a completed file install commits the choice. Cancelling earlier restores the running monitor. }
+    MonitorWasStopped := False;
+  end;
+  if not Exec(ExpandConstant('{app}\IdleCare.exe'), Params, ExpandConstant('{app}'),
+      SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    SuppressibleMsgBox(CustomMessage('MonitorWarning'), mbInformation, MB_OK, IDOK);
 end;
 
 procedure DeinitializeSetup;
@@ -178,11 +215,20 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  ResultCode: Integer;
+  Scheduler, Folder, Registered: Variant;
 begin
   if CurUninstallStep = usUninstall then
   begin
-    Exec(ExpandConstant('{sys}\schtasks.exe'), '/End /TN IdleCare', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN IdleCare /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    try
+      Scheduler := CreateOleObject('Schedule.Service');
+      Scheduler.Connect;
+      Folder := Scheduler.GetFolder('\');
+      Registered := Folder.GetTask('IdleCare');
+      if not IsIdleCareMonitor(Registered) then Exit;
+      if Registered.State = 4 then Registered.Stop(0);
+      Folder.DeleteTask('IdleCare', 0);
+    except
+      Log('No matching IdleCare task could be removed.');
+    end;
   end;
 end;

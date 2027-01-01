@@ -25,6 +25,7 @@ public partial class MainWindow
         try
         {
             await _settingsStore.SaveLanguageAsync(language);
+            TrayBridge.NotifyIndicator(settingsChanged: true);
             _settingsRevision++;
             _languageBeforeChange ??= previousLanguage;
             if (language == _languageBeforeChange) _languageBeforeChange = null;

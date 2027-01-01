@@ -21,6 +21,15 @@ internal static class PackageRegressionTests
             var offers = WingetTableParser.ParseUpgrades(table, out var found, out var rejected);
             check(found && rejected == 0 && offers is [{ Id: "Vendor.Editor", Available: "2.0" }],
                 "an empty target cannot turn a display name into an upgrade " + fields[0]);
+            var mixed = string.Join('\n', table,
+                Line("Current", "Vendor.Current", "4.2.1", "4.2.1", "winget"),
+                Line("Short", "Vendor.Short", "1.0", "2.0...", "winget"),
+                Line("No target", "Vendor.Missing", "1.0", "Unknown", "winget"),
+                Line("Approximate", "Vendor.Older", "< 4.0", "4.0", "winget"),
+                Line("Unknown installed", "Vendor.Unknown", "Unknown", "3.0", "winget"));
+            var checkedOffers = WingetTableParser.ParseUpgrades(mixed, out _, out rejected);
+            check(checkedOffers.Select(x => x.Id).SequenceEqual(["Vendor.Editor", "Vendor.Older", "Vendor.Unknown"])
+                && rejected == 2, "WinGet skips matching versions and rejects unusable targets " + fields[0]);
         }
 
         const string response = """
@@ -42,5 +51,26 @@ internal static class PackageRegressionTests
         var detailed = response.Split('\n')[0].Replace("null", "\"First diagnostic\"");
         check(StoreError(detailed + "\n" + response.Replace("null", "\"  \""), "").Contains("First diagnostic"),
             "empty follow-up Store errors do not hide a specific reason");
+        var end = response.Split('\n')[1];
+        check(StoreError(end.Replace("false", "true") + "\n" + end, "").Length > 0,
+            "a second Store completion cannot turn a partial catalog into a successful scan");
+        var offer = new StoreAppUpdates.Package("App_123456789abcd", "App", "1.0", "StoreUpdateAvailable", null);
+        var other = offer with { Id = "Other_123456789abcd" };
+        var identified = offer with { ProductId = "ABCDE1234567" };
+        var enriched = StoreAppUpdates.Collect([offer, identified], true, null, _ => throw new Exception(), default, out var issues);
+        check(issues.Count == 0 && enriched is [{ StoreProductId: "ABCDE1234567" }],
+            "an unambiguous duplicate Store row can fill a missing product ID");
+        var ambiguous = StoreAppUpdates.Collect([identified, identified with { ProductId = "OTHER1234567" }],
+            false, null, _ => throw new Exception(), default, out issues);
+        check(ambiguous.Count == 0 && issues.SetEquals([offer.Id]), "conflicting Store identities must not bypass a product exclusion");
+        foreach (var conflict in new[] { offer with { Status = "AlreadyUpToDate" }, offer with { Version = "2.0" } })
+        {
+            foreach (var rows in new[] { new[] { offer, conflict, other, other }, new[] { conflict, offer, other, other } })
+            {
+                var valid = StoreAppUpdates.Collect(rows, false, null, _ => throw new Exception(), default, out var blocked);
+                check(valid is [{ Id: "Other_123456789abcd" }] && blocked.SetEquals([offer.Id]),
+                    "conflicting Store rows cannot enable an update or mask a warning, regardless of order");
+            }
+        }
     }
 }

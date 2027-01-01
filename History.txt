@@ -1,3 +1,15 @@
+IdleCare 4.10.0
+
+- Genel sekmesinden Mavi karo, Zaman halkası, Yalın rakam ve Klasik simge seçeneklerini önizleyip kaydedebilirsiniz.
+- Tepsi simgesi sıradaki bakıma kalan süreyi ve bakım sırasında İzleme ekranındaki tahmini süreyi gösterir. Güvenilir süre yoksa soru işareti görünür.
+- Dil ve simge değişiklikleri yeniden başlatmadan uygulanır. Görev çubuğu yeniden oluşturulduğunda simge ve bakım durumu yenilenir.
+- İzleme ekranı ertelemeleri hesaba katar. Otomatik izleme durduğunda bakımın başlayacağını bildirmez. Erteleme kaldırılınca tepsi simgesi de yenilenir.
+- Sürüm yükseltirken oturum açılışında izleme seçimini kaldırırsanız izleyici kurulum sonunda yeniden başlamaz. Elle başlatma kullanılabilir.
+- Bağlantı değiştiğinde otomatik bakım ağ trafiğini yeniden ölçer. Bir bağlantının kesilmesi diğerindeki indirmeyi gizlemez.
+- İzleme ekranı iptal edilen işlemin eski ilerleme bilgisini kaldırır. Duraklatılan bakımın devam bilgisi güncel plana göre gösterilir.
+- WinGet aynı sürümü yeniden önerdiğinde veya hedef sürüm okunamadığında paket güncelleme listesine eklenmez. Microsoft Store listesindeki çelişkili paketler ayrı bildirilir.
+- Geri yükleme sırasında uzun adlı dosyaların iki kopyası da saklanabilir. Hedefte aynı adlı bir klasör varsa klasörü koruyup dosyayı başka adla kaydedebilirsiniz.
+
 IdleCare 4.9.0
 
 - Yedekleme ve Geri Yükleme sekmesi eklendi. Standart mod mevcut bakım düzenini korur. Tam modda bakım öncesinde seçilen klasörler ayrıca yedeklenir.

@@ -119,7 +119,7 @@ public static class BackgroundMonitor
                     lastInfo = LoadReason(settings, sample.CpuPercent, sample.NetworkBytesPerSecond);
                     // With sustained load, check less often and avoid rewriting fluctuating
                     // percentages every few seconds. A settings or power change wakes us early.
-                    delay = TimeSpan.FromSeconds(sample.CpuPercent is null ? 5 : 60);
+                    delay = TimeSpan.FromSeconds(sample.CpuPercent is null || sample.NetworkBytesPerSecond is null ? 5 : 60);
                     if (lastInfo == Ready)
                     {
                         // Always re-read before a run, including after a missed file notification.
@@ -333,11 +333,12 @@ public static class BackgroundMonitor
         return null;
     }
 
-    internal static string LoadReason(MaintenanceSettings settings, double? cpu, double networkBytesPerSecond)
+    internal static string LoadReason(MaintenanceSettings settings, double? cpu, double? networkBytesPerSecond)
     {
         if (cpu is null) return "İşlemci kullanımı ölçülüyor.";
         if (cpu > settings.CpuEsigiYuzde) return $"İşlemci kullanımı yüksek (> %{settings.CpuEsigiYuzde}). Otomatik bakım ertelendi.";
-        var networkKbs = networkBytesPerSecond / 1024d;
+        if (networkBytesPerSecond is null) return "Ağ trafiği ölçülüyor.";
+        var networkKbs = networkBytesPerSecond.Value / 1024d;
         if (networkKbs > settings.AgEsigiKBs) return $"Ağ trafiği yüksek (> {settings.AgEsigiKBs:N0} KB/sn). Otomatik bakım ertelendi.";
         return Ready;
     }
@@ -424,7 +425,9 @@ public static class BackgroundMonitor
             Manual = manual
         };
         var written = PublishSnapshot(path, JsonSerializer.Serialize(payload));
-        if (written) TrayBridge.NotifyIndicator();
+        // Completion can arrive before the monitor wakes up to read the new
+        // last-run timestamp. A standalone app update never moves that deadline.
+        if (written) TrayBridge.NotifyIndicator(settingsChanged: !appsOnly && phase != "Bakim");
         return written;
     }
 
