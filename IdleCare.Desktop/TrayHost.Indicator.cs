@@ -32,9 +32,9 @@ internal sealed partial class TrayHost
 
     private void RefreshIndicator(bool hover = false)
     {
-        if (!_added || _icons == null || _disposed) return;
         KillTimer(_window, IndicatorTimer);
         _queued = false;
+        if (!_added || _icons == null || _disposed) return;
         TimeSpan? next = null;
         try
         {

@@ -9,6 +9,7 @@
   "Zaman halkası": ["Zaman halkası","Time ring","Кольцо времени"],
   "Yalın rakam": ["Yalın rakam","Minimal digits","Простые цифры"],
   "Klasik": ["Klasik","Classic","Классический"],
+  "Klasik simge her zaman IdleCare logosunu gösterir.": ["Klasik simge her zaman IdleCare logosunu gösterir.","The classic icon always shows the IdleCare logo.","Классический значок всегда показывает логотип IdleCare."],
   "Mavi, sonraki bakıma kalan süreyi gösterir. Yeşil, bakımın tahmini kalan süresidir. İzleme kapalıyken kırmızı çarpı görünür.": ["Mavi, sonraki bakıma kalan süreyi gösterir. Yeşil, bakımın tahmini kalan süresidir. İzleme kapalıyken kırmızı çarpı görünür.","Blue shows time until the next maintenance. Green shows the estimated time remaining during maintenance. A red cross means monitoring is off.","Синий цвет показывает время до следующего обслуживания, зелёный — примерное время до завершения. Красный крест означает, что мониторинг выключен."],
   "IdleCare’i Göster": ["IdleCare’i Göster","Show IdleCare","Показать IdleCare"],
   "IdleCare’i Gizle": ["IdleCare’i Gizle","Hide IdleCare","Скрыть IdleCare"],

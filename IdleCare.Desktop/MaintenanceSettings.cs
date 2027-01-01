@@ -69,6 +69,7 @@ public sealed class MaintenanceSettings
     public bool GuvenliYenidenBaslat { get; set; }
     public bool YenidenBaslatmaHemen { get; set; }
     public string Language { get; set; } = DefaultLanguage(System.Globalization.CultureInfo.CurrentUICulture);
+    [JsonConverter(typeof(TrayStyleConverter))]
     public string TrayIconStyle { get; set; } = "tile";
     internal static string DefaultLanguage(System.Globalization.CultureInfo culture) =>
         culture.TwoLetterISOLanguageName switch { "tr" => "tr-TR", "ru" => "ru-RU", _ => "en-US" };
@@ -101,4 +102,19 @@ public sealed class MaintenanceSettings
     [JsonPropertyName("GeciciDosyalariTemizle")] public bool ClearTemporaryFiles { get; set; } = true;
     [JsonIgnore] public bool ClearShaderCaches { get => DirectXShaderOnbellegiTemizle; set => DirectXShaderOnbellegiTemizle = value; }
     [JsonIgnore] public bool ClearApplicationLogs { get => EkUygulamaOnbellegiTemizle; set => EkUygulamaOnbellegiTemizle = value; }
+}
+
+// Ignore malformed values only for this cosmetic field. The normal recovery
+// path must still reject incomplete safety and maintenance settings.
+internal sealed class TrayStyleConverter : JsonConverter<string>
+{
+    public override string Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String) return reader.GetString() ?? "tile";
+        reader.Skip();
+        return "tile";
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value);
 }

@@ -110,6 +110,18 @@ internal static class TrayTests
                 check(store.LoadAsync().Result.TrayIconStyle == "tile" && store.LoadMonitorAsync().Result.TrayIconStyle == "tile",
                     "legacy and unknown tray styles default to tile");
             }
+            foreach (var value in new[] { "7", "false", "[1]", "{\"name\":\"other\"}" })
+            {
+                var file = Path.Combine(dir.FullName, "settings.json");
+                File.WriteAllText(file, "{\"BostaDakika\":33,\"TrayIconStyle\":" + value + ",\"BakimAraligiSaat\":28}");
+                var plan = store.LoadMonitorAsync().Result;
+                var loaded = store.LoadAsync().Result;
+                var expected = new MaintenanceSettings { BostaDakika = 33, BakimAraligiSaat = 28 };
+                check(File.Exists(file) && store.LastLoadWarning == null && plan is { TrayIconStyle: "tile", BostaDakika: 33 }
+                    && loaded is { TrayIconStyle: "tile", BostaDakika: 33, BakimAraligiSaat: 28 }
+                    && AutomaticCycle.Signature(loaded) == AutomaticCycle.Signature(expected),
+                    "an invalid icon field never resets the rest of the settings " + value);
+            }
         }
         finally { dir.Delete(true); }
         foreach (var style in new[] { "tile", "ring", "digits" })
@@ -151,6 +163,10 @@ internal static class TrayTests
         settings.LastMaintenanceAt = now;
         settings.BakimAraligiSaat = 720;
         check(View().Glyph == "30D", "long tray interval fits three characters");
+        settings.LastMaintenanceAt = now.AddMinutes(2);
+        check(View().Glyph == "?" && View().NextRefresh() is { TotalSeconds: >= 120 and < 121 } &&
+            TrayIndicator.Resolve(settings, true, now.AddMinutes(2), null, null, false).Glyph == "30D",
+            "clock rollback schedules a fresh tray lookup as soon as the last run becomes valid");
         settings.LastMaintenanceAt = null;
         check(View().Glyph == "clock", "unscheduled first maintenance waits for idle conditions");
         settings.InvalidMaintenanceTimestamp = true;

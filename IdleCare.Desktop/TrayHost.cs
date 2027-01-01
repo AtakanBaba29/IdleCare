@@ -126,6 +126,8 @@ internal sealed partial class TrayHost : IDisposable
 
     private void RemoveIcon()
     {
+        KillTimer(_window, IndicatorTimer);
+        _queued = false;
         RemovePropW(_window, TrayBridge.Ready);
         Shell_NotifyIconW(Delete, _icon);
         _added = false;
@@ -157,7 +159,6 @@ internal sealed partial class TrayHost : IDisposable
             {
                 case TrayNative.Timer when w == 1: AddIcon(); return 0;
                 case TrayNative.Timer when w == IndicatorTimer:
-                    _queued = false;
                     RefreshIndicator();
                     return 0;
                 case 0x001a: // WM_SETTINGCHANGE
@@ -227,7 +228,7 @@ internal sealed partial class TrayHost : IDisposable
     {
         if (tip == _icon.Tip) return;
         var update = _icon;
-        update.Flags = 4;
+        update.Flags = 4 | 0x80; // NIF_TIP | NIF_SHOWTIP for version 4
         update.Tip = tip;
         if (Shell_NotifyIconW(Modify, update)) _icon.Tip = tip;
     }

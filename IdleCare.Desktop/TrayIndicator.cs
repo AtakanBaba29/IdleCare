@@ -36,8 +36,9 @@ internal readonly record struct TrayIndicator(TrayPhase Phase, string Glyph, Tim
                 : new(TrayPhase.Running, "?");
         if (restarting) return new(TrayPhase.Restart, "!");
         if (!monitoring) return new(TrayPhase.Off, "X");
-        if (settings.InvalidMaintenanceTimestamp || settings.LastMaintenanceAt > now)
-            return new(TrayPhase.Invalid, "?");
+        if (settings.InvalidMaintenanceTimestamp) return new(TrayPhase.Invalid, "?");
+        if (settings.LastMaintenanceAt is { } future && future > now)
+            return new(TrayPhase.Invalid, "?", future - now);
 
         var due = now;
         if (settings.LastMaintenanceAt is { } last)
@@ -64,6 +65,8 @@ internal readonly record struct TrayIndicator(TrayPhase Phase, string Glyph, Tim
     {
         if (Running || Phase == TrayPhase.Restart) return TimeSpan.FromSeconds(5);
         if (Remaining <= TimeSpan.Zero) return null;
+        // A clock rollback can become valid again without another time-change message.
+        if (Phase == TrayPhase.Invalid) return Remaining + TimeSpan.FromMilliseconds(100);
         var boundary = Remaining.TotalHours >= 100 ? TimeSpan.FromDays(Remaining.Days)
             : Remaining.TotalHours >= 1 ? TimeSpan.FromHours((int)Remaining.TotalHours)
             : TimeSpan.FromMinutes(Remaining.Minutes);
