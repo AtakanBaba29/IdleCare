@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json.Serialization.Metadata;
 
 namespace IdleCare.Desktop;
 
@@ -23,12 +24,25 @@ internal sealed class AutomaticCycle(string directory, IReadOnlyDictionary<strin
     internal bool ExplicitCancel => File.Exists(Path.Combine(directory, "cancel.request"));
     internal const string PausedMessage = "Bakım duraklatıldı. Bilgisayar yeniden boşta kaldığında kalan adımlar çalışacak.";
 
+    // Preserve pre-style checkpoints and ignore changes to the tray while a run is paused.
+    private static readonly JsonSerializerOptions CheckpointOptions = new()
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers = { info =>
+            {
+                if (info.Type == typeof(MaintenanceSettings))
+                    info.Properties.Remove(info.Properties.Single(property => property.Name == nameof(MaintenanceSettings.TrayIconStyle)));
+            } }
+        }
+    };
+
     internal static string Signature(MaintenanceSettings settings) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             Version = typeof(AutomaticCycle).Assembly.GetName().Version?.ToString(),
             Settings = settings, settings.LastMaintenanceAt, settings.LastHeavyMaintenanceAt
-        })));
+        }, CheckpointOptions)));
 
     internal static bool CanResume(CycleCheckpoint? item, string signature, DateTimeOffset now) =>
         item is { Completed.Length: > 0 and <= 32 } && item.Settings == signature &&

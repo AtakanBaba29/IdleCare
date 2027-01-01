@@ -69,6 +69,7 @@ public sealed class MaintenanceSettings
     public bool GuvenliYenidenBaslat { get; set; }
     public bool YenidenBaslatmaHemen { get; set; }
     public string Language { get; set; } = DefaultLanguage(System.Globalization.CultureInfo.CurrentUICulture);
+    public string TrayIconStyle { get; set; } = "tile";
     internal static string DefaultLanguage(System.Globalization.CultureInfo culture) =>
         culture.TwoLetterISOLanguageName switch { "tr" => "tr-TR", "ru" => "ru-RU", _ => "en-US" };
     public int AyarSurumu { get; set; } = 10;

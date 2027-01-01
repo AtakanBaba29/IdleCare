@@ -55,6 +55,32 @@ internal static class TrayNative
     }
 
     internal static uint NotifySize => (uint)Marshal.SizeOf<IconData>();
+
+    // Build a 32-bit RT_ICON. Its DIB is bottom-up and the height includes
+    // the DWORD-aligned monochrome mask that follows the color bitmap.
+    internal static nint CreateTrayIcon(byte[] pixels, int size)
+    {
+        if (size is < 16 or > 96 || pixels.Length != size * size * 4) throw new ArgumentException(nameof(pixels));
+        int stride = size * 4, mask = (size + 31) / 32 * 4;
+        var data = new byte[40 + size * (stride + mask)];
+        BitConverter.TryWriteBytes(data.AsSpan(), 40);
+        BitConverter.TryWriteBytes(data.AsSpan(4), size);
+        BitConverter.TryWriteBytes(data.AsSpan(8), size * 2);
+        data[12] = 1;
+        data[14] = 32;
+        for (int y = 0; y < size; y++)
+        {
+            int source = (size - y - 1) * stride;
+            Buffer.BlockCopy(pixels, source, data, 40 + y * stride, stride);
+            for (int x = 0; x < size; x++)
+                if (pixels[source + x * 4 + 3] == 0)
+                    data[40 + pixels.Length + y * mask + x / 8] |= (byte)(0x80 >> (x % 8));
+        }
+        return CreateIconFromResourceEx(data, (uint)data.Length, true, 0x00030000, size, size, 0);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint CreateIconFromResourceEx(byte[] data, uint length, bool icon, uint version, int width, int height, uint flags);
     internal static (int X, int Y) UnpackPoint(int packed) => (unchecked((short)packed), packed >> 16);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] internal static extern nint GetModuleHandleW(string? name);

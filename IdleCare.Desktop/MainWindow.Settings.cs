@@ -137,7 +137,7 @@ public partial class MainWindow
         return original;
     }
 
-    private void ApplySettingsToUi()
+    internal void ApplySettingsToUi()
     {
         _updatingUi = true;
         try
@@ -177,6 +177,8 @@ public partial class MainWindow
     {
         ClearSettingsPanels();
 
+        AddSection(GeneralSettingsPanel, "Tepsi simgesi", ["TrayIconStyle"],
+            "Mavi, sonraki bakıma kalan süreyi gösterir. Yeşil, bakımın tahmini kalan süresidir. İzleme kapalıyken kırmızı çarpı görünür.");
         AddSection(GeneralSettingsPanel, "Bildirimler", ["Bildirim"]);
         AddSection(GeneralSettingsPanel, "Otomatik bakım ne zaman başlasın?", ["BostaDakika", "BakimAraligiSaat", "CpuEsigiYuzde", "AgEsigiKBs", "DusukPildeBakimiErtele", "MinimumPilYuzdesi"]);
 
@@ -257,6 +259,8 @@ public partial class MainWindow
                 AddEditorWithUndo(panel, name, NewSettingCheck(name));
             else if (name is "WindowsGuncelle" or "SurucuGuncelle")
                 AddEditorWithUndo(panel, name, CreateUpdateModeSetting(name));
+            else if (name == nameof(MaintenanceSettings.TrayIconStyle))
+                AddEditorWithUndo(panel, name, CreateTrayStyleSetting(name));
             else if (property.PropertyType == typeof(int))
                 AddEditorWithUndo(panel, name, CreateNumericSetting(name));
             else if (name == "EkOlculuAglar")
@@ -267,6 +271,38 @@ public partial class MainWindow
             panel.Children.Add(new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 2, 6, 6),
                 Foreground = new SolidColorBrush(Color.FromRgb(78, 96, 120)), LineHeight = 20 });
         host.Children.Add(CreateCard(panel, Brushes.White, Color.FromRgb(228, 234, 242), 12, new Thickness(18, 16, 18, 10)));
+    }
+
+    internal ComboBox TrayStylePicker => (ComboBox)_settingEditors[nameof(MaintenanceSettings.TrayIconStyle)];
+
+    private FrameworkElement CreateTrayStyleSetting(string name)
+    {
+        var row = new WrapPanel { Margin = new Thickness(6, 0, 0, 4) };
+        var combo = new ComboBox { Width = 205, Height = 36, SelectedValuePath = "Tag", Margin = new Thickness(0, 2, 16, 2) };
+        foreach (var (key, label) in new[] { ("tile", "Mavi karo"), ("ring", "Zaman halkası"),
+            ("digits", "Yalın rakam"), ("classic", "Klasik") })
+            combo.Items.Add(new ComboBoxItem { Tag = key, Content = label });
+        var examples = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(combo);
+        row.Children.Add(examples);
+        _settingEditors[name] = combo;
+        combo.SelectionChanged += (_, _) =>
+        {
+            examples.Children.Clear();
+            if (combo.SelectedValue is not string style) return;
+            foreach (var glyph in new[] { "1H", "56", "8", "X" })
+            {
+                ImageSource preview = Icon;
+                if (style != "classic")
+                {
+                    var pixels = TrayIconRenderer.Render(style, glyph, glyph == "8", 48, light: true);
+                    preview = System.Windows.Media.Imaging.BitmapSource.Create(48, 48, 96, 96, PixelFormats.Bgra32, null, pixels, 48 * 4);
+                }
+                examples.Children.Add(new Image { Source = preview, Width = 24, Height = 24, Margin = new Thickness(4) });
+                if (style == "classic") break;
+            }
+        };
+        return row;
     }
 
     private Grid CreateUpdateModeSetting(string name)

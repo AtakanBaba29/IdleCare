@@ -72,6 +72,7 @@ public sealed class SettingsStore
             var name = item.Name;
             bool Is(string field) => name.Equals(field, StringComparison.OrdinalIgnoreCase);
             if (Is(nameof(plan.Language))) plan.Language = item.Value.GetString() ?? "tr-TR";
+            else if (Is(nameof(plan.TrayIconStyle))) plan.TrayIconStyle = item.Value.GetString() ?? "tile";
             else if (Is(nameof(plan.BostaDakika))) plan.BostaDakika = item.Value.GetInt32();
             else if (Is(nameof(plan.BakimAraligiSaat))) plan.BakimAraligiSaat = item.Value.GetInt32();
             else if (Is(nameof(plan.CpuEsigiYuzde))) plan.CpuEsigiYuzde = item.Value.GetInt32();
@@ -407,6 +408,7 @@ public sealed class SettingsStore
 
     private static void NormalizeMonitorPlan(MaintenanceSettings settings)
     {
+        if (settings.TrayIconStyle is not ("tile" or "ring" or "digits" or "classic")) settings.TrayIconStyle = "tile";
         if (settings.Language == "en-GB") settings.Language = "en-US";
         if (settings.Language is not ("tr-TR" or "en-US" or "ru-RU")) settings.Language = "tr-TR";
         settings.BostaDakika = Math.Clamp(settings.BostaDakika, 1, 240);

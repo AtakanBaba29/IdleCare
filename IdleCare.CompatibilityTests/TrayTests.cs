@@ -8,6 +8,7 @@ internal static class TrayTests
     internal static void Run(Action<bool, string> check)
     {
         CheckTimes(check);
+        CheckStyle(check);
         var idle = new TrayState(true, false, false, null, false);
         var busy = idle with { Busy = true, Visible = true };
         var paused = idle with { PauseUntil = DateTimeOffset.UtcNow.AddHours(1) };
@@ -51,6 +52,50 @@ internal static class TrayTests
         check(TrayNative.UnpackPoint(unchecked((int)0xFFFEFFFF)) == (-1, -2), "signed coordinates on secondary display");
         CheckWorkerResults(check);
         CheckWindowWait(check);
+    }
+
+    private static void CheckStyle(Action<bool, string> check)
+    {
+        var dir = Directory.CreateTempSubdirectory("IdleCare-Tray-");
+        try
+        {
+            var store = new SettingsStore(dir.FullName);
+            var settings = new MaintenanceSettings { BostaDakika = 33 };
+            var fingerprint = AutomaticCycle.Signature(settings);
+            foreach (var style in new[] { "ring", "digits", "classic", "tile" })
+            {
+                settings.TrayIconStyle = style;
+                check(AutomaticCycle.Signature(settings) == fingerprint, "cosmetic preference preserves pending maintenance " + style);
+                store.SaveAsync(settings).GetAwaiter().GetResult();
+                var saved = store.LoadAsync().GetAwaiter().GetResult();
+                check(saved.TrayIconStyle == style && saved.BostaDakika == 33 &&
+                    store.LoadMonitorAsync().Result.TrayIconStyle == style, "monitor and editor read saved tray style " + style);
+            }
+            foreach (var json in new[] { "{}", """{"TrayIconStyle":"other"}""", """{"TrayIconStyle":null}""" })
+            {
+                File.WriteAllText(Path.Combine(dir.FullName, "settings.json"), json);
+                check(store.LoadAsync().Result.TrayIconStyle == "tile" && store.LoadMonitorAsync().Result.TrayIconStyle == "tile",
+                    "legacy and unknown tray styles default to tile");
+            }
+        }
+        finally { dir.Delete(true); }
+        foreach (var style in new[] { "tile", "ring", "digits" })
+        foreach (int size in new[] { 16, 20, 24 })
+        foreach (bool light in new[] { false, true })
+        {
+            var outputs = new HashSet<string>();
+            foreach (var glyph in new[] { "1H", "24H", "30D", "56", "8", "?", "X", "<1", "clock", "!" })
+            {
+                var pixels = TrayIconRenderer.Render(style, glyph, glyph == "8", size, light);
+                outputs.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels)));
+                var handle = TrayNative.CreateTrayIcon(pixels, size);
+                if (handle == 0 || !TrayNative.DestroyIcon(handle)) throw new InvalidOperationException("icon ownership");
+            }
+            check(outputs.Count == 10, $"distinct native tray glyphs {style} {size} light={light}");
+        }
+        foreach (string lang in new[] { "en-US", "ru-RU" })
+            check(new[] { "Tepsi simgesi", "Mavi karo", "Zaman halkası", "Yalın rakam", "Klasik" }
+                .All(t => UiTranslations.Translate(t, lang) != t), "tray style localization " + lang);
     }
 
     private static void CheckTimes(Action<bool, string> check)

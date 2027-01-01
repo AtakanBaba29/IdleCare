@@ -255,6 +255,18 @@ internal static class EtaTests
                 PrivacyTests.CheckControls(window, check);
                 SmartCleanupTests.CheckControls(window, check);
                 BackupUiTests.CheckControls(window, check);
+                window.BuildSettingsEditor();
+                window.ApplySettingsToUi();
+                var picker = window.TrayStylePicker;
+                foreach (var style in new[] { "digits", "ring", "classic", "tile" })
+                {
+                    picker.SelectedValue = style;
+                    check(picker.Items.Count == 4 && window.TryReadSettingsFromUi(out var draft) &&
+                        draft.TrayIconStyle == style, "WPF tray style selection " + style);
+                }
+                picker.SelectedValue = "ring";
+                window.ApplySettingsToUi();
+                check(Equals(picker.SelectedValue, "tile"), "restoring defaults resets tray picker");
                 var settings = new MaintenanceSettings();
                 string T(string text) => UiTranslations.Translate(text, settings.Language);
                 static string Text(System.Windows.Controls.Panel panel) => string.Join(" ",

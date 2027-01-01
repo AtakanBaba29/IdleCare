@@ -10,6 +10,7 @@ public partial class MainWindow
 {
     internal static string SettingLabel(string key) => key switch
     {
+        "TrayIconStyle" => "Tepsi simgesi",
         "ArkaPlanOyunKaydiniKapat" => "Arka planda oyun videosu kaydını kapat",
         "XboxGameBarKapat" => "Xbox Game Bar’ı devre dışı bırak",
         "BostaDakika" => "Bilgisayar bu kadar dakika hareketsiz kalınca bakım başlasın", "BakimAraligiSaat" => "İki bakım arasında en az", "CpuEsigiYuzde" => "İşlemci (CPU) kullanımı bunun üstündeyse başlama (oyun, render vb.)", "AgEsigiKBs" => "Ağ trafiği bunun üstündeyse başlama (büyük indirme devam ediyorsa)",
@@ -66,7 +67,7 @@ public partial class MainWindow
         {
             if (!_settingEditors.TryGetValue(property.Name, out var editor)) continue;
             if (editor is CheckBox check) property.SetValue(settings, check.IsChecked == true);
-            else if (editor is ComboBox combo) property.SetValue(settings, combo.SelectedValue?.ToString() ?? "kapali");
+            else if (editor is ComboBox combo && combo.SelectedValue is string selected) property.SetValue(settings, selected);
             else if (editor is TextBox text)
             {
                 if (property.PropertyType == typeof(int))
