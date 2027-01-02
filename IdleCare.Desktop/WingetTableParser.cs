@@ -18,13 +18,13 @@ internal static class WingetTableParser
     private static readonly Regex NumericVersionOnly = new(@"^\d+(?:\.\d+)+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex VersionToken = new(@"^[A-Za-z0-9][A-Za-z0-9._+-]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    public static List<InstalledAppEntry> Parse(string output, MaintenanceSettings settings)
+    public static List<InstalledAppEntry> Parse(string output, MaintenanceSettings settings, string defaultSource = "winget")
     {
         var tables = ReadTables(output);
 
         var excluded = settings.UygulamaHaricListesi.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var protectedApps = settings.KapatilmayacakUygulamalar.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<(PackageKey Package, string Version)>();
         var rows = new List<InstalledAppEntry>();
 
         foreach (var table in tables)
@@ -38,10 +38,11 @@ internal static class WingetTableParser
                     if (!hasTarget || !TryReadRow(line, false, table.HasSource, out row) || !IsPackageId(row.Id) || !IsInstalledVersion(row.Current))
                         continue;
                 }
-                if (!seen.Add(row.Source + "/" + row.Id)) continue;
+                var source = table.HasSource ? row.Source : defaultSource;
+                if (!seen.Add((new PackageKey(row.Id, source), row.Current))) continue;
                 rows.Add(new InstalledAppEntry
                 {
-                    Name = row.Name, Id = row.Id, Version = row.Current, Available = row.Available, Source = row.Source,
+                    Name = row.Name, Id = row.Id, Version = row.Current, Available = row.Available, Source = source,
                     Update = !excluded.Contains(row.Id), Close = !protectedApps.Contains(row.Id)
                 });
             }
@@ -61,13 +62,22 @@ internal static class WingetTableParser
         rejectedRows = 0;
         var entries = new List<WingetUpgradeEntry>();
         var offers = new List<(Row Row, UpgradeSection Section)>();
+        var blocked = new HashSet<PackageKey>();
         foreach (var table in ReadTables(output))
         {
-            if (!table.HasAvailable || !table.HasSource) continue;
-            tableFound = true;
+            if (!table.HasSource || (!table.HasAvailable && table.Section != UpgradeSection.Blocked)) continue;
+            tableFound |= table.HasAvailable;
             foreach (var line in table.Rows)
             {
-                if (table.EmptyTarget(line) || !TryReadRow(line, true, true, out var row)) continue;
+                var hasTarget = table.HasAvailable && !table.EmptyTarget(line);
+                if (!TryReadRow(line, hasTarget, true, out var row)) continue;
+                // A pin still applies when WinGet cannot report a target version.
+                if (table.Section == UpgradeSection.Blocked)
+                {
+                    if (IsPackageId(row.Id) && IsSource(row.Source)) blocked.Add(new(row.Id, row.Source));
+                    continue;
+                }
+                if (!hasTarget) continue;
                 if (!IsPackageId(row.Id) || !IsInstalledVersion(row.Current) || !IsVersion(row.Available)
                     || row.Available.Equals("Unknown", StringComparison.OrdinalIgnoreCase) || !IsSource(row.Source))
                 {
@@ -81,7 +91,7 @@ internal static class WingetTableParser
         // WinGet lists multiple registrations or repeats a package under a pin.
         foreach (var group in offers.GroupBy(item => new PackageKey(item.Row.Id, item.Row.Source)))
         {
-            if (group.Any(item => item.Section == UpgradeSection.Blocked)) continue;
+            if (blocked.Contains(group.Key)) continue;
             var row = group.First().Row;
             if (group.Any(item => !row.Current.Equals(item.Row.Current, StringComparison.OrdinalIgnoreCase)
                 || !row.Available.Equals(item.Row.Available, StringComparison.OrdinalIgnoreCase)))

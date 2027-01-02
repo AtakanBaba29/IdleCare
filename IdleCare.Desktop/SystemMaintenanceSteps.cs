@@ -1109,18 +1109,27 @@ internal static class SystemMaintenanceSteps
             if (WingetCompatibility.Check(completedUpdate) == WingetCompatibility.AudioNotice) return null;
             if (remaining <= TimeSpan.Zero) return "Kurulum tamamlandı ancak doğrulama süresi doldu.";
             var check = RunCapture(client.Path, client.VerifyArgs(completedUpdate), remaining < TimeSpan.FromSeconds(30) ? remaining : TimeSpan.FromSeconds(30), token);
-            if (check.ExitCode == 0)
-            {
-                var rows = WingetTableParser.Parse(check.Output, settings);
-                if (rows.Any(row => row.Id.Equals(completedUpdate.Id, StringComparison.OrdinalIgnoreCase)
-                    && VersionsMatch(row.Version, completedUpdate.Available))) return null;
-            }
+            if (check.ExitCode == 0 && ConfirmsInstalledVersion(check.Output, settings, completedUpdate)) return null;
             return "Kurulum tamamlandı ancak hedef sürüm doğrulanamadı: " + completedUpdate.Available;
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or TimeoutException)
         {
             return "Kurulum tamamlandı ancak hedef sürüm doğrulanamadı: " + ex.Message;
         }
+    }
+
+    internal static bool ConfirmsInstalledVersion(string output, MaintenanceSettings settings, WingetUpgradeEntry target)
+    {
+        // VerifyArgs scopes the query to one source, which WinGet may omit from the table.
+        var found = false;
+        foreach (var row in WingetTableParser.Parse(output, settings, target.Source))
+        {
+            if (!row.Id.Equals(target.Id, StringComparison.OrdinalIgnoreCase)
+                || !row.Source.Equals(target.Source, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!VersionsMatch(row.Version, target.Available)) return false;
+            found = true;
+        }
+        return found;
     }
 
     private static bool VersionsMatch(string actual, string target)

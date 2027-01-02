@@ -33,6 +33,31 @@ internal static class PackageRegressionTests
             check(manual is [{ RequiresExplicitUpgrade: true }], "duplicate target keeps explicit-only restriction " + fields[0]);
             var pinned = WingetTableParser.ParseUpgrades(table + "\n\nPackages with a pin that needs to be removed:\n" + table, out _, out _);
             check(pinned.Count == 0, "duplicate target respects blocked section " + fields[0]);
+            var header = string.Join('\n', table.Split('\n').Take(2));
+            foreach (var target in new[] { "", "Unknown" })
+            {
+                var blocked = table + "\n" + alternate + "\n\nPackages with a pin that needs to be removed:\n"
+                    + header + "\n" + Line("Editor", "Vendor.Editor", "1.0", target, "winget");
+                check(WingetTableParser.ParseUpgrades(blocked, out _, out _) is [{ Source: "other" }],
+                    "incomplete pin blocks only its source " + fields[0] + " " + target);
+            }
+            var old = Line("Editor", "Vendor.Editor", "1.0", "", "winget");
+            var current = Line("Editor", "vendor.editor", "2.0.0", "", "WinGet");
+            var otherSource = Line("Editor", "Vendor.Editor", "2.0", "", "other");
+            bool Confirm(params string[] rows) => SystemMaintenanceSteps.ConfirmsInstalledVersion(
+                header + "\n" + string.Join('\n', rows), new MaintenanceSettings(), offers.Single());
+            check(!Confirm(current, old) && !Confirm(old, current),
+                "conflicting registrations cannot verify an update in either order " + fields[0]);
+            check(!Confirm(otherSource) && !Confirm(old, otherSource) && Confirm(current, current, alternate),
+                "verification matches the requested source and accepts equivalent versions " + fields[0]);
+            check(SystemMaintenanceSteps.ConfirmsInstalledVersion(
+                string.Join(' ', fields.Take(3)) + "\n-------------------\nEditor Vendor.Editor 2.0",
+                new MaintenanceSettings(), offers.Single() with { Source = "other" }),
+                "source-filtered verification works with no source column " + fields[0]);
+            var pinWithoutTargetColumn = table + "\n\nPackages with a pin that needs to be removed:\n"
+                + string.Join(' ', fields.Take(3)) + " " + fields[4] + "\n-------------------\nEditor Vendor.Editor 1.0 winget";
+            check(WingetTableParser.ParseUpgrades(pinWithoutTargetColumn, out _, out _).Count == 0,
+                "incomplete pin without a target column still applies " + fields[0]);
             check(found && rejected == 0 && offers is [{ Id: "Vendor.Editor", Available: "2.0" }],
                 "an empty target cannot turn a display name into an upgrade " + fields[0]);
             var mixed = string.Join('\n', table,
