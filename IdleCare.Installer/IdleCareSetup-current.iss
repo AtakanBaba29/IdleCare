@@ -38,6 +38,21 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [CustomMessages]
+turkish.WinGetGroup=İsteğe bağlı bileşen
+english.WinGetGroup=Optional component
+russian.WinGetGroup=Дополнительный компонент
+turkish.WinGetTask=Uygulama güncellemeleri için WinGet’i kur (internet gerekebilir)
+turkish.WinGetStatus=WinGet için Microsoft Uygulama Yükleyicisi hazırlanıyor…
+turkish.WinGetFailed=IdleCare kuruldu ancak WinGet kurulumu doğrulanamadı. Microsoft Store’daki Uygulama Yükleyicisi sayfasını açmak ister misiniz?
+turkish.WinGetManual=Microsoft Store’da “Uygulama Yükleyicisi”ni arayın.
+english.WinGetTask=Install WinGet for app updates (may require internet access)
+english.WinGetStatus=Preparing Microsoft App Installer for WinGet…
+english.WinGetFailed=IdleCare is installed, but WinGet setup could not be verified. Open the App Installer page in Microsoft Store?
+english.WinGetManual=Search for “App Installer” in Microsoft Store.
+russian.WinGetTask=Установить WinGet для обновления приложений (может потребоваться интернет)
+russian.WinGetStatus=Подготовка установщика приложений Microsoft для WinGet…
+russian.WinGetFailed=IdleCare установлен, но подтвердить установку WinGet не удалось. Открыть страницу установщика приложений в Microsoft Store?
+russian.WinGetManual=Найдите «Установщик приложений» в Microsoft Store.
 turkish.MonitorTask=Oturum açıldığında IdleCare otomatik izlemeyi başlatsın
 turkish.MonitorGroup=Arka plan izleme
 turkish.ConfigureMonitor=IdleCare otomatik izleme hazırlanıyor...
@@ -66,6 +81,7 @@ russian.InfoBody=Если включить мониторинг, IdleCare буд
 [Tasks]
 Name: "autostart"; Description: "{cm:MonitorTask}"; GroupDescription: "{cm:MonitorGroup}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "winget"; Description: "{cm:WinGetTask}"; GroupDescription: "{cm:WinGetGroup}"; MinVersion: 10.0.17763; Flags: unchecked checkedonce; Check: OfferWinGet
 
 [Files]
 Source: "{#PayloadDir}\IdleCare.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -87,6 +103,8 @@ var
   MaintenanceGuard: LongWord;
   MonitorWasStopped: Boolean;
   ExistingMonitor, OtherTask: Boolean;
+
+#include "WinGet.iss"
 
 function ShouldRegisterMonitor: Boolean;
 begin
@@ -167,6 +185,7 @@ var
   Code: Integer;
 begin
   if CurStep <> ssPostInstall then Exit;
+  InstallOptionalWinGet;
   if OtherTask then begin
     SuppressibleMsgBox(CustomMessage('MonitorWarning'), mbInformation, MB_OK, IDOK);
     Exit;

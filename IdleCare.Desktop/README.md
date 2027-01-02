@@ -44,6 +44,10 @@ dotnet publish .\IdleCare.Desktop\IdleCare.Desktop.csproj -c Release -r win-x64 
 
 ### Kurulum paketini oluşturma
 
+Kurulum sihirbazı, Windows 10 1809 ve sonrasında WinGet eksikse **Uygulama güncellemeleri için WinGet’i kur** seçeneğini gösterir. Bu seçenek varsayılan olarak kapalıdır. Sessiz kurulumda WinGet adımı çalışmaz.
+
+Seçildiğinde kurulum önce mevcut Microsoft Uygulama Yükleyicisi paketini kullanıcı hesabına kaydetmeyi dener. Gerekirse [Microsoft’un paketini](https://aka.ms/getwinget) indirir, imzayı ve paket kimliğini kontrol eder. İndirmeyi iptal etmek veya WinGet’in kurulamaması IdleCare kurulumunu engellemez.
+
 Kurulum paketini doğrudan oluşturmak için PowerShell ve Inno Setup 6 gerekir. Bu adım uygulamayı da derler. Kurulum dosyası deponun bir üst dizininde `outputs\IdleCare-4.10.1-current\IdleCare-4.10.1-Setup.exe` konumuna yazılır.
 
 ~~~powershell
