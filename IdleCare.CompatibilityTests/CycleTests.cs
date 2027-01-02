@@ -276,6 +276,11 @@ internal static class CycleTests
             "4.10.0 is newer than 4.9.0 and cannot reinstall or downgrade");
         check(IdleCareUpdates.Installed >= new Version(4, 10, 0) && IdleCareUpdates.Parse(minor, IdleCareUpdates.Installed) == null,
             "a tray-style build must not offer the 4.10.0 installer as an update to itself");
+        var patch = JsonSerializer.Serialize(data).Replace("5.0.0", "4.10.1", StringComparison.Ordinal);
+        check(IdleCareUpdates.Parse(patch, new Version(4, 10, 0))?.Version == new Version(4, 10, 1)
+            && IdleCareUpdates.Installed >= new Version(4, 10, 1)
+            && IdleCareUpdates.Parse(patch, IdleCareUpdates.Installed) == null,
+            "4.10.0 sees the 4.10.1 update and 4.10.1 or newer will not reinstall it");
         check(release.Version == new Version(5,0,0) && release.Size == 3, "official release selected");
         check(Parse(data with { tag_name = "v4.6.0" }) is null && Parse(data with { tag_name = "v4.5.11" }) is null
             && Parse(data with { draft = true }) is null && Parse(data with { prerelease = true }) is null, "no downgrade, duplicate install, draft or preview");

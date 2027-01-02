@@ -1,3 +1,9 @@
+IdleCare 4.10.1
+
+- WinGet aynı kaynaktaki çelişkili sürümleri otomatik güncelleme listesinden çıkarır. Hedef sürümü eksik olsa bile paketin sabitleme kuralını uygular.
+- Güncelleme sonrasında aynı kaynak ve paket kimliğiyle kayıtlı tüm sürümleri denetler. Eski sürüm hâlâ kayıtlıysa güncellemeyi doğrulanmış saymaz.
+- İzleme ekranı birbirine çok yakın zamanda biten işlemlerden en yenisinin sonucunu gösterir. Otomatik bakım özeti bir kez görünür.
+
 IdleCare 4.10.0
 
 - Genel sekmesinden Mavi karo, Zaman halkası, Yalın rakam ve Klasik simge seçeneklerini önizleyip kaydedebilirsiniz.

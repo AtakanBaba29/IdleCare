@@ -1,4 +1,4 @@
-IdleCare 4.10.0
+IdleCare 4.10.1
 Bilgisayar bakım ve izleme uygulaması
 
 TEPSİ SİMGESİ

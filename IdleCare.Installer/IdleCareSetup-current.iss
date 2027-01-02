@@ -1,5 +1,5 @@
 ﻿#define AppName "IdleCare"
-#define AppVersion "4.10.0"
+#define AppVersion "4.10.1"
 #define PayloadDir "..\..\outputs\IdleCare-" + AppVersion + "-current"
 
 [Setup]
