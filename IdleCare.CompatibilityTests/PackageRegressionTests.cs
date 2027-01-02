@@ -40,6 +40,11 @@ internal static class PackageRegressionTests
                     + header + "\n" + Line("Editor", "Vendor.Editor", "1.0", target, "winget");
                 check(WingetTableParser.ParseUpgrades(blocked, out _, out _) is [{ Source: "other" }],
                     "incomplete pin blocks only its source " + fields[0] + " " + target);
+                var explicitOnly = blocked.Replace("with a pin that needs to be removed", "require explicit targeting");
+                var restricted = WingetTableParser.ParseUpgrades(explicitOnly, out _, out _);
+                check(restricted.Count == 2 && restricted.Single(x => x.Source == "winget").RequiresExplicitUpgrade
+                    && !restricted.Single(x => x.Source == "other").RequiresExplicitUpgrade,
+                    "a missing target cannot turn an explicit-only offer into an automatic update " + fields[0]);
             }
             var old = Line("Editor", "Vendor.Editor", "1.0", "", "winget");
             var current = Line("Editor", "vendor.editor", "2.0.0", "", "WinGet");
@@ -48,6 +53,12 @@ internal static class PackageRegressionTests
                 header + "\n" + string.Join('\n', rows), new MaintenanceSettings(), offers.Single());
             check(!Confirm(current, old) && !Confirm(old, current),
                 "conflicting registrations cannot verify an update in either order " + fields[0]);
+            var truncated = Line("Editor", "Vendor.Editor", "1.0…", "", "winget");
+            check(!Confirm(current, truncated) && !Confirm(truncated, current) &&
+                Confirm(current, Line("Other", "Vendor.Other", "1.0…", "", "winget")),
+                "verification rejects a truncated registration only for the same package " + fields[0]);
+            check(Confirm("Editor Company.Name Vendor.Editor 2.0 winget"),
+                "a dotted display name cannot replace the real ID when Available is blank " + fields[0]);
             check(!Confirm(otherSource) && !Confirm(old, otherSource) && Confirm(current, current, alternate),
                 "verification matches the requested source and accepts equivalent versions " + fields[0]);
             check(SystemMaintenanceSteps.ConfirmsInstalledVersion(
@@ -58,6 +69,9 @@ internal static class PackageRegressionTests
                 + string.Join(' ', fields.Take(3)) + " " + fields[4] + "\n-------------------\nEditor Vendor.Editor 1.0 winget";
             check(WingetTableParser.ParseUpgrades(pinWithoutTargetColumn, out _, out _).Count == 0,
                 "incomplete pin without a target column still applies " + fields[0]);
+            check(WingetTableParser.ParseUpgrades(pinWithoutTargetColumn.Replace("with a pin that needs to be removed",
+                "require explicit targeting"), out _, out _) is [{ RequiresExplicitUpgrade: true }],
+                "explicit-only section without an available column is respected " + fields[0]);
             check(found && rejected == 0 && offers is [{ Id: "Vendor.Editor", Available: "2.0" }],
                 "an empty target cannot turn a display name into an upgrade " + fields[0]);
             var mixed = string.Join('\n', table,
@@ -96,6 +110,23 @@ internal static class PackageRegressionTests
         var offer = new StoreAppUpdates.Package("App_123456789abcd", "App", "1.0", "StoreUpdateAvailable", null);
         var other = offer with { Id = "Other_123456789abcd" };
         var identified = offer with { ProductId = "ABCDE1234567" };
+        const string paddedStore = """
+            {"schemaVersion":1,"command":"updates","type":"item","data":{"packageId":"App_123456789abcd","version":"1.0","status":"StoreUpdateAvailable","storeId":" ABCDE1234567 "}}
+            {"schemaVersion":1,"command":"updates","type":"completed","data":{"status":"succeeded","partial":false,"count":1}}
+            """;
+        var parsed = StoreAppUpdates.Parse(new(0, paddedStore, ""), "updates", false);
+        var storeOffer = StoreAppUpdates.Collect(parsed, true, null, _ => throw new Exception(), default, out _).Single();
+        check(!SystemMaintenanceSteps.EligibleForPreview(new() { UygulamaHaricListesi = ["abcde1234567"] }, storeOffer)
+            && storeOffer.Matches(["abcde1234567"]), "Store product exclusion survives surrounding whitespace");
+        check(StoreAppUpdates.MatchesOffer(storeOffer, identified) && StoreAppUpdates.MatchesOffer(storeOffer, offer)
+            && !StoreAppUpdates.MatchesOffer(storeOffer, identified with { ProductId = "OTHER1234567" })
+            && !StoreAppUpdates.MatchesOffer(storeOffer, identified with { Version = "1.1" }),
+            "Store verifies the previewed identity and version again before installing");
+        var refreshed = StoreAppUpdates.Collect([offer, other], true, null,
+            id => id == offer.Id ? identified with { Version = "2.0" } : other with { ProductId = "OTHER1234567" },
+            default, out var conflicted);
+        check(refreshed is [{ Id: "Other_123456789abcd" }] && conflicted.SetEquals([offer.Id]),
+            "Store identity lookup cannot silently replace the listed version during a scan");
         var enriched = StoreAppUpdates.Collect([offer, identified], true, null, _ => throw new Exception(), default, out var issues);
         check(issues.Count == 0 && enriched is [{ StoreProductId: "ABCDE1234567" }],
             "an unambiguous duplicate Store row can fill a missing product ID");

@@ -6,7 +6,7 @@ using System.Text;
 namespace IdleCare.Desktop;
 
 // A scan chooses a working executable and switches. Keep that choice local to this batch.
-internal sealed record WinGetClient(string Path, bool DisableInteractivity, bool IncludeUnknown)
+internal sealed record WinGetClient(string Path, bool DisableInteractivity, bool IncludeUnknown, bool EnglishOutput = false)
 {
     internal string[] UpgradeArgs(WingetUpgradeEntry package) =>
         ["upgrade", "--id", package.Id, "--source", package.Source, "--version", package.Available, "--exact",
@@ -15,7 +15,8 @@ internal sealed record WinGetClient(string Path, bool DisableInteractivity, bool
 
     internal string[] VerifyArgs(WingetUpgradeEntry package) =>
         ["list", "--id", package.Id, "--exact", "--source", package.Source,
-            .. DisableInteractivity ? new[] { "--disable-interactivity" } : Array.Empty<string>()];
+            .. DisableInteractivity ? new[] { "--disable-interactivity" } : Array.Empty<string>(),
+            .. EnglishOutput ? new[] { "--output-locale", "en-US" } : Array.Empty<string>()];
 }
 
 internal static class WinGetLauncher

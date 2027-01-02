@@ -35,8 +35,13 @@ internal static class WingetTableParser
                 if (!TryReadRow(line, hasTarget, table.HasSource, out var row) || !IsPackageId(row.Id) || !IsInstalledVersion(row.Current))
                 {
                     // WinGet leaves Available blank for installed packages that are already current.
-                    if (!hasTarget || !TryReadRow(line, false, table.HasSource, out row) || !IsPackageId(row.Id) || !IsInstalledVersion(row.Current))
-                        continue;
+                    if (hasTarget && TryReadRow(line, false, table.HasSource, out var alternate)
+                        && IsPackageId(alternate.Id) && IsInstalledVersion(alternate.Current))
+                        row = alternate;
+                    // A truncated version is still a registration. Losing it could let a
+                    // second, up-to-date row falsely confirm the whole package.
+                    else if (row is not null && IsPackageId(row.Id)) row = row with { Current = "Unknown" };
+                    else continue;
                 }
                 var source = table.HasSource ? row.Source : defaultSource;
                 if (!seen.Add((new PackageKey(row.Id, source), row.Current))) continue;
@@ -61,48 +66,49 @@ internal static class WingetTableParser
         tableFound = false;
         rejectedRows = 0;
         var entries = new List<WingetUpgradeEntry>();
-        var offers = new List<(Row Row, UpgradeSection Section)>();
+        var offers = new List<Row>();
         var blocked = new HashSet<PackageKey>();
+        var explicitOnly = new HashSet<PackageKey>();
         foreach (var table in ReadTables(output))
         {
-            if (!table.HasSource || (!table.HasAvailable && table.Section != UpgradeSection.Blocked)) continue;
+            if (!table.HasSource || (!table.HasAvailable && table.Section == UpgradeSection.Regular)) continue;
             tableFound |= table.HasAvailable;
             foreach (var line in table.Rows)
             {
                 var hasTarget = table.HasAvailable && !table.EmptyTarget(line);
                 if (!TryReadRow(line, hasTarget, true, out var row)) continue;
-                // A pin still applies when WinGet cannot report a target version.
-                if (table.Section == UpgradeSection.Blocked)
+                // Restrictions identify a package even if the target version is missing.
+                if (table.Section != UpgradeSection.Regular && IsPackageId(row.Id) && IsSource(row.Source))
                 {
-                    if (IsPackageId(row.Id) && IsSource(row.Source)) blocked.Add(new(row.Id, row.Source));
-                    continue;
+                    var key = new PackageKey(row.Id, row.Source);
+                    if (table.Section == UpgradeSection.Blocked) blocked.Add(key);
+                    else explicitOnly.Add(key);
                 }
-                if (!hasTarget) continue;
+                if (table.Section == UpgradeSection.Blocked || !hasTarget) continue;
                 if (!IsPackageId(row.Id) || !IsInstalledVersion(row.Current) || !IsVersion(row.Available)
                     || row.Available.Equals("Unknown", StringComparison.OrdinalIgnoreCase) || !IsSource(row.Source))
                 {
                     if (IsPackageId(row.Id) || IsVersion(row.Current) || IsVersion(row.Available)) rejectedRows++;
                     continue;
                 }
-                offers.Add((row, table.Section));
+                offers.Add(row);
             }
         }
         // An exact upgrade command addresses one ID and source, even when
         // WinGet lists multiple registrations or repeats a package under a pin.
-        foreach (var group in offers.GroupBy(item => new PackageKey(item.Row.Id, item.Row.Source)))
+        foreach (var group in offers.GroupBy(item => new PackageKey(item.Id, item.Source)))
         {
             if (blocked.Contains(group.Key)) continue;
-            var row = group.First().Row;
-            if (group.Any(item => !row.Current.Equals(item.Row.Current, StringComparison.OrdinalIgnoreCase)
-                || !row.Available.Equals(item.Row.Available, StringComparison.OrdinalIgnoreCase)))
+            var row = group.First();
+            if (group.Any(item => !row.Current.Equals(item.Current, StringComparison.OrdinalIgnoreCase)
+                || !row.Available.Equals(item.Available, StringComparison.OrdinalIgnoreCase)))
             {
                 rejectedRows += group.Count();
                 continue;
             }
             // Only suppress an exact match. "< 4.0" can still upgrade to 4.0.
             if (row.Current.Equals(row.Available, StringComparison.OrdinalIgnoreCase)) continue;
-            entries.Add(new(row.Id, row.Name, row.Current, row.Available, row.Source,
-                group.Any(item => item.Section == UpgradeSection.Explicit)));
+            entries.Add(new(row.Id, row.Name, row.Current, row.Available, row.Source, explicitOnly.Contains(group.Key)));
         }
         return entries;
     }

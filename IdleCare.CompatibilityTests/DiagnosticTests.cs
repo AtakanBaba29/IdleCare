@@ -22,6 +22,13 @@ internal static class DiagnosticTests
         var package = new WingetUpgradeEntry("Vendor.Test", "Test", "1", "2", "winget");
         check(client.Path == "registered" && client.UpgradeArgs(package).Contains("--include-unknown")
             && client.VerifyArgs(package).Contains("--disable-interactivity"), "working WinGet client survives through upgrade and verification");
+        var englishTable = new ProcessOutput(0, "Name Id Version Available Source\n--------------------------------\nTest Vendor.Test 1 2 winget", "");
+        var unsupportedTable = new ProcessOutput(0, "Nom Id Version Disponible Source\n--------------------------------\nTest Vendor.Test 1 2 winget", "");
+        result = ReadUpgradeList("winget", true, (_, args) => args.Contains("--output-locale") ? englishTable : unsupportedTable,
+            () => null, out _, out var localized);
+        check(result == englishTable && localized.VerifyArgs(package).TakeLast(2).SequenceEqual(["--output-locale", "en-US"])
+            && !client.VerifyArgs(package).Contains("--output-locale"),
+            "a successful English listing fallback also applies to version verification in that batch");
         calls.Clear();
         result = ReadUpgradeList("winget", true, (_, args) =>
         {

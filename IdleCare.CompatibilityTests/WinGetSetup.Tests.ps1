@@ -10,12 +10,16 @@ function Get-AppxPackage($Name) {
     }
 }
 function Test-Path($LiteralPath, $PathType) {
-    if ($LiteralPath -eq 'C:\TestPackage\winget.exe') { return $state.Registered }
+    if ($LiteralPath -eq 'C:\TestPackage\winget.exe') { return $state.Registered -and !$state.MissingBinary }
     return $state.Alias
 }
 function Add-AppxPackage([switch]$RegisterByFamilyName, $MainPackage, $Path) {
     $state.Calls++
     if ($RegisterByFamilyName) {
+        if ($state.Concurrent) {
+            $state.Registered = $true
+            throw 'Registered by another process'
+        }
         if (!$state.Staged -or $MainPackage -ne 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe') { throw 'Not staged' }
     } elseif (!$BundleDirectory -or !$Path.EndsWith('Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle')) {
         throw 'Unexpected bundle'
@@ -39,11 +43,18 @@ Confirm-SetupResult Register 0 2 'Staged package registered without download'
 Confirm-SetupResult Check 0 2 'Registered package with disabled alias'
 $state.Alias = $true
 Confirm-SetupResult Install 0 2 'WinGet appeared before deployment, no reinstall'
+$state.MissingBinary = $true
+Confirm-SetupResult Check 10 2 'A stale alias does not hide a missing WinGet executable'
+$state.MissingBinary = $false
+$state.Registered = $false
+$state.Concurrent = $true
+Confirm-SetupResult Register 0 3 'Concurrent registration avoids another download'
+$state.Concurrent = $false
 $state.Registered = $false
 if ($BundleDirectory) {
     Push-Location -LiteralPath $BundleDirectory
     try {
-        Confirm-SetupResult Install 0 3 'Signed Microsoft App Installer bundle accepted without deploying'
+        Confirm-SetupResult Install 0 4 'Signed Microsoft App Installer bundle accepted without deploying'
     } finally { Pop-Location }
     $state.Registered = $false
 }

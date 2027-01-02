@@ -9,10 +9,9 @@ function Test-IdleCareWinGet {
     $app = Get-AppxPackage -Name Microsoft.DesktopAppInstaller |
         Where-Object { $_.PackageFamilyName -eq $family -and $_.Status -eq 'Ok' } |
         Select-Object -First 1
-    if (!$app) { return $false }
-    $aliasPath = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\WindowsApps\winget.exe'
-    if (Test-Path -LiteralPath $aliasPath -PathType Leaf) { return $true }
-    return $app.InstallLocation -and (Test-Path -LiteralPath (Join-Path $app.InstallLocation 'winget.exe') -PathType Leaf)
+    # A WindowsApps alias may be stale or disabled. IdleCare can use the registered executable directly.
+    if (!$app -or [string]::IsNullOrWhiteSpace($app.InstallLocation)) { return $false }
+    return Test-Path -LiteralPath (Join-Path $app.InstallLocation 'winget.exe') -PathType Leaf
 }
 
 function Install-IdleCareWinGetBundle {
@@ -47,7 +46,7 @@ try {
     if ($Mode -eq 'Register') {
         # The package may be staged but not registered yet on a new Windows profile.
         try { $null = Add-AppxPackage -RegisterByFamilyName -MainPackage $family }
-        catch { return 10 }
+        catch { } # Windows may have registered the package concurrently. Check again before downloading.
     } else {
         Install-IdleCareWinGetBundle
     }

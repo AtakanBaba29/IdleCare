@@ -1296,7 +1296,9 @@ internal static class SystemMaintenanceSteps
 
         // A client using another display language may support an English listing.
         var localized = read(winget, [.. args, "--output-locale", "en-US"]);
-        return localized.ExitCode == 0 && !string.IsNullOrWhiteSpace(localized.Output) ? localized : listing;
+        if (localized.ExitCode != 0 || string.IsNullOrWhiteSpace(localized.Output)) return listing;
+        if (WingetTableParser.HasUpgradeTable(localized.Output)) client = client with { EnglishOutput = true };
+        return localized;
     }
 
     internal static string ListingFailure(ProcessOutput listing)

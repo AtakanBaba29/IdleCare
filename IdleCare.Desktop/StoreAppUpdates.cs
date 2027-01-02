@@ -61,7 +61,9 @@ internal static class StoreAppUpdates
                             if (command != "updates") throw new InvalidDataException("Microsoft Store yanıtı doğrulanamadı.");
                             status = "";
                         }
-                        packages.Add(new(id!, Field("displayName") ?? id!, version ?? "", status, Field("storeId")));
+                        var productId = Field("storeId")?.Trim();
+                        packages.Add(new(id!, Field("displayName") ?? id!, version ?? "", status,
+                            string.IsNullOrEmpty(productId) ? null : productId));
                         break;
                     case "error":
                         // An error event can lack a message even when the process exits with zero.
@@ -140,7 +142,9 @@ internal static class StoreAppUpdates
             {
                 var item = needProductIds && string.IsNullOrWhiteSpace(row.ProductId) ? query(row.Id) : row;
                 if (item.Status == "AlreadyUpToDate") continue;
-                if (item.Status != "StoreUpdateAvailable" || needProductIds && string.IsNullOrWhiteSpace(item.ProductId))
+                if (item.Status != "StoreUpdateAvailable" || item.Version != row.Version
+                    || !item.Id.Equals(row.Id, StringComparison.OrdinalIgnoreCase)
+                    || needProductIds && string.IsNullOrWhiteSpace(item.ProductId))
                 {
                     unavailable.Add(row.Id);
                     continue;
@@ -173,7 +177,7 @@ internal static class StoreAppUpdates
         {
             var before = Query(update.Id, QueryLimit, token);
             if (before.Status == "AlreadyUpToDate") return ("Skipped", "Microsoft Store uygulaması zaten güncel.", before.Version);
-            if (before.Status != "StoreUpdateAvailable" || before.Version != update.Current)
+            if (!MatchesOffer(update, before))
                 return ("Skipped", "Store paketi taramadan sonra değişti. Yeniden denetleyin.", before.Version);
             var protectedApp = update.Matches(settings.KapatilmayacakUygulamalar) || update.Id.Equals(StoreFamily, StringComparison.OrdinalIgnoreCase);
             if ((protectedApp || !settings.AcikUygulamalariKapat) && PackageIsRunning(update.Id))
@@ -221,6 +225,12 @@ internal static class StoreAppUpdates
             return (applied || (requested && ex is TimeoutException) ? "Unverified" : "Failed", ex.Message, update.Available);
         }
     }
+
+    internal static bool MatchesOffer(WingetUpgradeEntry offer, Package current) =>
+        current.Status == "StoreUpdateAvailable" && current.Version == offer.Current
+        && current.Id.Equals(offer.Id, StringComparison.OrdinalIgnoreCase)
+        && (offer.StoreProductId is null || current.ProductId is null
+            || offer.StoreProductId.Equals(current.ProductId, StringComparison.OrdinalIgnoreCase));
 
     // Query the package identity, rather than matching unrelated processes with the same display name.
     private static bool PackageIsRunning(string family)
